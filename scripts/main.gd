@@ -39,6 +39,7 @@ func _ready() -> void:
 			if Net.serve(port + 10) and web.start(port, port + 10, folder, pdir):
 				print("Bloomville online server is running on port %d. Close this window to stop it." % port)
 				if FileAccess.file_exists(folder.path_join("index.html")):
+					web.warm_up()
 					print("Browser version: http://localhost:%d" % port)
 				else:
 					print("(No browser version found in build/web. Run export_web.bat to make it.)")

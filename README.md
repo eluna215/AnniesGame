@@ -52,20 +52,19 @@ The server is this same game started without a window. It does two jobs on port 
 
 1. Double-click `export_web.bat` once (and again whenever the game changes). It builds the browser version into `build/web`. It needs Godot's export templates.
 2. Double-click `start_online_server.bat` and leave its window open. A second, minimized window is the game server itself. (If Godot is not in your Downloads folder, edit the path inside both files.)
-3. After a few seconds the window shows a link ending in `trycloudflare.com`. That is the secure link to your PC, made by Cloudflare Tunnel (`server/cloudflared.exe`, a free download from github.com/cloudflare/cloudflared).
+3. The window shows the secure link to your PC. With Tailscale installed and signed in, it is a fixed link ending in `.ts.net` (see "A link that stays the same"). Without Tailscale it falls back to a Cloudflare quick tunnel (`server/cloudflared.exe`, a free download from github.com/cloudflare/cloudflared) and shows a link ending in `trycloudflare.com` that is new on every start.
 4. **iPads and tablets:** open the link in Safari and tap Play. Tap 👫, then **Start an online game** and share the code, or type a friend's code on the keypad and tap **Join**. Nothing else needs setting up.
 5. **The desktop game:** tap 👫 and type an address into **Grown-ups: online server**, then **Save**. On the server PC use `127.0.0.1`; anywhere else paste the link. A blue **Online game** button appears.
 
 Good to know:
 
-- The link is new every time the server is started, so send the kids the new link each time. See "A link that stays the same" below.
-- The server only runs while both windows are open and the PC is awake.
+- The game only works while the minimized game server window is open and the PC is awake. The Tailscale link itself stays on in the background, even after a restart.
 - The link does not show your home's IP address. Anyone who has the link can open the game, but they still need a code to join a game.
 - Without a profile, each iPad keeps its save inside Safari, tied to the link: a new link starts a new game. With a profile (below) the game comes back on any link or device.
-- The first load on each device is about 20 MB.
+- The first load on each device is about 20 MB. After that the browser keeps a copy and only checks for a newer version.
 - No router changes are needed. At home, devices on your Wi-Fi can also use `http://<this PC's local address>:24843` in a browser if Windows Firewall allows Godot.
 - The server limits itself to 64 players and 32 rooms, drops anyone who sends too many messages, and closes the connection after 5 wrong codes.
-- Cloudflare's account-less tunnels have no uptime guarantee and fall under Cloudflare's online terms of use.
+- The Cloudflare fallback's account-less tunnels have no uptime guarantee and fall under Cloudflare's online terms of use.
 - Before releasing the game to the public, online play for children still needs a proper child-safety and privacy review (COPPA / app store family policies), and a hosted server instead of a home PC.
 
 ### Profiles
@@ -82,13 +81,17 @@ When the online server is set up, the title screen shows a **My profile** button
 
 ### A link that stays the same
 
-The link from `start_online_server.bat` changes on every start because it is an account-less Cloudflare tunnel. A fixed link needs a free account with a tunnel service, which only you can create. The usual choices:
+`start_online_server.bat` uses **Tailscale Funnel** when Tailscale is installed. It is free and needs no domain name.
 
-- **Tailscale Funnel**: free, no domain name needed. Install Tailscale on the server PC, sign in, and turn on Funnel for port 24843. The link looks like `https://your-pc.your-name.ts.net` and never changes.
-- **Cloudflare named tunnel**: free tunnel, but it needs a domain name you own (about $10 a year) added to a Cloudflare account. The link is then your own, like `https://play.yourfamily.com`.
-- **ngrok**: a free account includes one fixed address, but free visitors see a warning page first and there is a monthly data limit.
+1. Install Tailscale on the server PC (tailscale.com/download) and sign in. Signing in makes the free account.
+2. Run `start_online_server.bat`. The first time, Tailscale asks you to approve Funnel for your account: run `tailscale funnel --bg 24843` in a terminal, open the link it prints, and approve.
+3. From then on the bat shows the same link every time, like `https://your-pc.your-tailnet.ts.net`. The link includes the PC's name; rename the machine in Tailscale's admin page if you want a different one.
 
-Whichever you pick, it replaces the `cloudflared.exe tunnel --url ...` line at the end of `start_online_server.bat`. The game itself needs no change: in a browser it talks to whatever address the page came from.
+- The Funnel setting is remembered by Tailscale and stays on after a restart. To turn the link off: `tailscale funnel --https=443 off`.
+- The link is public: anyone who has it can open the game. Players still need a code to join a game and a secret number to open a profile.
+- Other ways to get a fixed link: a Cloudflare named tunnel (needs a domain name you own, about $10 a year) or ngrok (a free fixed address, but visitors see a warning page first).
+
+The game itself needs no change for any of these: in a browser it talks to whatever address the page came from.
 
 ## Not finished yet
 

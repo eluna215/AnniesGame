@@ -154,7 +154,9 @@ func _request(c: Dictionary, text: String) -> bool:
 		return _reply(c, "404 Not Found", "text/plain", "not found".to_utf8_buffer(), "", false)
 	if str(head.get("if-none-match", "")) == f.tag:
 		return _reply(c, "304 Not Modified", "", PackedByteArray(), f.tag, false)
-	return _reply(c, "200 OK", TYPES.get(path.get_extension(), "application/octet-stream"), f.bytes, f.tag, first[0] == "HEAD")
+	# big files go out squeezed (gzip) when the browser can take it: a much shorter first load
+	var zipped = f.has("gz") and str(head.get("accept-encoding", "")).contains("gzip")
+	return _reply(c, "200 OK", TYPES.get(path.get_extension(), "application/octet-stream"), f.gz if zipped else f.bytes, f.tag, first[0] == "HEAD", zipped)
 
 func _api(c: Dictionary) -> bool:
 	var json = JSON.new()
@@ -168,11 +170,23 @@ func _file(path: String) -> Dictionary:
 		return {}
 	var tag = "\"%d-%d\"" % [FileAccess.get_modified_time(full), FileAccess.get_size(full)]
 	if not cache.has(path) or cache[path].tag != tag:
-		cache[path] = {"bytes": FileAccess.get_file_as_bytes(full), "tag": tag}
+		var bytes = FileAccess.get_file_as_bytes(full)
+		cache[path] = {"bytes": bytes, "tag": tag}
+		if path.get_extension() in ["wasm", "js", "html", "pck"]:
+			var gz = bytes.compress(FileAccess.COMPRESSION_GZIP)
+			if gz.size() > 0 and gz.size() < bytes.size() * 0.9:
+				cache[path]["gz"] = gz
 	return cache[path]
 
-func _reply(c: Dictionary, status: String, type: String, body: PackedByteArray, tag: String, head_only: bool) -> bool:
-	var h = "HTTP/1.1 %s\r\nConnection: close\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\n" % status
+## Reads the game's files ahead of time, so the first visitor does not wait for the squeezing.
+func warm_up() -> void:
+	for f in DirAccess.get_files_at(root):
+		_file("/" + f)
+
+func _reply(c: Dictionary, status: String, type: String, body: PackedByteArray, tag: String, head_only: bool, zipped: bool = false) -> bool:
+	var h = "HTTP/1.1 %s\r\nConnection: close\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nVary: Accept-Encoding\r\n" % status
+	if zipped:
+		h += "Content-Encoding: gzip\r\n"
 	if status.begins_with("304"):
 		h += "ETag: %s\r\n\r\n" % tag
 		c.out = h.to_ascii_buffer()

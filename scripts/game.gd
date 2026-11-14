@@ -401,6 +401,17 @@ func save_game() -> void:
 	var f = FileAccess.open(save_path, FileAccess.WRITE)
 	if f != null:
 		f.store_var(save)
+	Prof.mark()   # a signed-in profile also keeps a copy on the server
+
+## Replaces the whole save (used when a profile is opened). False if it is not a real save.
+func use_save(data) -> bool:
+	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("chars")) != TYPE_ARRAY:
+		return false
+	save = new_save()
+	for k in data:
+		save[k] = data[k]
+	changed.emit()
+	return true
 
 func add_coins(n: int) -> void:
 	save.coins = max(0, save.coins + n)

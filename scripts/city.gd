@@ -432,7 +432,7 @@ func _draw_bld(ci: CanvasItem) -> void:
 			Art.sign_board(ci, gx, gy - 166, "🔒 %s  %d 🪙" % [d.name, d.cost])
 		else:
 			Art.rr(ci, gx - 4, gy - 110, 8, 114, 3, Color("#8d6748"))
-			Art.sign_board(ci, gx, gy - 118, "%s %s ➜" % [d.icon, d.name])
+			Art.sign_board(ci, gx, gy - 118, "%s %s ➡" % [d.icon, d.name])
 	Art.rr(ci, G.sign_x - 4, gy - 110, 8, 114, 3, Color("#8d6748"))
 	Art.sign_board(ci, G.sign_x, gy - 118, "✈️ New cities coming soon!")
 

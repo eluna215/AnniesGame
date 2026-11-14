@@ -10,6 +10,9 @@ static func font() -> Font:
 		var f = SystemFont.new()
 		f.font_names = PackedStringArray(["Arial Rounded MT Bold", "Trebuchet MS", "Verdana", "sans-serif"])
 		f.font_weight = 700
+		# a browser has no system emoji font to borrow, so the game brings its own
+		if OS.has_feature("web") and ResourceLoader.exists("res://fonts/NotoColorEmoji.ttf"):
+			f.fallbacks = [load("res://fonts/NotoColorEmoji.ttf")]
 		_font = f
 	return _font
 

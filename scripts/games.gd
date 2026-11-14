@@ -128,7 +128,7 @@ class Quiz extends Game:
 				job = false
 			"teacher":
 				title = "Teacher"
-				how = "Check the sums. Is each one right ✓ or wrong ✗?"
+				how = "Check the sums. Is each one right ✔ or wrong ✖?"
 				hat = "teacher"
 			"doctor":
 				title = "Doctor"
@@ -183,7 +183,7 @@ class Quiz extends Game:
 				var b = randi_range(1, 9)
 				var right = randf() < 0.5
 				var shown = a + b if right else a + b + [-2, -1, 1, 2].pick_random()
-				q = {"prompt": "%d + %d = %d" % [a, b, shown], "emoji": "", "choices": ["✓ Right", "✗ Wrong"], "answer": 0 if right else 1}
+				q = {"prompt": "%d + %d = %d" % [a, b, shown], "emoji": "", "choices": ["✔ Right", "✖ Wrong"], "answer": 0 if right else 1}
 			"doctor":
 				var a = AILS.pick_random()
 				var ch = [a[2]]
@@ -593,7 +593,7 @@ class Trace extends Game:
 			var col = Color("#6bcb77") if (i < idx or (i == idx and done)) else (Color("#ffd93d") if i == idx else Color("#e3e6ee"))
 			Art.circ(ci, mx + (i - (items.size() - 1) * 0.5) * 44.0, y0 + 312, 15, col)
 			if i < idx or (i == idx and done):
-				Art.txt(ci, "✓", mx + (i - (items.size() - 1) * 0.5) * 44.0, y0 + 312, 16, Color.WHITE)
+				Art.txt(ci, "✔", mx + (i - (items.size() - 1) * 0.5) * 44.0, y0 + 312, 16, Color.WHITE)
 		Art.txt(ci, "Great tracing! ⭐" if done else ("Follow the line with your finger" if not finger else "Keep going!"), mx, y0 + 356, 22, Color("#4a9a5a") if done else Color("#8a8aa0"))
 
 
@@ -1298,7 +1298,7 @@ class Diner extends Game:
 				Art.draw_food(ci, want[i], fx, 158, 1.25)
 				if served.has(want[i]):
 					Art.circ(ci, fx + 26, 190, 16, Color("#6bcb77"))
-					Art.txt(ci, "✓", fx + 26, 190, 20, Color.WHITE)
+					Art.txt(ci, "✔", fx + 26, 190, 20, Color.WHITE)
 			var pc = Color("#6bcb77") if patience > 0.5 else (Color("#ffd93d") if patience > 0.25 else Color("#ff6b6b"))
 			Art.rr(ci, bx + 18, 232, bw - 36, 14, 7, Color("#e3e6ee"))
 			Art.rr(ci, bx + 18, 232, max(14.0, (bw - 36) * patience), 14, 7, pc)
@@ -2288,4 +2288,6 @@ class Hide extends Game:
 			Art.ell(ci, pos.x - 56, pos.y + 46, 54, 40, Color("#5fc97a"))
 			Art.ell(ci, pos.x + 58, pos.y + 48, 58, 38, Color("#5fc97a"))
 			if phase == "reveal" and i == choice and i != pet_bush:
-				Art.txt(ci, "✗", pos.x, pos.y - 40, 60, Color("#ff6b6b"))
+				var xc = Vector2(pos.x, pos.y - 40)
+				ci.draw_line(xc + Vector2(-20, -20), xc + Vector2(20, 20), Color("#ff6b6b"), 10.0, true)
+				ci.draw_line(xc + Vector2(-20, 20), xc + Vector2(20, -20), Color("#ff6b6b"), 10.0, true)

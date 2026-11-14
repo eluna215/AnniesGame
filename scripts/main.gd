@@ -7,6 +7,7 @@ const Home = preload("res://scripts/home.gd")
 const Mini = preload("res://scripts/mini.gd")
 const Mall = preload("res://scripts/mall.gd")
 const UI = preload("res://scripts/ui.gd")
+const WebHost = preload("res://scripts/webhost.gd")
 
 var city
 var home
@@ -29,10 +30,20 @@ func _ready() -> void:
 			G.no_save = true
 			set_process(false)
 			var port = int(a.substr(8)) if a.begins_with("--relay=") else Net.RELAY_PORT
-			if Net.serve(port):
-				print("Bloomville online server is running on UDP port %d. Close this window to stop it." % port)
+			Engine.max_fps = 240   # plenty for passing messages, without keeping the PC busy
+			var web = WebHost.new()
+			add_child(web)
+			var folder = ProjectSettings.globalize_path("res://build/web")
+			# test servers (any port but the real one) keep their profiles apart from the real ones
+			var pdir = ProjectSettings.globalize_path("res://server/profiles" if port == Net.RELAY_PORT else "res://server/test_profiles")
+			if Net.serve(port + 10) and web.start(port, port + 10, folder, pdir):
+				print("Bloomville online server is running on port %d. Close this window to stop it." % port)
+				if FileAccess.file_exists(folder.path_join("index.html")):
+					print("Browser version: http://localhost:%d" % port)
+				else:
+					print("(No browser version found in build/web. Run export_web.bat to make it.)")
 			else:
-				print("Could not start the server on UDP port %d. Is it already running?" % port)
+				print("Could not start the server on port %d. Is it already running?" % port)
 				get_tree().quit(1)
 			return
 	city = City.new()
@@ -51,6 +62,7 @@ func _ready() -> void:
 	ui.main = self
 	add_child(ui)
 	Net.main = self
+	Prof.main = self
 	go("title")
 	ui.title_screen()
 	_debug_args()
@@ -258,12 +270,25 @@ func leave_game() -> void:
 # ------------------------------------------------------- testing helpers
 # Run with:  godot --path . -- --shot=city   to save a picture into shots/ and quit.
 
+## Test switches. In a browser they come from the page address instead
+## (http://localhost:24843/?flow or ?shot=city), and only on the PC running the server.
+func _args() -> Array:
+	var out = Array(OS.get_cmdline_user_args())
+	if OS.has_feature("web"):
+		var host = str(JavaScriptBridge.eval("location.hostname"))
+		if host == "localhost" or host == "127.0.0.1":
+			for part in str(JavaScriptBridge.eval("location.search")).trim_prefix("?").split("&", false):
+				out.append("--" + part)
+	return out
+
 func _debug_args() -> void:
-	for a in OS.get_cmdline_user_args():
+	for a in _args():
 		if a.begins_with("--shot="):
 			_shot(a.substr(7))
 		elif a == "--flow":
 			_flow()
+		elif a == "--proftest":
+			_prof_test()
 		elif a.begins_with("--mphost"):
 			_mp_host(a.ends_with("=net"))
 		elif a.begins_with("--mpjoin"):
@@ -272,12 +297,92 @@ func _debug_args() -> void:
 # Play-together test: run one copy with --mphost and, while it waits, another with --mpjoin.
 # Online version: start a server with --relay=24899 first, then --mphost=net and --mpjoin=net.
 
+## The test server, or another one given with --server=address ("page" = where the web page came from).
+func _test_server() -> String:
+	for a in _args():
+		if a.begins_with("--server="):
+			return "" if a == "--server=page" else Net._clean_server(a.substr(9))
+	return "127.0.0.1:24899"
+
+func _prof_wait() -> void:
+	var w = 0.0
+	await _wait(0.1)
+	while Prof.busy and w < 20.0:
+		await _wait(0.1)
+		w += 0.1
+
+# Profile test: start a test server with --relay=24899 first, then run with --proftest.
+func _prof_test() -> void:
+	_demo_save()
+	Net.server = _test_server()
+	# a name nobody has used before, so the test can be run again and again
+	var nm = "T"
+	var seed_n = int(Time.get_unix_time_from_system() * 1000.0)
+	for i in 9:
+		nm += "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[seed_n % 26]
+		seed_n /= 26
+	_check("profile: the title screen offers profiles", Prof.available())
+	G.save.coins = 777
+	ui.prof_new = true
+	ui.profile_screen()
+	ui._prof_key("A")
+	ui._prof_go()
+	_check("profile: a name that is too short is not sent", not Prof.busy and Prof.msg != "")
+	ui._prof_key("<name")
+	for ch in nm + "12345":
+		ui._prof_key(ch)
+	_check("profile: the keypad types the name and 4 numbers", ui.prof_name.text == nm and ui.prof_pin.text == "1234")
+	ui._prof_go()
+	await _prof_wait()
+	_check("profile: made a new profile (%s)" % nm, Prof.who == nm and ui._screen == "title")
+	G.save.coins = 888
+	Prof.mark()
+	Prof.push()
+	await _prof_wait()
+	_check("profile: the game is saved on the server", not Prof.dirty)
+	# a much bigger game (lots of furniture and clothes) must still fit
+	G.save["pad"] = "x".repeat(150000)
+	Prof.mark()
+	Prof.push()
+	await _prof_wait()
+	_check("profile: a very big saved game is saved too", not Prof.dirty)
+	G.save.erase("pad")
+	Prof.mark()
+	Prof.push()
+	await _prof_wait()
+	Prof.sign_out()
+	await _prof_wait()
+	_check("profile: closing a profile leaves a fresh game for the next player", G.save.chars.is_empty())
+	G.save.coins = 5
+	Prof.sign_in(nm, "9999")
+	await _prof_wait()
+	_check("profile: a wrong secret number is refused", Prof.who == "" and Prof.msg != "" and G.save.coins == 5)
+	Prof.create(nm, "4321")
+	await _prof_wait()
+	_check("profile: a name that is taken cannot be made again", Prof.who == "" and Prof.msg == Prof.WHY["taken"])
+	Prof.sign_in("ZZNOBODYZZ", "1234")
+	await _prof_wait()
+	_check("profile: a profile that does not exist is refused", Prof.who == "")
+	Prof.sign_in(nm, "1234")
+	await _prof_wait()
+	_check("profile: opening it brings the saved game back (%d coins)" % G.save.coins, Prof.who == nm and G.save.coins == 888 and G.save.chars.size() == 2)
+	# five wrong tries lock the profile, even for the right number
+	Prof.sign_out()
+	for i in 5:
+		Prof.sign_in(nm, "0000")
+		await _prof_wait()
+	Prof.sign_in(nm, "1234")
+	await _prof_wait()
+	_check("profile: five wrong tries lock the profile for a while", Prof.who == "" and Prof.msg == Prof.WHY["locked"])
+	print("FLOW DONE")
+	get_tree().quit()
+
 func _mp_host(net: bool = false) -> void:
 	_demo_save()
 	start_city()
 	city.px = 500.0
 	if net:
-		Net.server = "127.0.0.1:24899"
+		Net.server = _test_server()
 		_check("host: reached the online server", Net.host_online())
 		var w = 0.0
 		while Net.joining and w < 8.0:
@@ -320,8 +425,11 @@ func _mp_join(bad: bool, net: bool = false) -> void:
 	start_city()
 	city.px = 900.0
 	if net:
-		Net.server = "127.0.0.1:24899"
-	var code = FileAccess.get_file_as_string("user://mp_code.txt")
+		Net.server = _test_server()
+	var code =FileAccess.get_file_as_string("user://mp_code.txt")
+	for a in _args():
+		if a.begins_with("--code="):
+			code = a.substr(7)
 	if bad:
 		var last = code[code.length() - 1]
 		code = code.substr(0, code.length() - 1) + ("B" if last == "A" else "A")
@@ -397,7 +505,7 @@ func _flow() -> void:
 	G.save["seenHelp"] = false
 	await _click("▶ Play")
 	_check("first time: the how-to-play screen appears", scene == "city" and G.modal and ui._screen == "help")
-	await _click("✕")
+	await _click("✖")
 	_check("in the city", scene == "city" and not G.modal)
 
 	var x0 = city.px
@@ -613,7 +721,7 @@ func _flow() -> void:
 	G.save.pets[0].happy = 50
 	await _click("treat")
 	_check("pet treat makes the pet happier", G.save.pets[0].happy == 65)
-	await _click("✕")
+	await _click("✖")
 	_check("pet shop closed", not G.modal)
 
 	mall.open_spot(mall.SPOTS[1])
@@ -628,7 +736,7 @@ func _flow() -> void:
 	c0 = G.save.coins
 	await _click("🪙 25")
 	_check("bought and wore the balloon from the Extras tab", G.me().get("acc", "") == "balloon" and G.save.coins == c0 - 25)
-	await _click("✕")
+	await _click("✖")
 
 	mall.open_spot(mall.SPOTS[2])
 	await _wait(0.2)
@@ -638,7 +746,7 @@ func _flow() -> void:
 	await _wait(0.1)
 	await _click("🪙 400")
 	_check("cannot afford the cottage yet", G.save.home.type == "apartment")
-	await _click("✕")
+	await _click("✖")
 
 	mall.open_spot(mall.SPOTS[4])
 	await _wait(0.2)
@@ -646,7 +754,7 @@ func _flow() -> void:
 	c0 = G.save.coins
 	await _click("Apple")
 	_check("vending machine apple feeds the character", abs(G.need("food") - 50.0) < 1.0 and G.save.coins == c0 - 5)
-	await _click("✕")
+	await _click("✖")
 	mall.open_spot(mall.SPOTS[5])
 	await _wait(0.2)
 	G.save.needs.fun = 40.0
@@ -686,7 +794,7 @@ func _flow() -> void:
 	get_viewport().push_input(up, true)
 	await _wait(0.1)
 	_check("dragged the bed (%d -> %d)" % [int(ix), int(it.x)], abs(it.x - ix - 120.0) < 2.0)
-	await _click("✓ Done")
+	await _click("✔ Done")
 	_check("decorate mode off", not home.edit and not ui.tray.visible)
 	await _click("Sleep")
 	await _wait(0.8)
@@ -705,7 +813,7 @@ func _flow() -> void:
 	ui._map_tap(G.place("police"))
 	await _wait(0.6)
 	_check("map shows Uptown locked and refuses to go", G.modal and abs(city.px - G.place("cafe").x) < 5.0)
-	await _click("✕")
+	await _click("✖")
 
 	open_place(G.place("house1"))
 	await _wait(0.8)
@@ -724,7 +832,7 @@ func _flow() -> void:
 	_check("finishing a daily goal pays a reward", G.save.goals.list[0].done and G.save.coins >= c0 + G.GOAL_REWARD)
 	await _click("⭐")
 	_check("goals screen opens", G.modal)
-	await _click("✕")
+	await _click("✖")
 
 	G.save.clock = 22.0 * 60.0
 	await _wait(0.4)
@@ -776,7 +884,7 @@ func _flow() -> void:
 	open_place(G.place("beach"))
 	await _wait(0.1)
 	_check("the beach offers fishing", _find_btn(ui.modal, "fishing") != null)
-	await _click("✕")
+	await _click("✖")
 
 	# saving and loading really works (uses a throwaway file, never the real save)
 	G.no_save = false
@@ -818,7 +926,7 @@ func _flow() -> void:
 	await _click("Hair")
 	await _click("Surprise")
 	ui.cr_name.text = "Zoe"
-	await _click("✓ Done")
+	await _click("✔ Done")
 	_check("made a third character and switched to it", G.save.chars.size() == 3 and G.me().name == "Zoe" and scene == "city")
 	print("FLOW DONE")
 	get_tree().quit()
@@ -1063,6 +1171,29 @@ func _shot(name: String) -> void:
 			start_city()
 			Net.server = "my-pc.example.net"
 			ui.friends_screen()
+		"title2":
+			ui.prof_test = true
+			go("title")
+			ui.title_screen()
+		"title3":
+			ui.prof_test = true
+			Prof.who = "ANNIE"
+			go("title")
+			ui.title_screen()
+		"profile":
+			go("title")
+			ui._prof_keep = ["ANNIE", "12"]
+			ui.profile_screen()
+		"profile2":
+			go("title")
+			ui.prof_new = false
+			Prof.msg = Prof.WHY["wrong"]
+			ui._prof_keep = ["ANNIE", "1234"]
+			ui.profile_screen()
+		"friendsweb":
+			start_city()
+			ui.web_test = true
+			ui.friends_screen()
 		"friends3":
 			start_city()
 			Net.mode = "net"
@@ -1096,6 +1227,9 @@ func _shot(name: String) -> void:
 				mini.game.score = 7
 				mini.finish()
 	await get_tree().create_timer(wait).timeout
+	if OS.has_feature("web"):
+		print("shot ready: ", name)   # the browser's own screenshot takes the picture
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
 	var img = get_viewport().get_texture().get_image()
 	var tag = ""

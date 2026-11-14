@@ -34,6 +34,7 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
 - Three kinds of home and a decorate mode
 - Pets (hamster, bunny, kitten, puppy) you can name, recolor and dress, plus two pet mini games in the park
 - The game saves by itself
+- Profiles: a name and a 4-digit secret number that keep a player's game on the family's server PC, so it can be opened from any device
 
 ## Play together
 
@@ -41,29 +42,53 @@ Tap the 👫 button. One player taps **Start a game** and reads out the code; th
 
 - **Same Wi-Fi game** works with no setup. The code is the host's local address plus two secret letters, so a wrong code is turned away.
 - **Online game** works over the internet through a small server you run yourself (below). It gives a 7-letter code.
+- **iPads and other tablets** play the browser version: they open a link in Safari. In the browser only online games are offered, and codes are typed on an on-screen keypad.
 - Up to 4 players. Friends are visible in the street (not inside homes, the mall or mini games). Each player keeps their own coins and save.
 - There is no chat. Players can only send four fixed emotes, and tapping a friend waves at them. Friends do see each other's character name.
 
 ### Running the online server on your PC
 
-The server is this same game started without a window. It only passes positions, looks and emotes between the players in a room. It saves nothing and does not log addresses.
+The server is this same game started without a window. It does two jobs on port 24843: it hands the browser version of the game to anyone who opens its link, and it passes positions, looks and emotes between the players in a room. It saves nothing and does not log addresses.
 
-1. Double-click `start_online_server.bat` and leave its window open. (If Godot is not in your Downloads folder, edit the path inside the file.)
-2. The first time, Windows may ask whether to allow Godot through the firewall. Choose **Allow**.
-3. In your router's settings, forward **UDP port 24843** to this PC. Without this step only devices on your own Wi-Fi can reach the server.
-4. In the game on each device, tap 👫 and type the server's address into **Grown-ups: online server**, then **Save**:
-   - on the server PC itself: `127.0.0.1`
-   - on other devices at home: the PC's local address (for example `10.0.0.5`)
-   - on devices elsewhere: your home's public address (search "what is my IP"), or a dynamic DNS name if you set one up
-5. A blue **Online game** button appears. One player taps it and shares the code; the others type it in and tap **Join**.
+1. Double-click `export_web.bat` once (and again whenever the game changes). It builds the browser version into `build/web`. It needs Godot's export templates.
+2. Double-click `start_online_server.bat` and leave its window open. A second, minimized window is the game server itself. (If Godot is not in your Downloads folder, edit the path inside both files.)
+3. After a few seconds the window shows a link ending in `trycloudflare.com`. That is the secure link to your PC, made by Cloudflare Tunnel (`server/cloudflared.exe`, a free download from github.com/cloudflare/cloudflared).
+4. **iPads and tablets:** open the link in Safari and tap Play. Tap 👫, then **Start an online game** and share the code, or type a friend's code on the keypad and tap **Join**. Nothing else needs setting up.
+5. **The desktop game:** tap 👫 and type an address into **Grown-ups: online server**, then **Save**. On the server PC use `127.0.0.1`; anywhere else paste the link. A blue **Online game** button appears.
 
 Good to know:
 
-- The server only runs while the window is open and the PC is awake.
-- A home's public address can change. If online play stops finding the server, check the address again.
-- Giving friends the address tells them your home's public IP address. Only share it with people you know.
+- The link is new every time the server is started, so send the kids the new link each time. See "A link that stays the same" below.
+- The server only runs while both windows are open and the PC is awake.
+- The link does not show your home's IP address. Anyone who has the link can open the game, but they still need a code to join a game.
+- Without a profile, each iPad keeps its save inside Safari, tied to the link: a new link starts a new game. With a profile (below) the game comes back on any link or device.
+- The first load on each device is about 20 MB.
+- No router changes are needed. At home, devices on your Wi-Fi can also use `http://<this PC's local address>:24843` in a browser if Windows Firewall allows Godot.
 - The server limits itself to 64 players and 32 rooms, drops anyone who sends too many messages, and closes the connection after 5 wrong codes.
+- Cloudflare's account-less tunnels have no uptime guarantee and fall under Cloudflare's online terms of use.
 - Before releasing the game to the public, online play for children still needs a proper child-safety and privacy review (COPPA / app store family policies), and a hosted server instead of a home PC.
+
+### Profiles
+
+When the online server is set up, the title screen shows a **My profile** button.
+
+- A profile is a name (letters only, up to 12) and a 4-digit secret number, both typed on an on-screen keypad.
+- **I'm new** makes a profile that starts with the game as it is on that device. **I have a profile** opens one from any device or link.
+- While a profile is open, the game is saved on the server PC about every 15 seconds, in `server/profiles` (one small file per profile). Back that folder up to keep the kids' games; delete a file to remove a profile. The folder is not in git.
+- The device remembers the profile, so next time the player is signed in already. **Switch** closes it and leaves a fresh game for the next player.
+- The secret number is stored scrambled. Five wrong tries lock a profile for five minutes. There is room for 50 profiles.
+- If two devices play the same profile at the same time, the one that saved last wins.
+- A forgotten secret number cannot be looked up. A grown-up can delete the profile's file so the name can be made again (the game in it is lost).
+
+### A link that stays the same
+
+The link from `start_online_server.bat` changes on every start because it is an account-less Cloudflare tunnel. A fixed link needs a free account with a tunnel service, which only you can create. The usual choices:
+
+- **Tailscale Funnel**: free, no domain name needed. Install Tailscale on the server PC, sign in, and turn on Funnel for port 24843. The link looks like `https://your-pc.your-name.ts.net` and never changes.
+- **Cloudflare named tunnel**: free tunnel, but it needs a domain name you own (about $10 a year) added to a Cloudflare account. The link is then your own, like `https://play.yourfamily.com`.
+- **ngrok**: a free account includes one fixed address, but free visitors see a warning page first and there is a monthly data limit.
+
+Whichever you pick, it replaces the `cloudflared.exe tunnel --url ...` line at the end of `start_online_server.bat`. The game itself needs no change: in a browser it talks to whatever address the page came from.
 
 ## Not finished yet
 
@@ -85,7 +110,12 @@ Good to know:
 | `scripts/main.gd` | Switches between screens; test helpers at the bottom |
 | `scripts/sound.gd` | Sound effects and music |
 | `scripts/net.gd` | Play together: join codes, sending positions between players, and the online server |
-| `start_online_server.bat` | Starts the online play server on this PC |
+| `scripts/webhost.gd` | The server's front door: serves the browser version and passes game connections to the relay |
+| `scripts/profile.gd` | The player's side of profiles: signing in and sending the saved game to the server |
+| `scripts/profiles.gd` | The server's side of profiles: checks the secret number and keeps each game as a file |
+| `export_web.bat` | Builds the browser version into `build/web` |
+| `start_online_server.bat` | Starts the online play server on this PC and the secure link to it |
+| `fonts/` | Emoji font used by the browser version |
 
 ## Testing from the command line
 
@@ -94,7 +124,9 @@ godot --path . -- --flow          # plays through the whole game automatically a
 godot --path . -- --shot=city     # saves a picture of one screen into shots/
 godot --path . -- --mphost        # play-together test: start this one first...
 godot --path . -- --mpjoin        # ...then this one in a second window while the first waits
+http://localhost:24843/?flow                 # the same play-through inside the browser version (results in the browser console)
 godot --headless --path . -- --relay=24899   # online test: start a test server...
-godot --path . -- --mphost=net               # ...then a host...
+godot --path . -- --proftest                 # ...then the profile test...
+godot --path . -- --mphost=net               # ...or a host...
 godot --path . -- --mpjoin=net               # ...then a friend
 ```

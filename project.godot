@@ -20,6 +20,7 @@ config/features=PackedStringArray("4.7", "Mobile")
 G="*res://scripts/game.gd"
 Snd="*res://scripts/sound.gd"
 Net="*res://scripts/net.gd"
+Prof="*res://scripts/profile.gd"
 
 [display]
 

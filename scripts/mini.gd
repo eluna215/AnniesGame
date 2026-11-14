@@ -109,4 +109,6 @@ func _draw() -> void:
 		Art.rr(self, vw * 0.5 - 150, ty + 27, max(18.0, 300.0 * k), 18, 9, Color("#6bcb77") if game.time > 10.0 else Color("#ff6b6b"))
 	var q = _quit_btn()
 	Art.rr(self, q.x, q.y, q.w, q.h, 16, Color("#ff6b6b"))
-	Art.txt(self, "✕", q.x + q.w * 0.5, q.y + q.h * 0.5, 22, Color.WHITE)
+	var qc = Vector2(q.x + q.w * 0.5, q.y + q.h * 0.5)
+	draw_line(qc + Vector2(-8, -8), qc + Vector2(8, 8), Color.WHITE, 4.0, true)
+	draw_line(qc + Vector2(-8, 8), qc + Vector2(8, -8), Color.WHITE, 4.0, true)

@@ -37,6 +37,12 @@ var needs_pic: Control
 var goals_btn: Button
 var friends_btn: Button
 var code_edit: LineEdit
+var prof_new := true    # profile screen: making a new profile, or opening an old one
+var prof_name: LineEdit
+var prof_pin: LineEdit
+var _prof_keep := ["", ""]   # what was typed, kept while the screen is rebuilt
+var prof_test := false  # test helper: show the profile button without a server
+var web_test := false  # test helper: show the browser layout of the friends screen
 var _shop_tab := "hat"
 var btn_l: Button
 var btn_r: Button
@@ -242,6 +248,7 @@ func _build_hud() -> void:
 	top.add_child(mk_btn("🗺️ Map", YELLOW, map_screen, 20, Vector2(104, 46)))
 	friends_btn = mk_btn("👫", Color.WHITE, friends_screen, 20, Vector2(48, 46))
 	top.add_child(friends_btn)
+	Prof.changed.connect(_prof_changed)
 	Net.changed.connect(func():
 		refresh()
 		if _screen == "friends":
@@ -438,6 +445,13 @@ func _emote(e: String) -> void:
 	close()
 	Net.send_emote(e)
 
+## One tap on the code keypad. "" rubs out the last letter.
+func _code_key(k: String) -> void:
+	if k == "":
+		code_edit.text = code_edit.text.substr(0, code_edit.text.length() - 1)
+	elif code_edit.text.length() < 9:
+		code_edit.text += k
+
 func friends_screen() -> void:
 	var v = open("👫 Play together", true, Vector2.ZERO, "friends")
 	if Net.joining:
@@ -445,13 +459,16 @@ func friends_screen() -> void:
 		v.add_child(mk_btn("Stop", Color.WHITE, func(): Net.leave(), 20, Vector2(160, 50)))
 		return
 	if not Net.online:
-		v.add_child(mk_lbl("Walk around town with friends.\nOne player starts a game and shares the code.", 18, INK, 520.0))
+		# in a browser (iPad) there is no same-Wi-Fi game, and the code is typed on a keypad
+		var web = OS.has_feature("web") or web_test
+		v.add_child(mk_lbl("One player starts a game and shares the code." if web else "Walk around town with friends.\nOne player starts a game and shares the code.", 18, INK, 520.0))
 		var sh = hbox(10)
 		sh.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(sh)
-		sh.add_child(mk_btn("🏠 Same Wi-Fi game", GREEN, func(): Net.host(), 20, Vector2(250, 58)))
-		if Net.server != "":
-			sh.add_child(mk_btn("🌍 Online game", BLUE, func(): Net.host_online(), 20, Vector2(250, 58)))
+		if not web:
+			sh.add_child(mk_btn("🏠 Same Wi-Fi game", GREEN, func(): Net.host(), 20, Vector2(250, 58)))
+		if Net.server_url() != "" or web_test:
+			sh.add_child(mk_btn("🌍 Start an online game" if web else "🌍 Online game", BLUE, func(): Net.host_online(), 20, Vector2(320 if web else 250, 52 if web else 58)))
 		v.add_child(mk_lbl("or type a friend's code:", 18, Color("#8a8aa0")))
 		var h = hbox(10)
 		v.add_child(h)
@@ -468,6 +485,25 @@ func friends_screen() -> void:
 		code_edit.text_submitted.connect(func(s): Net.join(s))
 		h.add_child(code_edit)
 		h.add_child(mk_btn("Join ▶", BLUE, func(): Net.join(code_edit.text), 22, Vector2(130, 56)))
+		if web:
+			code_edit.editable = false
+			code_edit.virtual_keyboard_enabled = false
+			code_edit.add_theme_stylebox_override("read_only", sbox(Color.WHITE, 16, 10))
+			code_edit.add_theme_color_override("font_uneditable_color", INK)
+			code_edit.custom_minimum_size = Vector2(200, 56)
+			h.add_child(mk_btn("⬅",Color.WHITE, _code_key.bind(""), 22, Vector2(64, 56)))
+			h.move_child(h.get_child(2), 1)
+			var grid = GridContainer.new()
+			grid.columns = 8
+			grid.add_theme_constant_override("h_separation", 6)
+			grid.add_theme_constant_override("v_separation", 6)
+			grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			v.add_child(grid)
+			var keys = Net.ALPHA.split("")
+			keys.sort()
+			for k in keys:
+				grid.add_child(mk_btn(k, Color.WHITE, _code_key.bind(k), 19, Vector2(52, 40)))
+			return
 		# grown-ups: where the online server lives (empty = online play is off)
 		var gh = hbox(8)
 		gh.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -522,7 +558,7 @@ func refresh() -> void:
 	sound_btn.text = "🔊" if G.save.get("sound", true) else "🔇"
 	needs_pic.queue_redraw()
 	var left = G.goals_left()
-	goals_btn.text = "⭐ %d" % left if left > 0 else "⭐ ✓"
+	goals_btn.text = "⭐ %d" % left if left > 0 else "⭐ ✔"
 	friends_btn.text = "👫 %d" % (Net.friends.size() + 1) if Net.online else "👫"
 	_style_btn(friends_btn, GREEN if Net.online else Color.WHITE)
 
@@ -589,7 +625,7 @@ func open(title: String, closable := true, scroll := Vector2.ZERO, key := "") ->
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(tl)
 		if closable:
-			head.add_child(mk_btn("✕", RED, close, 18, Vector2(46, 44)))
+			head.add_child(mk_btn("✖", RED, close, 18, Vector2(46, 44)))
 	var body = VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
 	if scroll != Vector2.ZERO:
@@ -630,7 +666,7 @@ func confirm(text: String, yes: String, cb: Callable) -> void:
 # ================================================================= title
 
 func title_screen() -> void:
-	var v = open("", false)
+	var v = open("", false, Vector2.ZERO, "title")
 	var logo = mk_lbl("🌼 Bloomville", 58, RED)
 	logo.custom_minimum_size = Vector2(520, 0)
 	v.add_child(logo)
@@ -638,6 +674,122 @@ func title_screen() -> void:
 	var b = mk_btn("▶  Play", GREEN, func(): main.play(), 32, Vector2(280, 76))
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(b)
+	# profiles need the online server, which keeps the saved games
+	if Prof.available() or prof_test:
+		if Prof.who != "":
+			var h = hbox(10)
+			v.add_child(h)
+			h.add_child(mk_lbl("☁️ Playing as %s" % Prof.who, 19, INK))
+			h.add_child(mk_btn("Switch", Color.WHITE, func():
+				Prof.sign_out()
+				profile_screen(), 16, Vector2(90, 40)))
+		else:
+			var pb = mk_btn("☁️ My profile", BLUE, profile_screen, 20, Vector2(280, 50))
+			pb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			v.add_child(pb)
+			v.add_child(mk_lbl("A profile keeps your game safe.", 15, Color("#8a8aa0")))
+
+# =============================================================== profile
+
+func _prof_key(k: String) -> void:
+	if k == "<name":
+		prof_name.text = prof_name.text.substr(0, prof_name.text.length() - 1)
+	elif k == "<pin":
+		prof_pin.text = prof_pin.text.substr(0, prof_pin.text.length() - 1)
+	elif k.is_valid_int():
+		if prof_pin.text.length() < 4:
+			prof_pin.text += k
+	elif prof_name.text.length() < 12:
+		prof_name.text += k
+
+func _prof_box(hint: String, w: float) -> LineEdit:
+	var e = LineEdit.new()
+	e.placeholder_text = hint
+	e.editable = false
+	e.virtual_keyboard_enabled = false
+	e.focus_mode = Control.FOCUS_NONE
+	e.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	e.custom_minimum_size = Vector2(w, 48)
+	e.add_theme_font_size_override("font_size", 22)
+	e.add_theme_stylebox_override("read_only", sbox(Color.WHITE, 14, 8))
+	e.add_theme_color_override("font_uneditable_color", INK)
+	e.add_theme_color_override("font_placeholder_color", Color("#b8b8c8"))
+	return e
+
+func _prof_go() -> void:
+	if prof_name.text.length() < 2 or prof_pin.text.length() != 4:
+		Prof.msg = Prof.WHY["bad"]
+		_prof_keep = [prof_name.text, prof_pin.text]
+		profile_screen()
+	elif prof_new:
+		_prof_keep = [prof_name.text, prof_pin.text]
+		Prof.create(prof_name.text, prof_pin.text)
+	else:
+		_prof_keep = [prof_name.text, prof_pin.text]
+		Prof.sign_in(prof_name.text, prof_pin.text)
+
+func profile_screen() -> void:
+	var v = open("☁️ My profile", false, Vector2.ZERO, "profile")
+	v.add_theme_constant_override("separation", 8)
+	var tabs = hbox(8)
+	v.add_child(tabs)
+	tabs.add_child(mk_btn("🌱 I'm new", YELLOW if prof_new else Color.WHITE, func():
+		prof_new = true
+		Prof.msg = ""
+		profile_screen(), 18, Vector2(190, 44)))
+	tabs.add_child(mk_btn("🔑 I have a profile", Color.WHITE if prof_new else YELLOW, func():
+		prof_new = false
+		Prof.msg = ""
+		profile_screen(), 18, Vector2(210, 44)))
+	var row = hbox(6)
+	v.add_child(row)
+	prof_name = _prof_box("NAME", 210)
+	prof_pin = _prof_box("4 numbers", 130)
+	prof_name.text = _prof_keep[0]
+	prof_pin.text = _prof_keep[1]
+	row.add_child(prof_name)
+	row.add_child(mk_btn("⬅", Color.WHITE, _prof_key.bind("<name"), 18, Vector2(50, 48)))
+	row.add_child(prof_pin)
+	row.add_child(mk_btn("⬅", Color.WHITE, _prof_key.bind("<pin"), 18, Vector2(50, 48)))
+	var letters = GridContainer.new()
+	letters.columns = 9
+	letters.add_theme_constant_override("h_separation", 5)
+	letters.add_theme_constant_override("v_separation", 5)
+	letters.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(letters)
+	for k in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+		letters.add_child(mk_btn(k, Color.WHITE, _prof_key.bind(k), 18, Vector2(50, 38)))
+	var nums = hbox(5)
+	v.add_child(nums)
+	for k in "1234567890":
+		nums.add_child(mk_btn(k, Color("#e4f0fa"), _prof_key.bind(k), 18, Vector2(45, 38)))
+	if Prof.busy:
+		v.add_child(mk_lbl("One moment...", 16, Color("#8a8aa0")))
+	elif Prof.msg != "":
+		v.add_child(mk_lbl(Prof.msg, 16, RED, 500.0))
+	else:
+		v.add_child(mk_lbl("Pick a name and a secret number you will remember." if prof_new else "Type your name and your secret number.", 16, Color("#8a8aa0")))
+	var h = hbox(10)
+	v.add_child(h)
+	h.add_child(mk_btn("Back", Color.WHITE, func():
+		_prof_keep = ["", ""]
+		Prof.msg = ""
+		title_screen(), 18, Vector2(120, 50)))
+	var go_b = mk_btn("✔ Make my profile" if prof_new else "✔ Open my profile", GREEN, _prof_go, 20, Vector2(260, 50))
+	go_b.disabled = Prof.busy
+	h.add_child(go_b)
+
+func _prof_changed() -> void:
+	if _screen == "profile":
+		if Prof.who != "":
+			_prof_keep = ["", ""]
+			title_screen()
+		else:
+			if is_instance_valid(prof_name):
+				_prof_keep = [prof_name.text, prof_pin.text]
+			profile_screen()
+	elif _screen == "title":
+		title_screen()
 
 # ============================================================ characters
 
@@ -713,7 +865,7 @@ func creator(idx: int, done: Callable) -> void:
 	cr_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cr_box.add_theme_constant_override("separation", 6)
 	sc.add_child(cr_box)
-	var done_b = mk_btn("✓ Done", GREEN, _cr_finish, 24, Vector2(220, 54))
+	var done_b = mk_btn("✔ Done", GREEN, _cr_finish, 24, Vector2(220, 54))
 	done_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(done_b)
 	_cr_opts()
@@ -885,7 +1037,7 @@ func result(gid: String, g, coins: int, bonus := 0) -> void:
 	var h = hbox(12)
 	v.add_child(h)
 	h.add_child(mk_btn("🔁 Again", YELLOW, func(): main.start_game(gid), 22, Vector2(170, 56)))
-	h.add_child(mk_btn("✓ Done", GREEN, func(): main.leave_game(), 22, Vector2(170, 56)))
+	h.add_child(mk_btn("✔ Done", GREEN, func(): main.leave_game(), 22, Vector2(170, 56)))
 
 func unlock_city(lvl: int) -> void:
 	if lvl != G.save.cityLevel + 1:
@@ -967,7 +1119,7 @@ func home_store(tab: String) -> void:
 			var pic = mk_pic(Vector2(130, 108), func(ci): Art.draw_furn(ci, id, Art.xf(65, yoff, 0.58)))
 			var b: Button
 			if G.save.furn.has(id):
-				b = mk_btn("✓ Yours", Color.WHITE, Callable(), 17)
+				b = mk_btn("✔ Yours", Color.WHITE, Callable(), 17)
 				b.disabled = true
 			else:
 				b = mk_btn("🪙 %d" % d.price, YELLOW, func():
@@ -1090,7 +1242,7 @@ func _pet_row(i: int) -> PanelContainer:
 		G.save_game())
 	top.add_child(ne)
 	if G.save.activePet == i:
-		var wb = mk_btn("✓ Walking with you", Color.WHITE, Callable(), 16, Vector2(0, 40))
+		var wb = mk_btn("✔ Walking with you", Color.WHITE, Callable(), 16, Vector2(0, 40))
 		wb.disabled = true
 		top.add_child(wb)
 	else:
@@ -1225,7 +1377,7 @@ func show_tray(on: bool) -> void:
 	var h = hbox(8)
 	h.alignment = BoxContainer.ALIGNMENT_BEGIN
 	sc.add_child(h)
-	h.add_child(mk_btn("✓ Done", GREEN, func(): main.home.set_edit(false), 20, Vector2(96, 76)))
+	h.add_child(mk_btn("✔ Done", GREEN, func(): main.home.set_edit(false), 20, Vector2(96, 76)))
 	for id in G.FURN:
 		if G.save.furn.has(id):
 			var yoff = 150.0 if G.FURN[id].layer == 1 else 70.0

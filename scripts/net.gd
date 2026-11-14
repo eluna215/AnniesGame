@@ -5,9 +5,10 @@ extends Node
 ## Two ways to connect:
 ##  - Same Wi-Fi ("lan"): the code holds the host's local address plus a secret key, and
 ##    the friends connect straight to the host.
-##  - Online ("net"): everyone connects to a relay server (this same game started with
-##    --relay, see serve()). The relay hands out a 7-letter room code and passes messages
-##    between the players in a room. Players never connect to each other directly.
+##  - Online ("net"): everyone connects by WebSocket to a relay server (this same game
+##    started with --relay, see serve()). The relay hands out a 7-letter room code and passes
+##    messages between the players in a room. Players never connect to each other directly.
+##    This is the only way that works in the browser version (iPads).
 ## There is no chat: players can only send one of a few fixed emotes.
 
 signal changed
@@ -55,9 +56,32 @@ func _ready() -> void:
 static func _clean_server(s: String) -> String:
 	var out = ""
 	for ch in s.strip_edges().to_lower():
-		if "abcdefghijklmnopqrstuvwxyz0123456789.-:".contains(ch):
+		if "abcdefghijklmnopqrstuvwxyz0123456789.-:/".contains(ch):
 			out += ch
-	return out.substr(0, 80)
+	# a pasted web link works too
+	if out.begins_with("https://"):
+		out = "wss://" + out.substr(8)
+	elif out.begins_with("http://"):
+		out = "ws://" + out.substr(7)
+	while out.ends_with("/"):
+		out = out.substr(0, out.length() - 1)
+	return out.substr(0, 100)
+
+## The web address of the online server, or "" if online play is not set up.
+## In a browser the server is wherever the game page came from, so nothing needs typing.
+func server_url() -> String:
+	if server == "":
+		if OS.has_feature("web"):
+			var secure = str(JavaScriptBridge.eval("location.protocol")) == "https:"
+			return ("wss://" if secure else "ws://") + str(JavaScriptBridge.eval("location.host"))
+		return ""
+	if server.contains("://"):
+		return server
+	if server.contains(":"):
+		return "ws://" + server
+	if server.is_valid_ip_address() or server == "localhost":
+		return "ws://%s:%d" % [server, RELAY_PORT]
+	return "wss://" + server
 
 func set_server(s: String) -> void:
 	server = _clean_server(s)
@@ -144,6 +168,8 @@ static func local_ip() -> String:
 # --------------------------------------------------------- start and stop
 
 func host() -> bool:
+	if OS.has_feature("web"):
+		return false   # a browser cannot host a same-Wi-Fi game
 	leave()
 	var peer = ENetMultiplayerPeer.new()
 	if peer.create_server(PORT, MAX_FRIENDS) != OK:
@@ -160,18 +186,13 @@ func host() -> bool:
 
 ## Connect to the online server. room = "" opens a new room, otherwise enters that room.
 func _go_online(room: String) -> bool:
-	if server == "":
+	var url = server_url()
+	if url == "":
 		G.say("Online play needs a server address first. Ask a grown-up!")
 		return false
 	leave()
-	var host_name = server
-	var port = RELAY_PORT
-	var at = server.rfind(":")
-	if at > 0 and server.substr(at + 1).is_valid_int():
-		host_name = server.substr(0, at)
-		port = int(server.substr(at + 1))
-	var peer = ENetMultiplayerPeer.new()
-	if peer.create_client(host_name, port) != OK:
+	var peer = WebSocketMultiplayerPeer.new()
+	if peer.create_client(url) != OK:
 		G.say("Could not reach the online server.")
 		return false
 	multiplayer.multiplayer_peer = peer
@@ -209,7 +230,7 @@ func join(text: String) -> bool:
 func leave() -> void:
 	if relay:
 		return
-	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	friends.clear()
@@ -239,7 +260,10 @@ func _joined() -> void:
 
 func _peer_in(id: int) -> void:
 	if relay:
-		peers[id] = {"room": "", "fast": 0, "slow": 0, "bad": 0, "char": {}}
+		if peers.size() >= RELAY_MAX_PEERS:
+			multiplayer.multiplayer_peer.disconnect_peer(id)
+			return
+		peers[id] ={"room": "", "fast": 0, "slow": 0, "bad": 0, "char": {}}
 		return
 	if mode != "lan":
 		return
@@ -391,9 +415,11 @@ func r_em(id: int, e: String) -> void:
 # ------------------------------------------------- online: server's side
 # The relay keeps nothing on disk and writes no addresses to its log.
 
-func serve(port: int = RELAY_PORT) -> bool:
-	var peer = ENetMultiplayerPeer.new()
-	if peer.create_server(port, RELAY_MAX_PEERS) != OK:
+## Listens on this PC only. The web host (webhost.gd) is the public door: it hands
+## game connections through to this port and serves the browser version of the game.
+func serve(port: int) -> bool:
+	var peer = WebSocketMultiplayerPeer.new()
+	if peer.create_server(port, "127.0.0.1") != OK:
 		return false
 	# players only ever talk to the server, never to each other
 	multiplayer.server_relay = false

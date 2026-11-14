@@ -1,0 +1,510 @@
+extends Node
+## Global game data: the save file, the item catalogue and the city layout.
+
+signal changed
+signal toast(msg)
+
+const GY := 430.0                 # y of the pavement line in world space
+const SAVE_PATH := "user://save.dat"
+const DAY_SECONDS := 300.0        # real seconds for one in-game day
+const UPTOWN_COST := 300
+const MAX_CHARS := 6
+
+const OPT := {
+	"skin": ["#ffe0c4", "#f6c8a0", "#e0a676", "#c1845a", "#94603c", "#6b4226"],
+	"hair": ["bald", "short", "bob", "long", "puffs", "spiky", "pony", "curly", "buns", "pigtails", "afro", "side", "braid", "mohawk"],
+	"hairColor": ["#2b1d14", "#111111", "#5a3a1e", "#a5642a", "#e8b54a", "#f26b4f", "#c0392b", "#ff8ac4", "#8e44ad", "#6b7bff", "#4fd1c5", "#27ae60", "#eeeeee"],
+	"eyes": ["dot", "big", "happy", "lash", "wink", "sleepy", "sparkle"],
+	"mouth": ["smile", "open", "tiny", "grin", "tongue", "cat", "teeth"],
+	"face": ["none", "freckles", "hearts", "whiskers", "star", "bandage"],
+	"top": ["tee", "stripes", "dress", "polka", "hoodie", "overalls", "star", "heart", "jersey", "sailor", "jacket"],
+	"bottom": ["pants", "shorts", "skirt", "jeans", "tutu", "leggings"],
+	"colors": ["#ff6b6b", "#ff9f43", "#ffd93d", "#6bcb77", "#b8f2e6", "#4d96ff", "#9b5de5", "#ff8ac4", "#ffb7d5", "#ffffff", "#8d6748", "#3d3d5c", "#2b2b3a", "#00c2c7"],
+	"hat": ["none", "cap", "beanie", "bow", "flower", "party", "straw", "catears", "bunnyears", "headphones", "cowboy", "tophat", "pirate", "wizard", "halo", "crown"],
+	"glasses": ["none", "round", "eyepatch", "monocle", "shades", "heart", "goggles", "star"],
+	"acc": ["none", "balloon", "bowtie", "scarf", "necklace", "backpack", "medal", "cape", "wings"],
+}
+
+# Things you can wear. Price 0 = free for everyone.
+const WEAR := {
+	"hat": {"none": 0, "cap": 0, "beanie": 0, "bow": 0, "flower": 30, "party": 40, "straw": 40, "catears": 50, "bunnyears": 50,
+		"headphones": 60, "cowboy": 70, "tophat": 90, "pirate": 90, "wizard": 100, "halo": 120, "crown": 150},
+	"glasses": {"none": 0, "round": 0, "eyepatch": 40, "monocle": 50, "shades": 60, "heart": 60, "goggles": 70, "star": 80},
+	"top": {"tee": 0, "stripes": 0, "dress": 0, "polka": 0, "hoodie": 50, "overalls": 50, "star": 70, "heart": 40, "jersey": 60, "sailor": 70, "jacket": 80},
+	"acc": {"none": 0, "balloon": 25, "bowtie": 30, "scarf": 30, "necklace": 40, "backpack": 50, "medal": 60, "cape": 90, "wings": 150},
+}
+const WEAR_NAMES := {
+	"flower": "Flower clip", "party": "Party hat", "tophat": "Top hat", "crown": "Crown", "straw": "Straw hat",
+	"catears": "Cat ears", "bunnyears": "Bunny ears", "headphones": "Headphones", "cowboy": "Cowboy hat",
+	"pirate": "Pirate hat", "wizard": "Wizard hat", "halo": "Halo",
+	"shades": "Sunglasses", "star": "Star", "heart": "Heart", "eyepatch": "Eye patch", "monocle": "Monocle", "goggles": "Goggles",
+	"hoodie": "Hoodie", "overalls": "Overalls", "jersey": "Jersey", "sailor": "Sailor top", "jacket": "Jacket",
+	"balloon": "Balloon", "bowtie": "Bow tie", "scarf": "Scarf", "necklace": "Necklace", "backpack": "Backpack",
+	"medal": "Medal", "cape": "Hero cape", "wings": "Fairy wings",
+}
+
+const DISTRICTS := {
+	1: {"name": "Downtown", "icon": "🏙️", "cost": 0},
+	2: {"name": "Uptown", "icon": "🌆", "cost": 300},
+	3: {"name": "Seaside", "icon": "🏖️", "cost": 600},
+}
+
+# Neighbors whose houses you can visit.
+const NEIGHBORS := {
+	"mimi": {"name": "Mimi", "room": 900, "wall": "#ffd1dc", "floor": "#e8d2b0",
+		"items": [["rug", 520], ["bed", 330], ["plant", 470], ["bookshelf", 620], ["picture", 480], ["toybox", 780]],
+		"char": {"name": "Mimi", "skin": "#f6c8a0", "hair": "buns", "hairColor": "#ff8ac4", "eyes": "sparkle", "mouth": "smile", "face": "hearts",
+			"top": "heart", "topColor": "#ff8ac4", "bottom": "tutu", "bottomColor": "#ffffff", "shoes": "#9b5de5", "hat": "none", "glasses": "none", "acc": "none"},
+		"pet": {"type": "cat", "color": "#ffffff", "acc": "bow"},
+		"lines": ["Welcome to my house!", "Do you like my room? Pink is the best!", "My kitty is called Snowball!", "Come back any time!"]},
+	"otto": {"name": "Otto", "room": 1300, "wall": "#cdeffd", "floor": "#8d6748",
+		"items": [["sofa", 360], ["tv", 580], ["fishtank", 800], ["clock", 470], ["piano", 1030], ["lamp", 1180]],
+		"char": {"name": "Otto", "skin": "#c1845a", "hair": "afro", "hairColor": "#2b1d14", "eyes": "big", "mouth": "grin", "face": "none",
+			"top": "jersey", "topColor": "#4d96ff", "bottom": "shorts", "bottomColor": "#3d3d5c", "shoes": "#ff6b6b", "hat": "headphones", "glasses": "none", "acc": "none"},
+		"lines": ["Hey! Want to hear my piano?", "I love music more than anything!", "My fish are named Do, Re and Mi.", "The dance floor at night is so cool!"]},
+	"juno": {"name": "Juno", "room": 1300, "wall": "#e6d9ff", "floor": "#9aa7b8",
+		"items": [["rug", 700], ["bookshelf", 330], ["table", 520], ["beanbag", 700], ["picture", 620], ["plant", 880], ["bed", 1090]],
+		"char": {"name": "Juno", "skin": "#94603c", "hair": "braid", "hairColor": "#111111", "eyes": "lash", "mouth": "smile", "face": "freckles",
+			"top": "jacket", "topColor": "#9b5de5", "bottom": "jeans", "bottomColor": "#4d96ff", "shoes": "#ffffff", "hat": "none", "glasses": "round", "acc": "necklace"},
+		"lines": ["Oh hello! I was just reading.", "Books take you anywhere!", "Have you tried working at the library?", "I'm a doctor at the hospital, you know!"]},
+	"leo": {"name": "Leo", "room": 900, "wall": "#fff7e0", "floor": "#7fc8a9",
+		"items": [["beanbag", 330], ["fridge", 500], ["plant", 620], ["tv", 760], ["picture", 400]],
+		"char": {"name": "Leo", "skin": "#e0a676", "hair": "spiky", "hairColor": "#e8b54a", "eyes": "happy", "mouth": "teeth", "face": "none",
+			"top": "tee", "topColor": "#ffd93d", "bottom": "shorts", "bottomColor": "#00c2c7", "shoes": "#ff9f43", "hat": "straw", "glasses": "shades", "acc": "none"},
+		"pet": {"type": "dog", "color": "#c98f5a", "acc": "bandana"},
+		"lines": ["Welcome to the beach house, dude!", "The fish are biting today!", "Sandy says woof!", "Life is better by the sea."]},
+}
+
+# Daily goals: id -> [text, how many times]
+const GOAL_DEFS := {
+	"job": ["Do 2 jobs", 2], "class": ["Go to class or do homework", 1], "visit": ["Visit a neighbor's house", 1],
+	"talk": ["Say hi to 3 people", 3], "eat": ["Eat something yummy", 1], "arcade": ["Play an arcade game", 1],
+	"pet": ["Play a game with your pet", 1], "shop": ["Buy something new", 1],
+}
+const GOAL_REWARD := 30
+
+const HOMES := {
+	"apartment": {"name": "Apartment", "price": 0, "room": 900, "w": 230, "h": 260, "color": "#ffb86b", "roof": "flat"},
+	"cottage": {"name": "Cottage", "price": 400, "room": 1300, "w": 270, "h": 200, "color": "#ffe08a", "roof": "tri"},
+	"mansion": {"name": "Mansion", "price": 1200, "room": 1900, "w": 370, "h": 260, "color": "#f3d9ff", "roof": "tri"},
+}
+const WALLS := ["#ffe6b3", "#ffd1dc", "#cdeffd", "#d8f5c8", "#e6d9ff", "#fff7e0", "#ffc9a8"]
+const FLOORS := ["#d19a66", "#b07a4a", "#8d6748", "#e8d2b0", "#9aa7b8", "#7fc8a9"]
+
+# Furniture. layer 0 = on the floor under everything, 1 = on the wall, 2 = standing.
+const FURN := {
+	"bed": {"name": "Bed", "price": 0, "w": 170, "layer": 2},
+	"lamp": {"name": "Lamp", "price": 0, "w": 60, "layer": 2},
+	"plant": {"name": "Plant", "price": 25, "w": 70, "layer": 2},
+	"clock": {"name": "Wall clock", "price": 30, "w": 60, "layer": 1},
+	"picture": {"name": "Picture", "price": 35, "w": 90, "layer": 1},
+	"rug": {"name": "Rug", "price": 40, "w": 210, "layer": 0},
+	"toybox": {"name": "Toy box", "price": 45, "w": 110, "layer": 2},
+	"table": {"name": "Table", "price": 50, "w": 130, "layer": 2},
+	"beanbag": {"name": "Bean bag", "price": 55, "w": 110, "layer": 2},
+	"sofa": {"name": "Sofa", "price": 80, "w": 180, "layer": 2},
+	"bookshelf": {"name": "Bookshelf", "price": 90, "w": 120, "layer": 2},
+	"fridge": {"name": "Fridge", "price": 110, "w": 90, "layer": 2},
+	"tv": {"name": "TV", "price": 120, "w": 140, "layer": 2},
+	"fishtank": {"name": "Fish tank", "price": 150, "w": 120, "layer": 2},
+	"piano": {"name": "Piano", "price": 220, "w": 150, "layer": 2},
+	"toyball": {"name": "Pet ball", "price": 15, "w": 50, "layer": 2},
+	"petbowl": {"name": "Pet bowl", "price": 20, "w": 70, "layer": 2},
+	"petbed": {"name": "Pet bed", "price": 60, "w": 110, "layer": 2},
+	"cattree": {"name": "Climbing tree", "price": 130, "w": 110, "layer": 2},
+	"desk": {"name": "Desk", "price": 70, "w": 130, "layer": 2},
+	"wardrobe": {"name": "Wardrobe", "price": 100, "w": 110, "layer": 2},
+	"stars": {"name": "Star lights", "price": 45, "w": 150, "layer": 1},
+}
+
+const PET_TYPES := {
+	"hamster": {"name": "Hamster", "price": 60, "color": "#f5d6a0"},
+	"bunny": {"name": "Bunny", "price": 100, "color": "#ffffff"},
+	"cat": {"name": "Kitten", "price": 120, "color": "#f2a65a"},
+	"dog": {"name": "Puppy", "price": 120, "color": "#c98f5a"},
+	"fox": {"name": "Fox", "price": 150, "color": "#ff9f43"},
+	"panda": {"name": "Panda", "price": 180, "color": "#ffffff"},
+	"unicorn": {"name": "Unicorn", "price": 300, "color": "#ffffff"},
+}
+const PET_COLORS := ["#c98f5a", "#8d6748", "#f2a65a", "#ff9f43", "#9aa0a8", "#ffffff", "#4a4a55", "#f5d6a0", "#ffb7d5", "#b583f0", "#a8d8ff", "#7fd98c"]
+# Pet accessories and their prices (0 = free).
+const PET_ACC := {"none": 0, "collar": 0, "bow": 0, "scarf": 20, "party": 20, "bandana": 25, "flower": 25, "glasses": 40, "cape": 60, "crown": 100}
+const TREAT_COST := 5
+
+# What you can do inside each place: [button label, mini game id]
+const PLACE_GAMES := {
+	"bank": [["🏦 Work as a bank teller", "bank"]],
+	"track": [["🏁 Start a race", "race"]],
+	"library": [["📚 Work as a librarian", "pairs"]],
+	"icecream": [["🍦 Work at the ice cream stand", "icecream"]],
+	"farm": [["🚜 Work as a farmer", "farm"]],
+	"beach": [["🎣 Go fishing", "fish"]],
+	"post": [["📬 Work as a mail carrier", "mail"]],
+	"cafe": [["🍔 Work as a chef", "chef"]],
+	"park": [["🦴 Treat catch", "treats"], ["🙈 Hide and seek", "hide"]],
+	"dance": [["💃 Dance party", "dance"]],
+	"hospital": [["🩺 Work as a doctor", "doctor"]],
+	"dentist": [["🦷 Work as a dentist", "dentist"]],
+	"police": [["🚓 Work as a police officer", "cop"]],
+	"fire": [["🚒 Work as a firefighter", "fire"]],
+}
+
+# Every job, listed at the Job Center: [button label, mini game id, city level needed]
+const JOBS := [
+	["🍎 Teacher", "teacher", 1], ["📬 Mail carrier", "mail", 1], ["🍔 Chef", "chef", 1], ["📚 Librarian", "pairs", 1],
+	["🏦 Bank teller", "bank", 1],
+	["🩺 Doctor", "doctor", 2], ["🦷 Dentist", "dentist", 2], ["🚓 Police officer", "cop", 2], ["🚒 Firefighter", "fire", 2],
+	["🍦 Ice cream seller", "icecream", 3], ["🚜 Farmer", "farm", 3],
+]
+
+# School: for each difficulty, the three subjects as [button label, what you do, mini game id]
+const SCHOOL_LEVELS := [["easy", "🌱 Easy", "Learn and trace. No clock, take your time!"],
+	["medium", "🌟 Medium", "Quick questions. A wrong answer costs time."],
+	["hard", "🚀 Hard", "Tricky questions for big kids!"]]
+const SCHOOL := {
+	"easy": [["🔢 Numbers", "Learn and trace 1 to 9", "trace_num"], ["🔤 Letters", "Learn and trace A to Z", "trace_abc"], ["🔺 Shapes", "Learn and trace shapes", "trace_shape"]],
+	"medium": [["🔢 Numbers", "Count the dots", "math"], ["🔤 Letters", "Find the missing letter", "spell"], ["🔺 Shapes", "Find the right shape", "shapes"]],
+	"hard": [["🔢 Numbers", "Add and take away", "sums"], ["🔤 Letters", "Spell the whole word", "words"], ["🔺 Shapes", "What comes next?", "pattern"]],
+}
+
+# What the character wears while doing each job (only while the mini game is running).
+const JOB_LOOK := {
+	"teacher": {"hat": "teacher", "top": "jacket", "topColor": "#3d3d5c", "bottom": "pants", "bottomColor": "#8d6748", "glasses": "round"},
+	"mail": {"hat": "mail", "top": "jacket", "topColor": "#4d96ff", "bottom": "shorts", "bottomColor": "#3d3d5c", "acc": "backpack"},
+	"chef": {"hat": "chef", "top": "tee", "topColor": "#ffffff", "bottom": "pants", "bottomColor": "#2b2b3a", "acc": "scarf"},
+	"pairs": {"hat": "none", "top": "stripes", "topColor": "#8d6748", "bottom": "pants", "bottomColor": "#3d3d5c", "glasses": "round"},
+	"bank": {"hat": "none", "top": "jacket", "topColor": "#2b2b3a", "bottom": "pants", "bottomColor": "#2b2b3a", "acc": "bowtie"},
+	"doctor": {"hat": "doctor", "top": "jacket", "topColor": "#ffffff", "bottom": "pants", "bottomColor": "#b8f2e6", "acc": "none"},
+	"dentist": {"hat": "doctor", "top": "tee", "topColor": "#b8f2e6", "bottom": "pants", "bottomColor": "#b8f2e6", "acc": "none"},
+	"cop": {"hat": "police", "top": "jacket", "topColor": "#4d96ff", "bottom": "pants", "bottomColor": "#3d3d5c", "acc": "medal"},
+	"fire": {"hat": "fire", "top": "hoodie", "topColor": "#ff6b6b", "bottom": "pants", "bottomColor": "#ffd93d", "acc": "none"},
+	"icecream": {"hat": "scoop", "top": "stripes", "topColor": "#ff8ac4", "bottom": "shorts", "bottomColor": "#ffffff", "acc": "none"},
+	"farm": {"hat": "straw", "top": "overalls", "topColor": "#ff6b6b", "bottom": "jeans", "bottomColor": "#4d96ff", "acc": "none"},
+	"race": {"hat": "helmet", "top": "jersey", "topColor": "#ff6b6b", "bottom": "pants", "bottomColor": "#2b2b3a", "glasses": "none", "acc": "none"},
+}
+
+const BUG_REWARD := 20
+
+# Vending machine food: [label, price, food points, fun points]
+const VEND := [
+	["🍎 Apple", 5, 20, 0], ["🧃 Juice", 6, 20, 0], ["🥪 Sandwich", 12, 45, 0],
+	["🍕 Pizza slice", 15, 60, 0], ["🍦 Ice cream", 8, 15, 15],
+]
+const MEAL_COST := 15
+const NEED_ICON := {"food": "🍔", "sleep": "💤", "fun": "🎈"}
+const NEED_SAY := {"food": "I'm getting hungry! 🍔", "sleep": "I'm getting sleepy... 💤", "fun": "I'm bored! Let's play! 🎈"}
+
+var places := [
+	{"id": "home", "name": "Home", "icon": "🏠", "w": 380, "h": 220, "color": "#ffb86b", "roof": "tri", "lvl": 1},
+	{"id": "house1", "name": "Mimi's House", "icon": "🏡", "w": 230, "h": 200, "color": "#ffc2d6", "roof": "tri", "lvl": 1, "house": "mimi"},
+	{"id": "school", "name": "School", "icon": "🏫", "w": 360, "h": 240, "color": "#ff7b7b", "roof": "flat", "lvl": 1},
+	{"id": "library", "name": "Library", "icon": "📚", "w": 290, "h": 230, "color": "#d9b38c", "roof": "tri", "lvl": 1},
+	{"id": "jobs", "name": "Job Center", "icon": "💼", "w": 280, "h": 230, "color": "#8fb8de", "roof": "flat", "lvl": 1},
+	{"id": "post", "name": "Post Office", "icon": "📮", "w": 260, "h": 200, "color": "#6fa8ff", "roof": "flat", "lvl": 1},
+	{"id": "cafe", "name": "Restaurant", "icon": "🍔", "w": 280, "h": 210, "color": "#ffd166", "roof": "awning", "lvl": 1},
+	{"id": "bank", "name": "Bank", "icon": "🏦", "w": 290, "h": 230, "color": "#f1e6c4", "roof": "tri", "lvl": 1},
+	{"id": "mall", "name": "Mall", "icon": "🛍️", "w": 520, "h": 260, "color": "#ffc2e0", "roof": "awning", "lvl": 1},
+	{"id": "house2", "name": "Otto's House", "icon": "🏡", "w": 250, "h": 200, "color": "#a8d8ff", "roof": "tri", "lvl": 1, "house": "otto"},
+	{"id": "park", "name": "Park", "icon": "🌳", "w": 440, "h": 200, "color": "#7fd18b", "roof": "none", "lvl": 1},
+	{"id": "track", "name": "Race Track", "icon": "🏁", "w": 460, "h": 200, "color": "#8a8f9c", "roof": "none", "lvl": 1},
+	{"id": "dance", "name": "Dance Floor", "icon": "💃", "w": 400, "h": 210, "color": "#3d3d5c", "roof": "none", "lvl": 1},
+	{"id": "hospital", "name": "Hospital", "icon": "🏥", "w": 340, "h": 260, "color": "#f4f7fb", "roof": "flat", "lvl": 2},
+	{"id": "dentist", "name": "Dentist", "icon": "🦷", "w": 250, "h": 200, "color": "#a8ecf0", "roof": "tri", "lvl": 2},
+	{"id": "house3", "name": "Juno's House", "icon": "🏡", "w": 250, "h": 200, "color": "#d6c2ff", "roof": "tri", "lvl": 2, "house": "juno"},
+	{"id": "police", "name": "Police Station", "icon": "🚓", "w": 300, "h": 230, "color": "#7d8fe0", "roof": "flat", "lvl": 2},
+	{"id": "fire", "name": "Fire Station", "icon": "🚒", "w": 320, "h": 230, "color": "#ff6b5b", "roof": "flat", "lvl": 2},
+	{"id": "icecream", "name": "Ice Cream Stand", "icon": "🍦", "w": 250, "h": 200, "color": "#ffe3f1", "roof": "awning", "lvl": 3},
+	{"id": "beach", "name": "Beach", "icon": "🏖️", "w": 460, "h": 200, "color": "#ffe8a8", "roof": "none", "lvl": 3},
+	{"id": "farm", "name": "Farm", "icon": "🚜", "w": 300, "h": 230, "color": "#e0574f", "roof": "tri", "lvl": 3},
+	{"id": "house4", "name": "Leo's Beach House", "icon": "🏡", "w": 250, "h": 200, "color": "#9be3d6", "roof": "tri", "lvl": 3, "house": "leo"},
+]
+var lamps := []
+var gates := []       # [{x, lvl}] one in front of each district that can be locked
+var world_w := 0.0
+var gate_x := 0.0
+var sign_x := 0.0
+
+var save := {}
+var save_path := SAVE_PATH
+var no_save := false # used by test runs so they never touch the real save
+var modal := false   # a menu is open
+var move := 0        # -1 / 0 / 1 from the on-screen arrows
+
+func _ready() -> void:
+	_layout()
+	load_game()
+
+func _layout() -> void:
+	var x := 140.0
+	var prev = null
+	for b in places:
+		if prev != null:
+			if prev.lvl != b.lvl:
+				gates.append({"x": x + 160.0, "lvl": b.lvl})
+				if gates.size() == 1:
+					gate_x = x + 160.0
+				x += 320.0
+			else:
+				lamps.append(x + 65.0)
+				x += 130.0
+		x += b.w * 0.5
+		b["x"] = x
+		x += b.w * 0.5
+		prev = b
+	sign_x = x + 260.0
+	world_w = x + 560.0
+
+func place(id: String) -> Dictionary:
+	for b in places:
+		if b.id == id:
+			return b
+	return {}
+
+func place_dims(b: Dictionary) -> Dictionary:
+	if b.id == "home":
+		var h = HOMES[save.home.type]
+		return {"w": h.w, "h": h.h, "color": h.color, "roof": h.roof}
+	return {"w": b.w, "h": b.h, "color": b.color, "roof": b.roof}
+
+func place_locked(b: Dictionary) -> bool:
+	return b.lvl > save.cityLevel
+
+func max_x() -> float:
+	for g in gates:
+		if g.lvl > save.cityLevel:
+			return g.x - 70.0
+	return world_w - 80.0
+
+# ------------------------------------------------------------ daily goals
+
+func ensure_goals() -> void:
+	if save.has("goals") and save.goals.get("day", -1) == save.day:
+		return
+	var ids = ["job", "class", "visit", "talk", "eat", "arcade", "shop"]
+	if not save.pets.is_empty():
+		ids.append("pet")
+	ids.shuffle()
+	var list = []
+	for i in 3:
+		list.append({"id": ids[i], "need": GOAL_DEFS[ids[i]][1], "have": 0, "done": false})
+	save["goals"] = {"day": save.day, "list": list}
+
+## Tell the goals that something happened ("job", "talk", "eat", ...).
+func event(id: String) -> void:
+	ensure_goals()
+	for g in save.goals.list:
+		if g.id == id and not g.done:
+			g.have += 1
+			if g.have >= g.need:
+				g.done = true
+				add_coins(GOAL_REWARD)
+				Snd.sfx("win")
+				say("⭐ Goal done: %s  +%d 🪙" % [GOAL_DEFS[id][0], GOAL_REWARD])
+			changed.emit()
+
+func goals_left() -> int:
+	ensure_goals()
+	var n = 0
+	for g in save.goals.list:
+		if not g.done:
+			n += 1
+	return n
+
+# ------------------------------------------- school and job helper lookups
+
+func school_level() -> String:
+	return save.get("schoolLevel", "")
+
+func is_school_game(id: String) -> bool:
+	for lv in SCHOOL:
+		for s in SCHOOL[lv]:
+			if s[2] == id:
+				return true
+	return false
+
+## The active character dressed for a job. Outside a job this is just the character.
+func in_uniform(gid: String) -> Dictionary:
+	var c = me().duplicate()
+	for k in JOB_LOOK.get(gid, {}):
+		c[k] = JOB_LOOK[gid][k]
+	return c
+
+# --------------------------------------------- the daily hidden caterpillar
+
+## Every in-game day a caterpillar hides somewhere in the open part of town.
+## Returns true when a new one has just come out.
+func ensure_bug() -> bool:
+	if save.has("bug") and save.bug.day >= save.day:
+		return false
+	var spots = bug_spots()
+	var s: Vector2 = spots.pick_random()
+	save["bug"] = {"day": save.day, "x": s.x, "y": s.y, "found": false}
+	return true
+
+func bug_spots() -> Array:
+	var out = []
+	var lim = max_x()
+	for i in lamps.size():
+		if lamps[i] < lim:
+			# in the leaves of a little tree, or on top of a street lamp
+			out.append(Vector2(lamps[i] - 4.0, GY - 66.0) if i % 2 == 1 else Vector2(lamps[i], GY - 172.0))
+	for b in places:
+		if place_locked(b) or b.id == "home":
+			continue
+		if b.roof == "none":
+			out.append(Vector2(b.x + b.w * 0.5 - 30.0, GY - 8.0))
+		else:
+			# on a window sill
+			var cols = max(2, int((b.w - 40) / 85.0))
+			var cw = b.w / float(cols)
+			var c = randi() % cols
+			out.append(Vector2(b.x - b.w * 0.5 + cw * c + cw * 0.5, GY - b.h + 38.0 + 52.0 - 4.0))
+	return out
+
+func bug_hiding() -> bool:
+	return save.has("bug") and save.bug.day == save.day and not save.bug.found
+
+func find_bug() -> void:
+	save.bug.found = true
+	save["bugs"] = int(save.get("bugs", 0)) + 1
+	add_coins(BUG_REWARD)
+	Snd.sfx("win")
+	say("🐛 You found the caterpillar!  +%d 🪙" % BUG_REWARD)
+
+# ---------------------------------------------------------------- saving
+
+func new_save() -> Dictionary:
+	return {
+		"coins": 60, "chars": [], "active": 0, "owned": {},
+		"furn": {"bed": true, "lamp": true},
+		"home": {"type": "apartment", "wall": "#ffe6b3", "floor": "#d19a66",
+			"items": [{"id": "bed", "x": 360.0}, {"id": "lamp", "x": 560.0}]},
+		"homes": {"apartment": true},
+		"pets": [], "activePet": 0,
+		"clock": 480.0, "day": 1, "cityLevel": 1, "jobs": 0, "gifts": {}, "sound": true,
+		"needs": {"food": 80.0, "sleep": 80.0, "fun": 80.0},
+	}
+
+func load_game() -> void:
+	save = new_save()
+	if FileAccess.file_exists(save_path):
+		var f = FileAccess.open(save_path, FileAccess.READ)
+		if f != null:
+			var data = f.get_var()
+			if typeof(data) == TYPE_DICTIONARY and data.has("chars"):
+				for k in data:
+					save[k] = data[k]
+
+func save_game() -> void:
+	if no_save:
+		return
+	var f = FileAccess.open(save_path, FileAccess.WRITE)
+	if f != null:
+		f.store_var(save)
+
+func add_coins(n: int) -> void:
+	save.coins = max(0, save.coins + n)
+	save_game()
+	changed.emit()
+
+func spend(n: int) -> bool:
+	if save.coins < n:
+		say("Not enough coins. Try a job! 💪")
+		Snd.sfx("bad")
+		return false
+	save.coins -= n
+	save_game()
+	Snd.sfx("coin")
+	changed.emit()
+	return true
+
+func say(msg: String) -> void:
+	toast.emit(msg)
+
+# ---------------------------------------------------------------- helpers
+
+func me() -> Dictionary:
+	if save.chars.is_empty():
+		return {}
+	return save.chars[clampi(save.active, 0, save.chars.size() - 1)]
+
+func my_pet() -> Dictionary:
+	if save.pets.is_empty():
+		return {}
+	return save.pets[clampi(save.activePet, 0, save.pets.size() - 1)]
+
+func owns(slot: String, id: String) -> bool:
+	return WEAR[slot][id] == 0 or save.owned.has(slot + ":" + id)
+
+func wear_name(id: String) -> String:
+	return WEAR_NAMES.get(id, id.capitalize())
+
+## 1 in full daylight, 0 in the middle of the night.
+func daylight() -> float:
+	var h = save.clock / 60.0
+	if h >= 7.0 and h <= 18.0:
+		return 1.0
+	if h >= 20.5 or h <= 5.0:
+		return 0.0
+	if h < 7.0:
+		return (h - 5.0) / 2.0
+	return 1.0 - (h - 18.0) / 2.5
+
+func is_night() -> bool:
+	var h = save.clock / 60.0
+	return h >= 20.0 or h < 5.0
+
+# ----------------------------------------------- needs: food, sleep, fun
+
+func need(k: String) -> float:
+	return save.needs.get(k, 80.0)
+
+func need_add(k: String, v: float) -> void:
+	save.needs[k] = clamp(need(k) + v, 0.0, 100.0)
+	changed.emit()
+
+## The need that most wants attention right now ("" if all are fine).
+func low_need() -> String:
+	var worst = ""
+	var val = 25.0
+	for k in ["food", "sleep", "fun"]:
+		if need(k) < val:
+			val = need(k)
+			worst = k
+	return worst
+
+## Everyone works better when they are fed, rested and happy.
+func is_happy() -> bool:
+	return need("food") >= 50.0 and need("sleep") >= 50.0 and need("fun") >= 50.0
+
+func is_worn_out() -> bool:
+	return need("food") < 8.0 or need("sleep") < 8.0 or need("fun") < 8.0
+
+func clock_text() -> String:
+	var m = int(save.clock)
+	var h = (m / 60) % 24
+	var mm = (m % 60) / 10 * 10
+	var h12 = h % 12
+	if h12 == 0:
+		h12 = 12
+	var icon = "🌞" if (h >= 6 and h < 19) else "🌙"
+	return "%s %d:%02d %s" % [icon, h12, mm, "AM" if h < 12 else "PM"]
+
+func random_char() -> Dictionary:
+	return {
+		"name": "",
+		"skin": OPT.skin.pick_random(),
+		"hair": ["short", "bob", "long", "puffs", "spiky", "pony", "curly", "buns", "pigtails", "afro", "side", "braid"].pick_random(),
+		"hairColor": OPT.hairColor.pick_random(),
+		"eyes": OPT.eyes.pick_random(),
+		"mouth": OPT.mouth.pick_random(),
+		"top": ["tee", "stripes", "dress", "polka"].pick_random(),
+		"topColor": OPT.colors.pick_random(),
+		"bottom": OPT.bottom.pick_random(),
+		"bottomColor": OPT.colors.pick_random(),
+		"shoes": OPT.colors.pick_random(),
+		"hat": ["none", "none", "none", "cap", "beanie", "bow"].pick_random(),
+		"glasses": ["none", "none", "none", "round"].pick_random(),
+		"face": ["none", "none", "none", "freckles", "hearts"].pick_random(),
+		"acc": "none",
+	}

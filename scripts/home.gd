@@ -1,0 +1,342 @@
+extends Node2D
+## Inside the player's home: walk around, decorate, play with the pet, sleep.
+
+const Art = preload("res://scripts/art.gd")
+const Canvas = preload("res://scripts/canvas.gd")
+const Actor = preload("res://scripts/actor.gd")
+
+const FY := 430.0   # floor line
+
+var main
+var world: Node2D
+var room: Node2D
+var over: Node2D
+var player: Node2D
+var pet: Node2D
+
+var px := 170.0
+var target = null
+var leaving := false
+var walk := 0.0
+var face := 1.0
+var pet_x := 460.0
+var pet_target := 460.0
+var pet_wait := 1.0
+var pet_walk := 0.0
+var heart_t := 0.0
+var cam := 0.0
+var vw := 960.0
+var edit := false
+var drag = null
+var t := 0.0
+var redraw_t := 0.0
+var visit = null          # the neighbor being visited, or null in your own home
+var place_id := "home"    # which building we came in through
+var vitems := []
+var host: Node2D
+var host_x := 0.0
+var host_say := ""
+var host_say_t := 0.0
+
+func _ready() -> void:
+	world = Node2D.new()
+	add_child(world)
+	room = Canvas.new()
+	room.fn = _draw_room
+	world.add_child(room)
+	pet = Actor.new()
+	pet.kind = "pet"
+	world.add_child(pet)
+	host = Actor.new()
+	host.visible = false
+	world.add_child(host)
+	player = Actor.new()
+	world.add_child(player)
+	over = Canvas.new()
+	over.fn = _draw_over
+	world.add_child(over)
+
+func room_w() -> float:
+	if visit != null:
+		return float(visit.room)
+	return float(G.HOMES[G.save.home.type].room)
+
+## The room being shown: the player's own home, or a neighbor's when visiting.
+func _hm() -> Dictionary:
+	if visit != null:
+		return {"wall": visit.wall, "floor": visit.floor, "items": vitems}
+	return G.save.home
+
+## Pass a neighbor (from G.NEIGHBORS) to visit their house instead of going home.
+func enter(neighbor = null, from_place := "home") -> void:
+	visit = neighbor
+	place_id = from_place
+	px = 190.0
+	target = null
+	leaving = false
+	face = 1.0
+	host_say_t = 0.0
+	set_edit(false)
+	player.data = G.me()
+	player.refresh()
+	vitems = []
+	if visit != null:
+		for it in visit.items:
+			vitems.append({"id": it[0], "x": float(it[1])})
+		host.data = visit.char
+		host.face = -1.0
+		host_x = room_w() - 230.0
+		host.position = Vector2(host_x, FY + 30)
+		host.refresh()
+		pet.data = visit.get("pet", {})
+		G.say("🏡 Welcome to %s's house!" % visit.name)
+		G.event("visit")
+	else:
+		pet.data = G.my_pet()
+	host.visible = visit != null
+	pet.visible = not pet.data.is_empty()
+	pet.refresh()
+	pet_x = min(460.0, room_w() - 100.0)
+	pet_target = pet_x
+	room.queue_redraw()
+	_actions()
+
+func _actions() -> void:
+	if visit != null:
+		main.ui.set_actions("visit", [
+			["👋 Say hi", func(): talk_host()],
+			["🚪 Town", func(): main.leave_home()],
+		])
+		return
+	main.ui.set_actions("home", [
+		["🔨 Decorate", func(): set_edit(true)],
+		["🛏️ Sleep", func(): main.sleep()],
+		["🚪 Town", func(): main.leave_home()],
+	])
+
+func talk_host() -> void:
+	if visit == null:
+		return
+	host_say = visit.lines.pick_random()
+	host_say_t = 3.5
+	Snd.sfx("pop")
+	G.event("talk")
+	var key = "house_" + visit.name
+	if G.save.gifts.get(key, 0) != G.save.day:
+		G.save.gifts[key] = G.save.day
+		host_say = "Thanks for visiting! Here's a gift! 🎁"
+		G.add_coins(10)
+		G.need_add("fun", 10.0)
+		G.say("+10 🪙 from %s" % visit.name)
+		Snd.sfx("coin")
+
+func set_edit(on: bool) -> void:
+	edit = on
+	drag = null
+	target = null
+	if main == null or main.ui == null:
+		return
+	main.ui.show_tray(on)
+	if on:
+		main.ui.set_actions("", [])
+	elif visible:
+		_actions()
+
+func is_placed(id: String) -> bool:
+	for it in G.save.home.items:
+		if it.id == id:
+			return true
+	return false
+
+func toggle_item(id: String) -> void:
+	var items = G.save.home.items
+	for i in items.size():
+		if items[i].id == id:
+			items.remove_at(i)
+			_changed()
+			return
+	var hw = G.FURN[id].w * 0.5
+	items.append({"id": id, "x": clamp(cam + vw * 0.5, 150.0 + hw, room_w() - 20.0 - hw)})
+	_changed()
+
+func _changed() -> void:
+	G.save_game()
+	room.queue_redraw()
+
+func _process(dt: float) -> void:
+	t += dt
+	var vs = get_viewport_rect().size
+	vw = vs.x
+	position.y = vs.y - 540.0
+	var rw = room_w()
+
+	var dir = 0
+	if not G.modal and not edit:
+		dir = G.move
+		if dir == 0:
+			dir = int(Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A))
+	if dir != 0:
+		target = null
+		leaving = false
+	elif target != null and not G.modal:
+		var dx = target - px
+		if abs(dx) < 6.0:
+			target = null
+			if leaving:
+				leaving = false
+				main.leave_home()
+		else:
+			dir = int(sign(dx))
+	host_say_t = max(0.0, host_say_t - dt)
+	if dir != 0:
+		px = clamp(px + dir * 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt, 70.0, rw - 50.0)
+		face = dir
+		walk += dt * 10.0
+	else:
+		walk = 0.0
+	if edit:
+		# in decorate mode the arrows slide the camera instead
+		cam = clamp(cam + G.move * 400.0 * dt, min(0.0, (rw - vw) * 0.5), max((rw - vw) * 0.5, rw - vw))
+	elif rw <= vw:
+		cam = (rw - vw) * 0.5
+	else:
+		cam = clamp(px - vw * 0.5, 0.0, rw - vw)
+	world.position.x = -cam
+	player.position = Vector2(px, FY + 36)
+	player.pose(walk, face)
+
+	if pet.visible:
+		if heart_t > 0.0:
+			heart_t -= dt
+			pet.pose(t * 14.0, pet.face)
+		elif pet_wait > 0.0:
+			pet_wait -= dt
+			pet.pose(0.0, pet.face)
+		else:
+			var dx = pet_target - pet_x
+			if abs(dx) < 5.0:
+				pet_wait = randf_range(1.0, 4.0)
+				pet_target = randf_range(170.0, rw - 80.0)
+			else:
+				pet_x += sign(dx) * 90.0 * dt
+				pet_walk += dt * 11.0
+				pet.pose(pet_walk, sign(dx))
+		pet.position = Vector2(pet_x, FY + 26)
+
+	redraw_t += dt
+	if redraw_t > 1.0:
+		redraw_t = 0.0
+		room.queue_redraw()
+	over.queue_redraw()
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not visible or G.modal:
+		return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		var m = world.make_input_local(e).position
+		if e.pressed:
+			if edit:
+				var items = G.save.home.items
+				for i in range(items.size() - 1, -1, -1):
+					if abs(m.x - items[i].x) < G.FURN[items[i].id].w * 0.5:
+						drag = items[i]
+						break
+			else:
+				tap(m.x, m.y)
+		elif drag != null:
+			drag = null
+			G.save_game()
+	elif e is InputEventMouseMotion and drag != null:
+		var m = world.make_input_local(e).position
+		var hw = G.FURN[drag.id].w * 0.5
+		drag.x = clamp(m.x, 150.0 + hw, room_w() - 20.0 - hw)
+		room.queue_redraw()
+
+func tap(wx: float, y: float) -> void:
+	if wx < 140.0:
+		target = 90.0
+		leaving = true
+		return
+	if visit != null and abs(wx - host_x) < 45.0 and y > FY - 130.0:
+		talk_host()
+		return
+	if pet.visible and visit != null and abs(wx - pet_x) < 45.0 and y > FY - 70.0:
+		heart_t = 1.2
+		Snd.sfx("good")
+		return
+	if pet.visible and abs(wx - pet_x) < 45.0 and y > FY - 70.0:
+		heart_t = 1.2
+		var p = G.my_pet()
+		p["happy"] = min(100, int(p.get("happy", 50)) + 3)
+		G.need_add("fun", 3.0)
+		G.save_game()
+		Snd.sfx("good")
+		return
+	target = clamp(wx, 70.0, room_w() - 50.0)
+	leaving = false
+
+# --------------------------------------------------------------- drawing
+
+func _draw_room(ci: CanvasItem) -> void:
+	var rw = room_w()
+	var hm = _hm()
+	var wall = Color(hm.wall)
+	var floor_c = Color(hm.floor)
+	ci.draw_rect(Rect2(-3000, -3000, rw + 6000, 6000), Color("#3d3d5c"))
+	ci.draw_rect(Rect2(0, -3000, rw, 3000 + FY), wall)
+	ci.draw_rect(Rect2(0, FY - 70, rw, 70), wall.darkened(0.08))
+	ci.draw_rect(Rect2(0, FY - 74, rw, 5), Color(1, 1, 1, 0.6))
+	ci.draw_rect(Rect2(0, FY, rw, 3000), floor_c)
+	for i in range(1, int(rw / 90.0) + 1):
+		ci.draw_rect(Rect2(i * 90.0, FY, 3, 3000), floor_c.darkened(0.12))
+	ci.draw_rect(Rect2(0, FY, rw, 6), floor_c.darkened(0.22))
+
+	# windows that show the time of day
+	var d = G.daylight()
+	var skyc = Color("#1a2560").lerp(Color("#8fd3ff"), d)
+	var wx = 300.0
+	while wx < rw - 110.0:
+		Art.rr(ci, wx - 64, 96, 128, 128, 16, Color.WHITE)
+		Art.rr(ci, wx - 54, 106, 108, 108, 8, skyc)
+		if d < 0.4:
+			Art.circ(ci, wx + 22, 136, 12, Color("#f4f1d0"))
+			Art.circ(ci, wx - 26, 126, 2, Color.WHITE)
+			Art.circ(ci, wx - 8, 180, 2, Color.WHITE)
+		else:
+			Art.ell(ci, wx - 10, 170, 30, 11, Color(1, 1, 1, 0.9))
+			Art.ell(ci, wx + 14, 176, 24, 9, Color(1, 1, 1, 0.9))
+		ci.draw_rect(Rect2(wx - 3, 106, 6, 108), Color.WHITE)
+		ci.draw_rect(Rect2(wx - 54, 157, 108, 6), Color.WHITE)
+		wx += 440.0
+
+	# the door back to town
+	Art.dome(ci, 90, FY - 150, 50, Color("#8d6748"))
+	Art.rr(ci, 40, FY - 152, 100, 152, 4, Color("#8d6748"))
+	Art.dome(ci, 90, FY - 138, 38, Color("#a9805c"))
+	Art.rr(ci, 52, FY - 140, 76, 140, 4, Color("#a9805c"))
+	Art.circ(ci, 118, FY - 70, 5, Color("#ffd93d"))
+	Art.sign_board(ci, 90, FY - 226, "🚪 Town", 15)
+
+	for layer in 3:
+		for it in hm.items:
+			if G.FURN[it.id].layer == layer:
+				Art.draw_furn(ci, it.id, Art.xf(it.x, FY + (10 if layer == 0 else 0)))
+
+func _draw_over(ci: CanvasItem) -> void:
+	if edit:
+		for it in G.save.home.items:
+			var y = FY - 20.0 + sin(t * 4.0 + it.x) * 3.0
+			Art.circ(ci, it.x, y, 17, Color("#ffd93d"))
+			Art.txt(ci, "↔", it.x, y - 1, 20, Color("#444455"))
+	var low = G.low_need()
+	if low != "" and not edit:
+		Art.circ(ci, px + 44, FY - 146, 24, Color.WHITE)
+		Art.circ(ci, px + 26, FY - 118, 7, Color.WHITE)
+		Art.txt(ci, G.NEED_ICON[low], px + 44, FY - 146, 24, Color.WHITE)
+	if heart_t > 0.0:
+		Art.txt(ci, "❤️", pet_x + 20, FY - 80 - (1.2 - heart_t) * 30.0, 30, Color.WHITE)
+	if visit != null:
+		if host_say_t > 0.0:
+			Art.bubble(ci, host_x, FY - 126.0, host_say)
+		else:
+			Art.txt(ci, visit.name, host_x, FY - 122.0, 16, Color("#444455"))

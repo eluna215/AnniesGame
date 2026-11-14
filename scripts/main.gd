@@ -1,0 +1,1107 @@
+extends Node
+## The root of the game: owns the city, the home, the mini-game runner and the menus,
+## and switches between them.
+
+const City = preload("res://scripts/city.gd")
+const Home = preload("res://scripts/home.gd")
+const Mini = preload("res://scripts/mini.gd")
+const Mall = preload("res://scripts/mall.gd")
+const UI = preload("res://scripts/ui.gd")
+
+var city
+var home
+var mall
+var warned := {}       # which "I'm hungry" style messages were already shown
+var looks_page := 1    # test helper: which art sheet to draw
+var _visit = null      # neighbor to visit the next time the home scene opens
+var _visit_place := "home"
+var mini
+var ui
+var scene := "title"   # title | city | home | mini
+var prev := "city"
+var tick := 0.0
+var save_t := 0.0
+
+func _ready() -> void:
+	# "--relay" turns this copy into the online play server: no game, no window needed
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--relay"):
+			G.no_save = true
+			set_process(false)
+			var port = int(a.substr(8)) if a.begins_with("--relay=") else Net.RELAY_PORT
+			if Net.serve(port):
+				print("Bloomville online server is running on UDP port %d. Close this window to stop it." % port)
+			else:
+				print("Could not start the server on UDP port %d. Is it already running?" % port)
+				get_tree().quit(1)
+			return
+	city = City.new()
+	city.main = self
+	add_child(city)
+	home = Home.new()
+	home.main = self
+	add_child(home)
+	mall = Mall.new()
+	mall.main = self
+	add_child(mall)
+	mini = Mini.new()
+	mini.main = self
+	add_child(mini)
+	ui = UI.new()
+	ui.main = self
+	add_child(ui)
+	Net.main = self
+	go("title")
+	ui.title_screen()
+	_debug_args()
+
+func _process(dt: float) -> void:
+	if scene == "city" or scene == "home" or scene == "mall":
+		var mins = dt * 1440.0 / G.DAY_SECONDS
+		G.save.clock += mins
+		if G.save.clock >= 1440.0:
+			G.save.clock -= 1440.0
+			G.save.day += 1
+		# the character slowly gets hungry, sleepy and bored
+		var nd = G.save.needs
+		nd.food = max(0.0, nd.food - mins * 0.05)
+		nd.sleep = max(0.0, nd.sleep - mins * (0.07 if G.is_night() else 0.04))
+		nd.fun = max(0.0, nd.fun - mins * 0.06)
+		if not G.modal:
+			for k in ["food", "sleep", "fun"]:
+				if nd[k] < 25.0 and not warned.has(k):
+					warned[k] = true
+					G.say(G.NEED_SAY[k])
+				elif nd[k] > 40.0:
+					warned.erase(k)
+	tick += dt
+	if tick > 0.5:
+		tick = 0.0
+		# a new caterpillar comes out every in-game day
+		if (scene == "city" or scene == "home" or scene == "mall") and not G.modal and G.ensure_bug():
+			G.say("🐛 A new caterpillar is hiding in town today! Can you find it?")
+			Snd.sfx("pop")
+		G.changed.emit()
+	save_t += dt
+	if save_t > 10.0:
+		save_t = 0.0
+		if scene != "title":
+			G.save_game()
+
+func go(s: String, fresh := true) -> void:
+	scene = s
+	city.visible = s == "title" or s == "city"
+	city.set_process(city.visible)
+	city.title_mode = s == "title"
+	home.visible = s == "home"
+	home.set_process(home.visible)
+	mall.visible = s == "mall"
+	mall.set_process(mall.visible)
+	mini.visible = s == "mini"
+	mini.set_process(mini.visible)
+	G.move = 0
+	city.near = null
+	ui.set_actions("", [])
+	ui.show_tray(false)
+	ui.set_mode("menu" if s == "title" else s)
+	Snd.mode = "mini" if s == "mini" else ("menu" if s == "title" else "city")
+	if s == "city":
+		city.refresh_all()
+	elif s == "home":
+		home.enter(_visit, _visit_place)
+		_visit = null
+		_visit_place = "home"
+	elif s == "mall":
+		mall.enter(fresh)
+	G.changed.emit()
+
+## Call after the character, pet, home or city level changes, wherever the player is.
+func refresh_all() -> void:
+	city.refresh_all()
+	mall.refresh_all()
+
+# ------------------------------------------------------------------ flow
+
+func play() -> void:
+	if G.save.chars.is_empty():
+		ui.creator(-1, start_city)
+	else:
+		ui.char_select(false)
+
+func start_city() -> void:
+	ui.close()
+	go("city")
+	if not G.save.get("seenHelp", false):
+		G.save["seenHelp"] = true
+		G.save_game()
+		ui.help()
+
+func open_place(b: Dictionary) -> void:
+	if b.has("house"):
+		# a neighbor's house
+		ui.fade(func():
+			_visit = G.NEIGHBORS[b.house]
+			_visit_place = b.id
+			go("home"))
+		return
+	match b.id:
+		"home":
+			ui.fade(func(): go("home"))
+		"mall":
+			ui.fade(func(): go("mall"))
+		_:
+			ui.place_menu(b)
+
+func leave_mall() -> void:
+	ui.fade(func():
+		go("city")
+		city.px = G.place("mall").x
+		city.pet_x = city.px - 70.0)
+
+func eat_meal() -> void:
+	if G.need("food") > 95.0:
+		G.say("You're too full to eat right now!")
+		return
+	if G.spend(G.MEAL_COST):
+		G.need_add("food", 100.0)
+		G.need_add("fun", 5.0)
+		G.event("eat")
+		ui.close()
+		G.say("Yum! That was delicious. 😋")
+
+func buy_snack(item: Array) -> void:
+	if G.need("food") > 95.0 and item[3] == 0:
+		G.say("You're too full to eat right now!")
+		return
+	if G.spend(item[1]):
+		G.need_add("food", item[2])
+		G.need_add("fun", item[3])
+		G.event("eat")
+		G.say("Yum! %s" % item[0])
+
+func leave_home() -> void:
+	var back = home.place_id
+	ui.fade(func():
+		go("city")
+		city.px = G.place(back).x
+		city.pet_x = city.px - 70.0)
+
+func travel(b: Dictionary) -> void:
+	if scene == "mini" or scene == "title":
+		return
+	ui.fade(func():
+		if scene != "city":
+			go("city")
+		city.px = b.x
+		city.pet_x = b.x - 70.0
+		city.target = null
+		city.enter = null)
+
+func sleep() -> void:
+	ui.fade(func():
+		G.save.clock = 420.0
+		G.save.day += 1
+		G.save.needs.sleep = 100.0
+		G.save_game()
+		G.changed.emit()
+		home.room.queue_redraw()
+		G.say("Good morning! ☀️"))
+
+func unlock_district(lvl: int) -> void:
+	if lvl != G.save.cityLevel + 1:
+		return
+	var d = G.DISTRICTS[lvl]
+	if G.spend(d.cost):
+		G.save.cityLevel = lvl
+		G.save_game()
+		ui.close()
+		refresh_all()
+		Snd.sfx("win")
+		G.say("🎉 %s is open! Walk right to explore." % d.name)
+
+func start_game(id: String) -> void:
+	ui.close()
+	if scene != "mini":
+		prev = scene
+	mini.begin(id)
+	go("mini")
+
+func game_finished(id: String, game, coins: int) -> void:
+	# a fed, rested, happy worker earns a bonus
+	var bonus = 0
+	if game.job and G.is_happy() and coins > 0:
+		bonus = int(ceil(coins * 0.25))
+	if game.job:
+		G.save.jobs += 1
+		G.need_add("food", -6.0)
+		G.need_add("sleep", -5.0)
+		G.event("job")
+	if G.is_school_game(id):
+		G.event("class")
+	if id == "balloons" or id == "lights":
+		G.event("arcade")
+	if game.pet:
+		G.event("pet")
+	if game.fun > 0:
+		G.need_add("fun", game.fun)
+	if game.pet and not G.my_pet().is_empty():
+		var p = G.my_pet()
+		p["happy"] = min(100, int(p.get("happy", 50)) + 10)
+	G.add_coins(coins + bonus)
+	Snd.sfx("win")
+	ui.result(id, game, coins, bonus)
+
+func leave_game() -> void:
+	ui.close()
+	go(prev, false)
+
+# ------------------------------------------------------- testing helpers
+# Run with:  godot --path . -- --shot=city   to save a picture into shots/ and quit.
+
+func _debug_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="):
+			_shot(a.substr(7))
+		elif a == "--flow":
+			_flow()
+		elif a.begins_with("--mphost"):
+			_mp_host(a.ends_with("=net"))
+		elif a.begins_with("--mpjoin"):
+			_mp_join(a.ends_with("bad"), a.contains("=net"))
+
+# Play-together test: run one copy with --mphost and, while it waits, another with --mpjoin.
+# Online version: start a server with --relay=24899 first, then --mphost=net and --mpjoin=net.
+
+func _mp_host(net: bool = false) -> void:
+	_demo_save()
+	start_city()
+	city.px = 500.0
+	if net:
+		Net.server = "127.0.0.1:24899"
+		_check("host: reached the online server", Net.host_online())
+		var w = 0.0
+		while Net.joining and w < 8.0:
+			await _wait(0.25)
+			w += 0.25
+		_check("host: the server gave a 7-letter room code", Net.online and Net.hosting and Net.code.length() == 7)
+	else:
+		_check("host: started a game and got a code (%d letters)" % Net.code.length(), Net.host() and Net.code.length() >= 6)
+	var f = FileAccess.open("user://mp_code.txt", FileAccess.WRITE)
+	f.store_string(Net.code)
+	f.close()
+	var waited = 0.0
+	while Net.friends.is_empty() and waited < 40.0:
+		await _wait(0.25)
+		waited += 0.25
+	_check("host: a friend joined with the code", Net.friends.size() == 1)
+	if Net.friends.size() == 1:
+		var fr = Net.friends.values()[0]
+		await _wait(2.0)
+		_check("host: sees the friend's name and look (%s)" % fr.name, fr.name == "Max" and fr.char.hair == G.save.chars[1].hair)
+		_check("host: sees where the friend is standing (%d)" % int(fr.x), abs(fr.x - 900.0) < 1.0 and fr.scene == "city")
+		_check("host: the friend is drawn in the street", city.pals.size() == 1 and city.pals.values()[0].a.visible)
+		_check("host: got the friend's wave", fr.emote == "👋")
+		await _wait(3.0)
+		_check("host: notices when the friend leaves", Net.friends.is_empty() and city.pals.is_empty())
+	# a second visitor with the wrong secret letters must be turned away
+	waited = 0.0
+	while waited < 12.0:
+		await _wait(0.25)
+		waited += 0.25
+		if not Net.friends.is_empty():
+			break
+	_check("host: a wrong code is not let in", Net.friends.is_empty())
+	print("FLOW DONE")
+	get_tree().quit()
+
+func _mp_join(bad: bool, net: bool = false) -> void:
+	_demo_save()
+	G.save.active = 1
+	start_city()
+	city.px = 900.0
+	if net:
+		Net.server = "127.0.0.1:24899"
+	var code = FileAccess.get_file_as_string("user://mp_code.txt")
+	if bad:
+		var last = code[code.length() - 1]
+		code = code.substr(0, code.length() - 1) + ("B" if last == "A" else "A")
+	_check("join: the code was accepted", Net.join(code))
+	var waited = 0.0
+	while not Net.online and Net.joining and waited < 8.0:
+		await _wait(0.25)
+		waited += 0.25
+	if bad:
+		await _wait(2.5)
+		_check("join: a wrong code never gets to see anyone", Net.friends.is_empty() and (not net or not Net.online))
+	else:
+		_check("join: connected", Net.online)
+		await _wait(1.5)
+		_check("join: sees the host (%s)" % ", ".join(Net.friends.values().map(func(x): return x.name)), Net.friends.size() == 1 and Net.friends.values()[0].name == "Annie")
+		if Net.friends.size() == 1:
+			_check("join: sees where the host is standing", abs(Net.friends.values()[0].x - 500.0) < 1.0)
+		Net.send_emote("👋")
+		await _wait(1.5)
+		Net.leave()
+		await _wait(0.5)
+	print("FLOW DONE")
+	get_tree().quit()
+
+# Run with:  godot --path . -- --flow   to play through the game automatically and print a report.
+
+func _wait(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+func _check(what: String, ok: bool) -> void:
+	print("FLOW %s: %s" % ["ok  " if ok else "FAIL", what])
+
+func _find_btn(node: Node, text: String):
+	for c in node.get_children():
+		if c is Button and c.is_visible_in_tree() and text in c.text:
+			return c
+		var r = _find_btn(c, text)
+		if r != null:
+			return r
+	return null
+
+func _click_at(pos: Vector2) -> void:
+	for down in [true, false]:
+		var ev = InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = pos
+		ev.global_position = pos
+		get_viewport().push_input(ev, true)
+		await get_tree().process_frame
+
+func _click(text: String) -> void:
+	var b = _find_btn(ui.modal if G.modal else ui.root, text)
+	if b == null:
+		print("FLOW FAIL: no button '%s'" % text)
+		return
+	await _click_at(b.get_global_rect().get_center())
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _flow() -> void:
+	_demo_save()
+	G.save.pets.clear()
+	G.save.coins = 100
+	G.save.furn = {"bed": true, "lamp": true}
+	G.save.home.items = [{"id": "bed", "x": 360.0}]
+	G.save["goals"] = {"day": G.save.day, "list": []}   # no surprise goal rewards while counting coins
+	G.save["bug"] = {"day": 99999, "x": -9999.0, "y": 0.0, "found": true}   # no caterpillar until we test it
+	await _wait(0.3)
+	_check("title is showing", G.modal and scene == "title")
+	await _click("Play")
+	_check("character list opened", G.modal and ui._screen == "chars")
+	G.save["seenHelp"] = false
+	await _click("▶ Play")
+	_check("first time: the how-to-play screen appears", scene == "city" and G.modal and ui._screen == "help")
+	await _click("✕")
+	_check("in the city", scene == "city" and not G.modal)
+
+	var x0 = city.px
+	var pr = InputEventMouseButton.new()
+	pr.button_index = MOUSE_BUTTON_LEFT
+	pr.pressed = true
+	pr.position = ui.btn_r.get_global_rect().get_center()
+	get_viewport().push_input(pr, true)
+	await _wait(0.5)
+	var rl = pr.duplicate()
+	rl.pressed = false
+	get_viewport().push_input(rl, true)
+	await _wait(0.1)
+	_check("holding the arrow walks right (%d px)" % int(city.px - x0), city.px > x0 + 60.0 and G.move == 0)
+
+	var b = G.place("school")
+	city.px = b.x - 380.0
+	await _wait(0.1)
+	await _click_at(Vector2(b.x - city.cam, 250.0 + city.position.y))   # above head height, so no passer-by is in the way
+	await _wait(2.5)
+	_check("tapping the school walks there and opens it", G.modal and abs(city.px - b.x) < 8.0)
+	_check("school first asks how hard class should be", _find_btn(ui.modal, "Easy") != null and _find_btn(ui.modal, "Numbers") == null)
+	await _click("Medium")
+	_check("picking Medium shows the three subjects", G.school_level() == "medium" and _find_btn(ui.modal, "Count the dots") != null)
+	await _click("Hard")
+	_check("Hard gives different questions", _find_btn(ui.modal, "Add and take away") != null and _find_btn(ui.modal, "Spell the whole word") != null)
+	await _click("Easy")
+	_check("Easy offers learning and tracing", _find_btn(ui.modal, "Learn and trace 1 to 9") != null)
+	await _click("Numbers")
+	await _click("Start")
+	_check("easy numbers is a tracing lesson with no clock", scene == "mini" and mini.gid == "trace_num" and mini.game.no_timer)
+	await _wait(0.2)
+	var tg = mini.game
+	for item in 5:
+		for s in tg.strokes.size():
+			var pts: Array = tg.strokes[s]
+			var dn0 = InputEventMouseButton.new()
+			dn0.button_index = MOUSE_BUTTON_LEFT
+			dn0.pressed = true
+			dn0.position = tg.sp(pts[0]) + Vector2(0, mini.position.y)
+			get_viewport().push_input(dn0, true)
+			for k in range(0, pts.size(), 2):
+				var mm = InputEventMouseMotion.new()
+				mm.position = tg.sp(pts[k]) + Vector2(0, mini.position.y)
+				get_viewport().push_input(mm, true)
+			var last = InputEventMouseMotion.new()
+			last.position = tg.sp(pts[pts.size() - 1]) + Vector2(0, mini.position.y)
+			get_viewport().push_input(last, true)
+			var up0 = dn0.duplicate()
+			up0.pressed = false
+			get_viewport().push_input(up0, true)
+			await get_tree().process_frame
+		if item == 0:
+			_check("tracing every stroke of a number earns a star", tg.score == 1)
+		await _wait(1.5)
+	_check("the lesson ends after 5 numbers (score %d)" % tg.score, mini.done and tg.score == 7)
+	await _click("Done")
+	ui.place_menu(G.place("school"))
+	await _wait(0.1)
+	await _click("Medium")
+	await _click("Numbers")
+	await _click("Start")
+	_check("mini game started", scene == "mini" and not G.modal)
+	await _wait(0.2)
+	for i in 4:
+		var r = mini.game.cards()[mini.game.answer]
+		await _click_at(Vector2(r.x + r.w * 0.5, r.y + r.h * 0.5 + mini.position.y))
+		await _wait(0.6)
+	_check("counting: 4 right cards scored 4", mini.game.score == 4)
+	var t0 = mini.game.time
+	var wr = mini.game.cards()[(mini.game.answer + 1) % 3]
+	await _click_at(Vector2(wr.x + wr.w * 0.5, wr.y + wr.h * 0.5 + mini.position.y))
+	_check("counting: a wrong card costs time", mini.game.time < t0 - 3.5 and mini.game.score == 4)
+	var c0 = G.save.coins
+	mini.finish()
+	await _wait(0.2)
+	_check("coins paid out (+%d)" % (G.save.coins - c0), G.save.coins == c0 + 16)
+	await _click("Done")
+	_check("back in the city", scene == "city" and not G.modal)
+	_check("needs go down over time", G.need("fun") < 80.0 and G.need("food") < 80.0)
+
+	ui.place_menu(G.place("school"))
+	await _wait(0.1)
+	_check("school has no jobs, only class and homework", _find_btn(ui.modal, "teacher") == null and _find_btn(ui.modal, "homework") != null)
+	ui.place_menu(G.place("dance"))
+	await _wait(0.1)
+	_check("dance floor is closed in the daytime", _find_btn(ui.modal, "Dance party") == null)
+	open_place(G.place("jobs"))
+	await _wait(0.1)
+	_check("Job Center locks Uptown jobs", _find_btn(ui.modal, "🔒 Doctor") != null)
+	await _click("Teacher")
+	await _click("Start")
+	_check("Job Center starts the teacher job", scene == "mini" and mini.gid == "teacher")
+	_check("the job uniform is worn during the job", mini.badge.visible and G.in_uniform("teacher").hat == "teacher" and G.in_uniform("teacher").top == "jacket")
+	mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	_check("normal clothes come back after the job", G.me().hat == "bow" and G.in_uniform("balloons") == G.me())
+
+	# bank teller: count out the right number of coins
+	open_place(G.place("jobs"))
+	await _wait(0.1)
+	await _click("Bank teller")
+	await _click("Start")
+	_check("Job Center starts the bank teller job", scene == "mini" and mini.gid == "bank")
+	await _wait(0.6)
+	var bw: int = mini.game.want
+	var cb = mini.game.buttons()[0]
+	for i in bw:
+		await _click_at(Vector2(cb.x + 50.0, cb.y + 50.0 + mini.position.y))
+	_check("bank: counting out %d coins serves the customer" % bw, mini.game.score == 1 and mini.game.state == "happy")
+	await _wait(1.6)
+	t0 = mini.game.time
+	cb = mini.game.buttons()[3]
+	for i in 3:
+		await _click_at(Vector2(cb.x + 50.0, cb.y + 50.0 + mini.position.y))
+	_check("bank: giving too many coins costs time", mini.game.time < t0 - 2.5 and mini.game.score == 1)
+	mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+
+	# race track
+	open_place(G.place("track"))
+	await _wait(0.1)
+	await _click("Start a race")
+	await _click("Start")
+	_check("race started at the race track", scene == "mini" and mini.gid == "race")
+	await _wait(2.8)
+	await _click_at(Vector2(500.0, mini.game.LANE_Y[0] + mini.position.y))
+	await _wait(0.5)
+	_check("race: tapping a lane steers the kart and it drives", mini.game.lane == 0 and abs(mini.game.y - mini.game.LANE_Y[0]) < 2.0 and mini.game.dist > 20.0)
+	mini.game.objs.clear()
+	mini.game.dist = mini.game.LEN - 60.0
+	await _wait(2.6)
+	_check("race: crossing the line first wins the bonus (score %d)" % mini.game.score, mini.done and mini.game.place == 1 and mini.game.score >= 10)
+	await _click("Done")
+
+	# the daily caterpillar
+	G.save.erase("bug")
+	await _wait(0.7)
+	_check("a caterpillar comes out and hides in the open part of town", G.bug_hiding() and G.save.bug.x < G.max_x())
+	c0 = G.save.coins
+	city.px = clamp(G.save.bug.x, 60.0, G.max_x())
+	await _wait(0.2)
+	await _click_at(Vector2(G.save.bug.x - city.cam, G.save.bug.y - 8.0 + city.position.y))
+	_check("tapping the caterpillar pays coins", G.save.bug.found and G.save.coins == c0 + G.BUG_REWARD)
+	G.save.day += 1
+	await _wait(0.7)
+	_check("a new caterpillar comes out the next day", G.bug_hiding() and G.save.bug.day == G.save.day)
+	G.save["bug"] = {"day": 99999, "x": -9999.0, "y": 0.0, "found": true}
+	G.save["goals"] = {"day": G.save.day, "list": []}
+
+	# mail match: clear all 12 tiles
+	start_game("mail")
+	await _wait(0.2)
+	t0 = mini.game.time
+	var wrong_i = (mini.game.target + 1) % 12
+	var wt = mini.game.rect(wrong_i)
+	await _click_at(Vector2(wt.x + 50.0, wt.y + 50.0 + mini.position.y))
+	_check("mail match: a wrong tile costs time", mini.game.time < t0 - 2.5)
+	for i in 12:
+		if mini.done:
+			break
+		var mr = mini.game.rect(mini.game.target)
+		await _click_at(Vector2(mr.x + 50.0, mr.y + 50.0 + mini.position.y))
+	await _wait(0.2)
+	_check("mail match: ends when no tiles are left (score %d)" % mini.game.score, mini.done and mini.game.score == 15)
+	await _click("Done")
+
+	# diner: serve one customer, then let the next one leave angry
+	start_game("chef")
+	await _wait(0.6)
+	for f in mini.game.want.duplicate():
+		var fb = mini.game.buttons()[mini.game.FOODS.find(f)]
+		await _click_at(Vector2(fb.x + 50.0, fb.y + 50.0 + mini.position.y))
+	_check("diner: serving the order makes the customer happy", mini.game.score == 1 and mini.game.state == "happy")
+	await _wait(1.5)
+	mini.game.patience = 0.02
+	await _wait(2.2)
+	_check("diner: an angry customer ends the shift", mini.done and G.modal)
+	await _click("Done")
+
+	ui.place_menu(G.place("cafe"))
+	await _wait(0.1)
+	G.save.needs.food = 30.0
+	c0 = G.save.coins
+	await _click("Eat a meal")
+	_check("eating a meal fills the food meter", G.need("food") > 99.0 and G.save.coins == c0 - G.MEAL_COST)
+
+	var n = city.npcs[0]
+	c0 = G.save.coins
+	city.px = n.x + 300.0
+	await _wait(0.1)
+	await _click_at(Vector2(n.x - city.cam, G.GY - 60.0 + city.position.y))
+	_check("tapping an NPC makes them talk and gift a coin", n.say_t > 0.0 and G.save.coins == c0 + 5)
+
+	open_place(G.place("mall"))
+	await _wait(0.8)
+	_check("went inside the mall", scene == "mall")
+	await _click_at(Vector2(mall.SPOTS[3].x - mall.cam, 300.0 + mall.position.y))
+	await _wait(4.5)
+	_check("tapping the pet shop walks there and opens it", G.modal and abs(mall.px - mall.SPOTS[3].x) < 8.0)
+	await _click("Free!")
+	await _wait(0.2)
+	_check("adopted a first pet for free", G.save.pets.size() == 1)
+	await _click("Bow")
+	_check("pet accessory changed", G.save.pets[0].acc == "bow")
+	c0 = G.save.coins
+	await _click("Scarf")
+	_check("bought a pet scarf", G.save.pets[0].acc == "scarf" and G.save.coins == c0 - 20)
+	await _click("Spots")
+	_check("pet spots toggle", G.save.pets[0].get("spots", false))
+	G.save.pets[0].happy = 50
+	await _click("treat")
+	_check("pet treat makes the pet happier", G.save.pets[0].happy == 65)
+	await _click("✕")
+	_check("pet shop closed", not G.modal)
+
+	mall.open_spot(mall.SPOTS[1])
+	await _wait(0.2)
+	c0 = G.save.coins
+	await _click("🪙 30")
+	_check("bought and wore the flower clip", G.me().hat == "flower" and G.save.coins == c0 - 30)
+	await _click("Take off")
+	_check("took it off", G.me().hat == "none")
+	await _click("Extras")
+	await _wait(0.1)
+	c0 = G.save.coins
+	await _click("🪙 25")
+	_check("bought and wore the balloon from the Extras tab", G.me().get("acc", "") == "balloon" and G.save.coins == c0 - 25)
+	await _click("✕")
+
+	mall.open_spot(mall.SPOTS[2])
+	await _wait(0.2)
+	await _click("🪙 25")
+	_check("bought a plant", G.save.furn.has("plant"))
+	await _click("Homes")
+	await _wait(0.1)
+	await _click("🪙 400")
+	_check("cannot afford the cottage yet", G.save.home.type == "apartment")
+	await _click("✕")
+
+	mall.open_spot(mall.SPOTS[4])
+	await _wait(0.2)
+	G.save.needs.food = 30.0
+	c0 = G.save.coins
+	await _click("Apple")
+	_check("vending machine apple feeds the character", abs(G.need("food") - 50.0) < 1.0 and G.save.coins == c0 - 5)
+	await _click("✕")
+	mall.open_spot(mall.SPOTS[5])
+	await _wait(0.2)
+	G.save.needs.fun = 40.0
+	var fun0 = G.need("fun")
+	var mx = mall.px
+	await _click("Balloon")
+	await _click("Start")
+	_check("arcade game started", scene == "mini" and mini.gid == "balloons")
+	mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	_check("arcade is fun and returns to the same spot in the mall", scene == "mall" and G.need("fun") > fun0 + 20.0 and abs(mall.px - mx) < 1.0)
+	leave_mall()
+	await _wait(0.8)
+	_check("left the mall", scene == "city" and abs(city.px - G.place("mall").x) < 5.0)
+
+	open_place(G.place("home"))
+	await _wait(0.8)
+	_check("went inside home", scene == "home")
+	await _click("Decorate")
+	_check("decorate mode on", home.edit and ui.tray.visible)
+	home.toggle_item("plant")
+	_check("placed the plant", home.is_placed("plant"))
+	var it = G.save.home.items[0]
+	var ix = it.x
+	var dn = InputEventMouseButton.new()
+	dn.button_index = MOUSE_BUTTON_LEFT
+	dn.pressed = true
+	dn.position = Vector2(it.x - home.cam, 380.0 + home.position.y)
+	get_viewport().push_input(dn, true)
+	var mv = InputEventMouseMotion.new()
+	mv.position = dn.position + Vector2(120, 0)
+	get_viewport().push_input(mv, true)
+	var up = dn.duplicate()
+	up.pressed = false
+	up.position = mv.position
+	get_viewport().push_input(up, true)
+	await _wait(0.1)
+	_check("dragged the bed (%d -> %d)" % [int(ix), int(it.x)], abs(it.x - ix - 120.0) < 2.0)
+	await _click("✓ Done")
+	_check("decorate mode off", not home.edit and not ui.tray.visible)
+	await _click("Sleep")
+	await _wait(0.8)
+	_check("slept until morning", abs(G.save.clock - 420.0) < 10.0)
+	G.save["goals"] = {"day": G.save.day, "list": []}
+	await _click("Town")
+	await _wait(0.8)
+	_check("back outside", scene == "city")
+
+	await _click("Map")
+	_check("map button opens the town map", G.modal and ui._screen == "map")
+	await _click("Restaurant")
+	await _wait(0.8)
+	_check("map travel to the restaurant", not G.modal and abs(city.px - G.place("cafe").x) < 5.0)
+	await _click("Map")
+	ui._map_tap(G.place("police"))
+	await _wait(0.6)
+	_check("map shows Uptown locked and refuses to go", G.modal and abs(city.px - G.place("cafe").x) < 5.0)
+	await _click("✕")
+
+	open_place(G.place("house1"))
+	await _wait(0.8)
+	_check("visiting Mimi's house", scene == "home" and home.visit != null and home.host.visible)
+	_check("a neighbor's house cannot be redecorated", _find_btn(ui.root, "Decorate") == null)
+	c0 = G.save.coins
+	await _click("Say hi")
+	_check("neighbor talks and gives a visiting gift", home.host_say_t > 0.0 and G.save.coins == c0 + 10)
+	await _click("Town")
+	await _wait(0.8)
+	_check("left the neighbor's house at their door", scene == "city" and abs(city.px - G.place("house1").x) < 5.0)
+
+	G.save["goals"] = {"day": G.save.day, "list": [{"id": "talk", "need": 1, "have": 0, "done": false}]}
+	c0 = G.save.coins
+	city.talk(city.npcs[1])
+	_check("finishing a daily goal pays a reward", G.save.goals.list[0].done and G.save.coins >= c0 + G.GOAL_REWARD)
+	await _click("⭐")
+	_check("goals screen opens", G.modal)
+	await _click("✕")
+
+	G.save.clock = 22.0 * 60.0
+	await _wait(0.4)
+	_check("night life: ghosts and disco lights come out", city.ghosts_c.visible and city.disco.visible)
+	ui.place_menu(G.place("dance"))
+	await _wait(0.1)
+	await _click("Dance party")
+	await _click("Start")
+	_check("dance party starts at night", scene == "mini" and mini.gid == "dance")
+	await _wait(2.2)
+	for s in mini.game.seq.duplicate().slice(0, 2):
+		var dp = mini.game.pad(s)
+		await _click_at(Vector2(dp.x + 60.0, dp.y + 60.0 + mini.position.y))
+		await _wait(0.15)
+	_check("dance: repeating the moves scores", mini.game.score == 1)
+	mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	G.save.clock = 10.0 * 60.0
+
+	c0 = G.save.coins
+	await _click("🪙 ")
+	await _click("Watch")
+	await _wait(5.6)
+	await _click("Collect")
+	_check("video reward gave +25", G.save.coins == c0 + 25 and not G.modal)
+
+	G.save.coins = 400
+	ui.unlock_city(2)
+	await _wait(0.1)
+	await _click("Open it")
+	_check("Uptown unlocked", G.save.cityLevel == 2 and G.save.coins == 100)
+	await _click("Map")
+	ui._map_tap(G.place("police"))
+	await _wait(0.8)
+	_check("can now travel Uptown", abs(city.px - G.place("police").x) < 5.0)
+	ui.unlock_city(3)
+	await _wait(0.1)
+	await _click("Open it")
+	_check("Seaside stays locked without enough coins", G.save.cityLevel == 2)
+	await _click("Not now")
+	G.save.coins = 700
+	ui.unlock_city(3)
+	await _wait(0.1)
+	await _click("Open it")
+	_check("Seaside unlocked", G.save.cityLevel == 3 and G.save.coins == 100)
+	travel(G.place("beach"))
+	await _wait(0.8)
+	open_place(G.place("beach"))
+	await _wait(0.1)
+	_check("the beach offers fishing", _find_btn(ui.modal, "fishing") != null)
+	await _click("✕")
+
+	# saving and loading really works (uses a throwaway file, never the real save)
+	G.no_save = false
+	G.save_path = "user://flow_test_save.dat"
+	G.save.coins = 321
+	G.save_game()
+	G.save.coins = 1
+	G.save.chars.clear()
+	G.load_game()
+	_check("save and load brings everything back", G.save.coins == 321 and G.save.chars.size() == 2 and G.save.cityLevel == 3 and G.me().name == "Annie")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.no_save = true
+	refresh_all()
+
+	_check("join codes turn back into the same address", Net.read_code(Net.ip_to_code("192.168.1.42") + "QZ") == ["192.168.1.42", "QZ"]
+		and Net.read_code(Net.ip_to_code("10.0.12.7") + "AB") == ["10.0.12.7", "AB"] and Net.read_code("hello") == [] and Net.ip_to_code("192.168.1.42").length() == 4)
+
+	for id in ["trace_abc", "trace_shape", "shapes", "pattern", "sums", "words", "bank", "race", "spell", "teacher", "doctor", "mail", "chef", "cop", "fire", "dentist", "treats", "hide", "dance", "balloons", "lights", "pairs", "icecream", "farm", "fish"]:
+		start_game(id)
+		for k in 150:
+			var p = Vector2(randf_range(40.0, 920.0), randf_range(90.0, 530.0))
+			mini.game.down(p.x, p.y)
+			mini.game.move(p.x + 10.0, p.y)
+			mini.game.up()
+			await get_tree().process_frame
+			if mini.done:
+				break
+		var sc = mini.game.score
+		if not mini.done:
+			mini.finish()
+		await _wait(0.1)
+		_check("mini game '%s' ran (score %d)" % [id, sc], G.modal)
+		await _click("Done")
+	_check("ended back in the city", scene == "city" and not G.modal)
+
+	ui.char_select(true)
+	await _wait(0.1)
+	await _click("Create")
+	await _click("Hair")
+	await _click("Surprise")
+	ui.cr_name.text = "Zoe"
+	await _click("✓ Done")
+	_check("made a third character and switched to it", G.save.chars.size() == 3 and G.me().name == "Zoe" and scene == "city")
+	print("FLOW DONE")
+	get_tree().quit()
+
+func _demo_save() -> void:
+	G.no_save = true
+	G.save = G.new_save()
+	seed(4)
+	var c = G.random_char()
+	c.name = "Annie"
+	c.hat = "bow"
+	G.save.chars.append(c)
+	var c2 = G.random_char()
+	c2.name = "Max"
+	G.save.chars.append(c2)
+	G.save["seenHelp"] = true
+	G.save.pets.append({"type": "dog", "name": "Biscuit", "color": "#c98f5a", "acc": "collar", "happy": 60})
+	G.save.coins = 480
+	for id in ["sofa", "tv", "plant", "picture", "rug", "bookshelf", "clock"]:
+		G.save.furn[id] = true
+	G.save.home.items = [{"id": "rug", "x": 520.0}, {"id": "bed", "x": 300.0}, {"id": "lamp", "x": 420.0}, {"id": "sofa", "x": 560.0},
+		{"id": "tv", "x": 760.0}, {"id": "picture", "x": 520.0}, {"id": "clock", "x": 700.0}, {"id": "plant", "x": 860.0}]
+
+## A contact sheet of every hairstyle, hat, accessory, pet and furniture item, for checking the art.
+func _draw_looks(ci: CanvasItem) -> void:
+	const Art = preload("res://scripts/art.gd")
+	ci.draw_rect(Rect2(0, 0, 2000, 2000), Color("#eef2f6"))
+	var base = G.save.chars[0].duplicate()
+	base.hat = "none"
+	base.glasses = "none"
+	base.hair = "short"
+	var x = 40.0
+	var y = 96.0
+	var rows = [["hair", G.OPT.hair], ["hat", G.OPT.hat], ["glasses", G.OPT.glasses], ["acc", G.OPT.acc], ["top", G.OPT.top], ["bottom", G.OPT.bottom], ["eyes", G.OPT.eyes], ["mouth", G.OPT.mouth], ["face", G.OPT.face]]
+	if looks_page == 2:
+		rows = []
+		y = 0.0
+		x = 50.0
+		for id in G.FURN:
+			Art.draw_furn(ci, id, Art.xf(x, 200.0 if G.FURN[id].layer != 1 else 330.0, 0.5))
+			x += 44.0 + G.FURN[id].w * 0.25
+		x = 40.0
+		y = 220.0
+	for r in rows:
+		for v in r[1]:
+			var c = base.duplicate()
+			c[r[0]] = v
+			Art.draw_char(ci, c, Art.xf(x, y, 0.5))
+			x += 58.0
+			if x > 930.0:
+				x = 40.0
+				y += 100.0
+	x = 40.0
+	y += 96.0
+	for t in G.PET_TYPES:
+		for a in [["none", false], ["crown", true], ["cape", false], ["glasses", false], ["bandana", false], ["flower", false]]:
+			Art.draw_pet(ci, {"type": t, "color": G.PET_TYPES[t].color, "acc": a[0], "spots": a[1]}, Art.xf(x, y, 0.62))
+			x += 46.0
+			if x > 930.0:
+				x = 40.0
+				y += 60.0
+
+func _shot(name: String) -> void:
+	_demo_save()
+	var wait := 0.6
+	match name:
+		"title":
+			pass
+		"city":
+			start_city()
+			city.px = 620.0
+			city.talk(city.npcs[0])
+		"night":
+			start_city()
+			G.save.clock = 22.0 * 60.0
+			city.px = 1500.0
+		"dusk":
+			start_city()
+			G.save.clock = 19.2 * 60.0
+			city.px = 2300.0
+		"uptown":
+			G.save.cityLevel = 2
+			start_city()
+			city.px = G.place("police").x - 100.0
+		"gate":
+			start_city()
+			city.px = G.gate_x - 110.0
+		"home":
+			start_city()
+			go("home")
+		"decorate":
+			start_city()
+			go("home")
+			home.set_edit(true)
+		"chars":
+			ui.char_select(false)
+		"creator":
+			ui.creator(-1, start_city)
+		"creator2":
+			ui.creator(-1, start_city)
+			ui.cr_tab = "Extras"
+			ui._cr_opts()
+		"seaside":
+			G.save.cityLevel = 3
+			start_city()
+			city.px = G.place("beach").x - 40.0
+		"farm":
+			G.save.cityLevel = 3
+			start_city()
+			city.px = G.place("farm").x + 150.0
+		"street2":
+			start_city()
+			city.px = G.place("library").x - 120.0
+		"street3":
+			start_city()
+			city.px = G.place("house2").x
+		"visit":
+			start_city()
+			_visit = G.NEIGHBORS["mimi"]
+			_visit_place = "house1"
+			go("home")
+			home.talk_host()
+		"visit2":
+			start_city()
+			_visit = G.NEIGHBORS["otto"]
+			_visit_place = "house2"
+			go("home")
+			home.px = 700.0
+		"help":
+			start_city()
+			ui.help()
+		"goals":
+			start_city()
+			G.event("talk")
+			ui.goals_screen()
+		"needsinfo":
+			start_city()
+			G.save.needs = {"food": 20.0, "sleep": 45.0, "fun": 90.0}
+			ui.needs_info()
+		"unlock":
+			start_city()
+			ui.unlock_city(2)
+		"clothes2":
+			start_city()
+			ui.clothes_shop("acc")
+		"clothes3":
+			start_city()
+			ui.clothes_shop("glasses")
+		"creator3":
+			ui.creator(-1, start_city)
+			ui.cr_tab = "Hair"
+			ui._cr_opts()
+		"creator4":
+			ui.creator(-1, start_city)
+			ui.cr_tab = "Face"
+			ui._cr_opts()
+		"creator5":
+			ui.creator(-1, start_city)
+			ui.cr_tab = "Clothes"
+			ui._cr_opts()
+		"looks", "looks2":
+			looks_page = 2 if name == "looks2" else 1
+			start_city()
+			ui.close()
+			city.visible = false
+			ui.set_mode("menu")
+			var board = preload("res://scripts/canvas.gd").new()
+			board.fn = _draw_looks
+			add_child(board)
+		"mall":
+			start_city()
+			go("mall")
+			mall.px = 620.0
+		"mall2":
+			start_city()
+			go("mall")
+			mall.px = 1700.0
+		"map":
+			start_city()
+			ui.map_screen()
+		"jobs":
+			start_city()
+			ui.place_menu(G.place("jobs"))
+		"dance":
+			start_city()
+			G.save.clock = 23.0 * 60.0
+			city.px = G.place("dance").x - 60.0
+			for n in city.npcs:
+				n.x = city.dance_x + randf_range(-150.0, 150.0)
+				n.target = n.x
+				n.wait = 9.0
+			wait = 1.0
+		"hungry":
+			start_city()
+			G.save.needs = {"food": 12.0, "sleep": 40.0, "fun": 70.0}
+			city.px = G.place("mall").x
+		"vend":
+			start_city()
+			go("mall")
+			ui.vending()
+		"clothes":
+			start_city()
+			ui.clothes_shop()
+		"store":
+			start_city()
+			ui.home_store("furn")
+		"homes":
+			start_city()
+			ui.home_store("homes")
+		"adopt":
+			start_city()
+			ui.pet_shop("adopt")
+		"mypets":
+			start_city()
+			ui.pet_shop("mine")
+		"coins":
+			start_city()
+			ui.coin_shop()
+		"school":
+			start_city()
+			ui.place_menu(G.place("school"))
+		"school2", "school3":
+			start_city()
+			G.save["schoolLevel"] = "easy" if name == "school2" else "hard"
+			ui.place_menu(G.place("school"))
+		"track":
+			start_city()
+			city.px = G.place("track").x + 40.0
+		"bank":
+			start_city()
+			city.px = G.place("bank").x
+		"bug":
+			start_city()
+			G.save["bug"] = {"day": G.save.day, "x": G.lamps[1] + 14.0, "y": G.GY - 62.0, "found": false}
+			city.px = G.lamps[1] - 120.0
+		"bug2":
+			start_city()
+			var sb = G.place("school")
+			G.save["bug"] = {"day": G.save.day, "x": sb.x - 135.0, "y": G.GY - sb.h + 86.0, "found": false}
+			city.px = sb.x
+		"friends":
+			start_city()
+			Net.server = "my-pc.example.net"
+			ui.friends_screen()
+		"friends3":
+			start_city()
+			Net.mode = "net"
+			Net.code = "K7MPQ2X"
+			Net.hosting = true
+			Net.online = true
+			ui.friends_screen()
+		"friends2":
+			start_city()
+			Net.host()
+			ui.friends_screen()
+		"pal":
+			start_city()
+			city.px = 700.0
+			var pc = G.save.chars[1]
+			Net.friends[7] = {"char": pc, "name": "Max", "x": 860.0, "face": -1.0, "walking": false, "scene": "city", "emote": "👋", "emote_t": 9.0}
+			Net.online = true
+			Net.send_emote("😀")
+			Net.my_emote_t = 9.0
+		"intro":
+			start_city()
+			ui.game_intro("fire")
+		_:
+			if name.begins_with("game_"):
+				start_city()
+				start_game(name.substr(5))
+				wait = 2.6
+			elif name.begins_with("result_"):
+				start_city()
+				start_game(name.substr(7))
+				mini.game.score = 7
+				mini.finish()
+	await get_tree().create_timer(wait).timeout
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
+	var img = get_viewport().get_texture().get_image()
+	var tag = ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--tag="):
+			tag = "_" + a.substr(6)
+	img.save_png(ProjectSettings.globalize_path("res://shots/%s%s.png" % [name, tag]))
+	print("shot saved: ", name)
+	get_tree().quit()

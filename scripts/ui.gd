@@ -1,0 +1,1246 @@
+extends CanvasLayer
+## Everything that sits on top of the game: the HUD (coins, clock, mini map, arrows)
+## and every menu (character creator, shops, pet shop, coin shop, results).
+
+const Art = preload("res://scripts/art.gd")
+const Preview = preload("res://scripts/preview.gd")
+const Games = preload("res://scripts/games.gd")
+
+const YELLOW := Color("#ffd93d")
+const GREEN := Color("#6bcb77")
+const BLUE := Color("#4d96ff")
+const RED := Color("#ff6b6b")
+const PURPLE := Color("#9b5de5")
+const INK := Color("#444455")
+const CREAM := Color("#fffaf0")
+
+const TABS := {
+	"Skin": [["skin", "color", "skin"]],
+	"Hair": [["hair", "head", "hair"], ["hairColor", "color", "hairColor"]],
+	"Face": [["eyes", "head", "eyes"], ["mouth", "head", "mouth"], ["face", "head", "face"]],
+	"Clothes": [["top", "body", "top"], ["topColor", "color", "colors"], ["bottom", "body", "bottom"], ["bottomColor", "color", "colors"], ["shoes", "color", "colors"]],
+	"Extras": [["hat", "head", "hat"], ["glasses", "head", "glasses"], ["acc", "body", "acc"]],
+}
+const ROW_LABEL := {
+	"skin": "Skin", "hair": "Hair style", "hairColor": "Hair color", "eyes": "Eyes", "mouth": "Mouth",
+	"top": "Top", "topColor": "Top color", "bottom": "Bottoms", "bottomColor": "Bottoms color",
+	"shoes": "Shoes", "hat": "Hat", "glasses": "Glasses", "face": "Cheeks", "acc": "Extras",
+}
+
+var main
+var root: Control
+var hud: Control
+var coin_btn: Button
+var clock_btn: Button
+var sound_btn: Button
+var needs_pic: Control
+var goals_btn: Button
+var friends_btn: Button
+var code_edit: LineEdit
+var _shop_tab := "hat"
+var btn_l: Button
+var btn_r: Button
+var actions: HBoxContainer
+var actions_key := "?"
+var toasts: VBoxContainer
+var tray: PanelContainer
+var modal: Control
+var fade_rect: ColorRect
+var mode := "menu"
+var _scroll: ScrollContainer
+var _screen := ""
+
+# character creator state
+var cr_c := {}
+var cr_idx := -1
+var cr_tab := "Skin"
+var cr_done: Callable
+var cr_prev: Control
+var cr_name: LineEdit
+var cr_tabs: HBoxContainer
+var cr_box: VBoxContainer
+
+# ================================================================ helpers
+
+func sbox(col: Color, radius := 16, pad := 10, edge := true) -> StyleBoxFlat:
+	var s = StyleBoxFlat.new()
+	s.bg_color = col
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(pad)
+	s.anti_aliasing = true
+	if edge:
+		s.border_width_bottom = 4
+		s.border_color = Color(col.darkened(0.2), col.a)
+	return s
+
+func mk_btn(text: String, col: Color, cb: Callable, fs := 18, minsize := Vector2(0, 44)) -> Button:
+	var b = Button.new()
+	b.text = text
+	b.custom_minimum_size = minsize
+	b.focus_mode = Control.FOCUS_NONE
+	_style_btn(b, col)
+	var fc = Color.WHITE if col.get_luminance() < 0.55 else INK
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		b.add_theme_color_override(k, fc)
+	b.add_theme_font_size_override("font_size", fs)
+	if cb.is_valid():
+		b.pressed.connect(func():
+			Snd.sfx("tap")
+			cb.call())
+	return b
+
+func _style_btn(b: Button, col: Color) -> void:
+	b.add_theme_stylebox_override("normal", sbox(col))
+	b.add_theme_stylebox_override("hover", sbox(col))
+	b.add_theme_stylebox_override("pressed", sbox(col.darkened(0.12)))
+	b.add_theme_stylebox_override("disabled", sbox(col.lerp(Color("#d5d5dd"), 0.6)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+func mk_lbl(text: String, fs := 18, col := INK, wrap_w := 0.0) -> Label:
+	var l = Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	if wrap_w > 0.0:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = wrap_w
+	return l
+
+func mk_pic(size: Vector2, f: Callable) -> Control:
+	var p = Preview.new()
+	p.custom_minimum_size = size
+	p.fn = f
+	p.clip_contents = true
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+func hbox(sep := 8) -> HBoxContainer:
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", sep)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	return h
+
+func flow() -> HFlowContainer:
+	var f = HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 8)
+	f.add_theme_constant_override("v_separation", 8)
+	f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return f
+
+## A square button with a little drawing inside (used for options and swatches).
+func opt_btn(selected: bool, locked: bool, size: Vector2, draw_fn: Callable, cb: Callable) -> Button:
+	var b = Button.new()
+	b.custom_minimum_size = size
+	b.focus_mode = Control.FOCUS_NONE
+	_style_btn(b, Color("#e4f0fa"))
+	if selected:
+		# a bright ring, so the picture inside keeps its own colors
+		for st in ["normal", "hover", "pressed"]:
+			var ring = sbox(Color("#fff6cf"), 16, 10, false)
+			ring.set_border_width_all(4)
+			ring.border_color = Color("#ffb400")
+			b.add_theme_stylebox_override(st, ring)
+	var p = mk_pic(size, draw_fn)
+	p.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(p)
+	if locked:
+		var l = mk_lbl("🔒", 16)
+		l.position = Vector2(size.x - 26, 2)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(l)
+	b.pressed.connect(func():
+		Snd.sfx("tap")
+		cb.call())
+	return b
+
+func card(pic: Control, title: String, btns: Array, width := 150.0) -> PanelContainer:
+	var pc = PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sbox(Color.WHITE, 18, 8))
+	pc.custom_minimum_size.x = width
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	# a soft tinted backdrop so white things (bunnies, fridges, halos) still show up
+	var back = PanelContainer.new()
+	back.add_theme_stylebox_override("panel", sbox(Color("#e4f0fa"), 14, 0, false))
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(pic)
+	v.add_child(back)
+	if title != "":
+		v.add_child(mk_lbl(title, 16))
+	for b in btns:
+		v.add_child(b)
+	return pc
+
+# ==================================================================== HUD
+
+func _ready() -> void:
+	layer = 10
+	var th = Theme.new()
+	th.default_font = Art.font()
+	th.default_font_size = 18
+	root = Control.new()
+	root.theme = th
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	_build_hud()
+	modal = Control.new()
+	modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal.visible = false
+	root.add_child(modal)
+	fade_rect = ColorRect.new()
+	fade_rect.color = Color(0.1, 0.12, 0.3, 0.0)
+	fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(fade_rect)
+	root.move_child(toasts, -1)   # messages stay readable on top of open menus
+	G.changed.connect(refresh)
+	G.toast.connect(show_toast)
+
+func _spacer() -> Control:
+	var s = Control.new()
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return s
+
+func _build_hud() -> void:
+	hud = Control.new()
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hud)
+
+	var top = HBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 10
+	top.offset_top = 8
+	top.offset_right = -10
+	top.offset_bottom = 56
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_theme_constant_override("separation", 8)
+	hud.add_child(top)
+
+	coin_btn = mk_btn("🪙 0", Color.WHITE, coin_shop, 20, Vector2(118, 46))
+	top.add_child(coin_btn)
+	clock_btn = mk_btn("", Color.WHITE, Callable(), 17, Vector2(128, 46))
+	clock_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(clock_btn)
+
+	# how hungry, sleepy and bored the character is
+	var np = mk_btn("", Color.WHITE, needs_info, 18, Vector2(216, 46))
+	top.add_child(np)
+	needs_pic = mk_pic(Vector2(204, 30), _draw_needs)
+	needs_pic.position = Vector2(8, 6)
+	np.add_child(needs_pic)
+	top.add_child(_spacer())
+
+	goals_btn = mk_btn("⭐ 3", Color.WHITE, goals_screen, 20, Vector2(72, 46))
+	top.add_child(goals_btn)
+	top.add_child(mk_btn("🗺️ Map", YELLOW, map_screen, 20, Vector2(104, 46)))
+	friends_btn = mk_btn("👫", Color.WHITE, friends_screen, 20, Vector2(48, 46))
+	top.add_child(friends_btn)
+	Net.changed.connect(func():
+		refresh()
+		if _screen == "friends":
+			friends_screen())
+	top.add_child(mk_btn("👤", Color.WHITE, func(): char_select(true), 20, Vector2(48, 46)))
+	top.add_child(mk_btn("❓", Color.WHITE, help, 20, Vector2(48, 46)))
+	sound_btn = mk_btn("🔊", Color.WHITE, _toggle_sound, 20, Vector2(48, 46))
+	top.add_child(sound_btn)
+
+	btn_l = _arrow("◀", 16, -1)
+	btn_r = _arrow("▶", 108, 1)
+
+	actions = HBoxContainer.new()
+	actions.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	actions.offset_left = -640
+	actions.offset_top = -78
+	actions.offset_right = -16
+	actions.offset_bottom = -18
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_theme_constant_override("separation", 10)
+	hud.add_child(actions)
+
+	tray = PanelContainer.new()
+	tray.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	tray.offset_left = 204
+	tray.offset_top = -112
+	tray.offset_right = -10
+	tray.offset_bottom = -10
+	tray.add_theme_stylebox_override("panel", sbox(CREAM, 22, 8))
+	tray.visible = false
+	hud.add_child(tray)
+
+	toasts = VBoxContainer.new()
+	toasts.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toasts.offset_top = 66
+	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(toasts)
+
+func _arrow(text: String, x: float, dir: int) -> Button:
+	var b = mk_btn(text, Color(1, 1, 1, 0.9), Callable(), 30, Vector2(80, 80))
+	b.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	b.offset_left = x
+	b.offset_right = x + 80
+	b.offset_top = -98
+	b.offset_bottom = -18
+	b.button_down.connect(func(): G.move = dir)
+	b.button_up.connect(func():
+		if G.move == dir:
+			G.move = 0)
+	hud.add_child(b)
+	return b
+
+func _draw_needs(ci: CanvasItem) -> void:
+	var keys = ["food", "sleep", "fun"]
+	for i in 3:
+		var v = G.need(keys[i]) / 100.0
+		var x = i * 68.0
+		Art.txt(ci, G.NEED_ICON[keys[i]], x + 11, 15, 17, Color.WHITE)
+		Art.rr(ci, x + 24, 9, 40, 12, 6, Color("#e3e6ee"))
+		var col = GREEN if v > 0.5 else (YELLOW if v > 0.25 else RED)
+		Art.rr(ci, x + 24, 9, max(12.0, 40.0 * v), 12, 6, col)
+
+# ============================================================== town map
+
+func _here_id() -> String:
+	if mode == "home":
+		return "home"
+	if mode == "mall":
+		return "mall"
+	var here = ""
+	var best = 260.0
+	for b in G.places:
+		if abs(b.x - main.city.px) < best:
+			best = abs(b.x - main.city.px)
+			here = b.id
+	return here
+
+## The town map: every place, locked or unlocked. Tap one to travel there.
+func map_screen() -> void:
+	var v = open("🗺️ Town Map", true, Vector2(700, 376), "map")
+	var here = _here_id()
+	for lvl in [1, 2, 3]:
+		var locked = lvl > G.save.cityLevel
+		var d = G.DISTRICTS[lvl]
+		var head = mk_lbl(("🔒 %s  (open it at the gate for %d 🪙)" % [d.name, d.cost]) if locked else ("%s %s" % [d.icon, d.name]), 18, Color("#8a8aa0"))
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		v.add_child(head)
+		var f = flow()
+		v.add_child(f)
+		for b in G.places:
+			if b.lvl != lvl:
+				continue
+			var col = Color("#dcdce4") if locked else (YELLOW if b.id == here else Color.WHITE)
+			var label = "%s\n%s" % ["🔒" if locked else b.icon, b.name]
+			if b.id == here:
+				label += "\n📍 You are here"
+			elif b.id == "dance" and not locked:
+				label += "\n🌙 Night only" if not G.is_night() else "\n✨ Open now!"
+			var mb = mk_btn(label, col, _map_tap.bind(b), 16, Vector2(160, 90))
+			f.add_child(mb)
+
+func _map_tap(b: Dictionary) -> void:
+	if G.place_locked(b):
+		G.say("🔒 Open %s first! Tap the gate at the end of the street." % G.DISTRICTS[b.lvl].name)
+		return
+	close()
+	main.travel(b)
+
+# ================================================= help, needs and goals
+
+func help() -> void:
+	var v = open("👋 How to play", true, Vector2(640, 392), "help")
+	var tips = [
+		["👆", "Tap anywhere to walk there, or hold the ◀ ▶ buttons."],
+		["🏠", "Tap a building to walk to it and go inside."],
+		["💼", "Do jobs to earn coins 🪙. The Job Center lists them all."],
+		["🛍️", "Spend coins at the Mall on clothes, furniture and pets."],
+		["🍔", "Keep your character fed, rested and happy to earn bonus coins."],
+		["🗺️", "Tap Map to jump to any place in town."],
+		["⭐", "Finish your daily goals, and find the hidden caterpillar 🐛 each day."],
+		["🌙", "Come out at night for the dance floor... and friendly ghosts!"],
+	]
+	for tip in tips:
+		var h = hbox(12)
+		h.alignment = BoxContainer.ALIGNMENT_BEGIN
+		v.add_child(h)
+		h.add_child(mk_lbl(tip[0], 26))
+		var l = mk_lbl(tip[1], 18, INK, 540.0)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		h.add_child(l)
+
+func needs_info() -> void:
+	var v = open("How are you feeling?")
+	var rows = [
+		["food", "Hungry?", "Get a snack from the vending machines in the Mall,\nor eat a meal at the Restaurant."],
+		["sleep", "Sleepy?", "Go home and tap Sleep."],
+		["fun", "Bored?", "Play in the Arcade, with your pet, or at the dance floor."],
+	]
+	for r in rows:
+		var val = G.need(r[0])
+		var h = hbox(12)
+		h.alignment = BoxContainer.ALIGNMENT_BEGIN
+		v.add_child(h)
+		h.add_child(mk_lbl(G.NEED_ICON[r[0]], 32))
+		var bar = mk_pic(Vector2(120, 26), func(ci):
+			Art.rr(ci, 0, 4, 120, 18, 9, Color("#e3e6ee"))
+			Art.rr(ci, 0, 4, max(18.0, 120.0 * val / 100.0), 18, 9, GREEN if val > 50.0 else (YELLOW if val > 25.0 else RED)))
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(bar)
+		var l = mk_lbl("%s  %s" % [r[1], r[2]], 17, INK, 380.0)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		h.add_child(l)
+	v.add_child(mk_lbl("😊 When all three are more than half full, jobs pay 25% more!", 17, Color("#4a9a5a"), 540.0))
+
+func goals_screen() -> void:
+	G.ensure_goals()
+	var v = open("⭐ Today's goals")
+	v.add_child(mk_lbl("Finish a goal to win %d 🪙. New goals every day!" % G.GOAL_REWARD, 17, Color("#8a8aa0")))
+	for g in G.save.goals.list:
+		var pc = PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", sbox(Color("#d8f5c8") if g.done else Color.WHITE, 16, 12))
+		pc.custom_minimum_size = Vector2(460, 0)
+		v.add_child(pc)
+		var h = hbox(10)
+		h.alignment = BoxContainer.ALIGNMENT_BEGIN
+		pc.add_child(h)
+		h.add_child(mk_lbl("✅" if g.done else "⭐", 26))
+		var l = mk_lbl(G.GOAL_DEFS[g.id][0], 20)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		h.add_child(l)
+		h.add_child(mk_lbl("Done!" if g.done else "%d / %d" % [min(g.have, g.need), g.need], 20, Color("#4a9a5a") if g.done else Color("#8a8aa0")))
+	# today's hidden caterpillar
+	var found = G.save.has("bug") and G.save.bug.found
+	var bp = PanelContainer.new()
+	bp.add_theme_stylebox_override("panel", sbox(Color("#d8f5c8") if found else Color("#fff6cf"), 16, 12))
+	bp.custom_minimum_size = Vector2(460, 0)
+	v.add_child(bp)
+	var bh = hbox(10)
+	bh.alignment = BoxContainer.ALIGNMENT_BEGIN
+	bp.add_child(bh)
+	bh.add_child(mk_lbl("✅" if found else "🐛", 26))
+	var bl = mk_lbl("You found today's caterpillar!" if found else "A caterpillar is hiding in town.\nTap it when you spot it!", 18)
+	bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	bh.add_child(bl)
+	bh.add_child(mk_lbl("Done!" if found else "+%d 🪙" % G.BUG_REWARD, 20, Color("#4a9a5a") if found else Color("#e0a020")))
+
+# ========================================================= play together
+
+func _emote(e: String) -> void:
+	close()
+	Net.send_emote(e)
+
+func friends_screen() -> void:
+	var v = open("👫 Play together", true, Vector2.ZERO, "friends")
+	if Net.joining:
+		v.add_child(mk_lbl("Looking for the game...", 22, INK, 420.0))
+		v.add_child(mk_btn("Stop", Color.WHITE, func(): Net.leave(), 20, Vector2(160, 50)))
+		return
+	if not Net.online:
+		v.add_child(mk_lbl("Walk around town with friends.\nOne player starts a game and shares the code.", 18, INK, 520.0))
+		var sh = hbox(10)
+		sh.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(sh)
+		sh.add_child(mk_btn("🏠 Same Wi-Fi game", GREEN, func(): Net.host(), 20, Vector2(250, 58)))
+		if Net.server != "":
+			sh.add_child(mk_btn("🌍 Online game", BLUE, func(): Net.host_online(), 20, Vector2(250, 58)))
+		v.add_child(mk_lbl("or type a friend's code:", 18, Color("#8a8aa0")))
+		var h = hbox(10)
+		v.add_child(h)
+		code_edit = LineEdit.new()
+		code_edit.placeholder_text = "CODE"
+		code_edit.max_length = 11
+		code_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		code_edit.custom_minimum_size = Vector2(240, 56)
+		code_edit.add_theme_font_size_override("font_size", 28)
+		code_edit.add_theme_stylebox_override("normal", sbox(Color.WHITE, 16, 10))
+		code_edit.add_theme_stylebox_override("focus", sbox(Color("#fff6cf"), 16, 10))
+		code_edit.add_theme_color_override("font_color", INK)
+		code_edit.add_theme_color_override("font_placeholder_color", Color("#b8b8c8"))
+		code_edit.text_submitted.connect(func(s): Net.join(s))
+		h.add_child(code_edit)
+		h.add_child(mk_btn("Join ▶", BLUE, func(): Net.join(code_edit.text), 22, Vector2(130, 56)))
+		# grown-ups: where the online server lives (empty = online play is off)
+		var gh = hbox(8)
+		gh.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(gh)
+		gh.add_child(mk_lbl("Grown-ups: online server", 14, Color("#8a8aa0")))
+		var se = LineEdit.new()
+		se.text = Net.server
+		se.placeholder_text = "address (empty = off)"
+		se.max_length = 80
+		se.custom_minimum_size = Vector2(230, 36)
+		se.add_theme_font_size_override("font_size", 15)
+		se.add_theme_stylebox_override("normal", sbox(Color.WHITE, 10, 6))
+		se.add_theme_stylebox_override("focus", sbox(Color("#fff6cf"), 10, 6))
+		se.add_theme_color_override("font_color", INK)
+		se.add_theme_color_override("font_placeholder_color", Color("#b8b8c8"))
+		se.text_submitted.connect(func(s): Net.set_server(s))
+		gh.add_child(se)
+		gh.add_child(mk_btn("Save", Color.WHITE, func(): Net.set_server(se.text), 15, Vector2(70, 36)))
+		return
+	if Net.hosting:
+		v.add_child(mk_lbl("Your %s code. Friends tap 👫 and type it in:" % ("online" if Net.mode == "net" else "Wi-Fi"), 18, Color("#8a8aa0")))
+		var cut = 3 if Net.mode == "net" else Net.code.length() - 2
+		var cl = mk_lbl(Net.code.substr(0, cut) + " " + Net.code.substr(cut), 54, BLUE)
+		v.add_child(cl)
+	var names = [G.me().name + " (you)"]
+	for id in Net.friends:
+		names.append(Net.friends[id].name)
+	v.add_child(mk_lbl("In this game:  " + ",  ".join(names) if names.size() > 1 else "Waiting for friends to join...", 19, INK, 470.0))
+	var eh = hbox(10)
+	v.add_child(eh)
+	for e in Net.EMOTES:
+		eh.add_child(mk_btn(e, Color.WHITE, _emote.bind(e), 28, Vector2(72, 60)))
+	var lb = mk_btn("Stop playing together", RED, func(): Net.leave(), 18, Vector2(260, 46))
+	lb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(lb)
+
+func _toggle_sound() -> void:
+	G.save.sound = not G.save.get("sound", true)
+	G.save_game()
+	refresh()
+
+func set_mode(m: String) -> void:
+	mode = m
+	hud.visible = m == "city" or m == "home" or m == "mall"
+	refresh()
+
+func refresh() -> void:
+	if coin_btn == null:
+		return
+	coin_btn.text = "🪙 %d" % G.save.coins
+	clock_btn.text = G.clock_text()
+	sound_btn.text = "🔊" if G.save.get("sound", true) else "🔇"
+	needs_pic.queue_redraw()
+	var left = G.goals_left()
+	goals_btn.text = "⭐ %d" % left if left > 0 else "⭐ ✓"
+	friends_btn.text = "👫 %d" % (Net.friends.size() + 1) if Net.online else "👫"
+	_style_btn(friends_btn, GREEN if Net.online else Color.WHITE)
+
+## list = [[label, callable], ...]. The key stops it rebuilding every frame.
+func set_actions(key: String, list: Array) -> void:
+	if key == actions_key:
+		return
+	actions_key = key
+	for c in actions.get_children():
+		c.queue_free()
+	var cols = [GREEN, YELLOW, BLUE]
+	for i in list.size():
+		actions.add_child(mk_btn(list[i][0], cols[i % 3], list[i][1], 22, Vector2(0, 58)))
+
+func show_toast(msg: String) -> void:
+	var pc = PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sbox(Color("#3d3d5c"), 18, 10, false))
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pc.add_child(mk_lbl(msg, 18, Color.WHITE))
+	toasts.add_child(pc)
+	var tw = create_tween()
+	tw.tween_interval(1.8)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(pc.queue_free)
+
+func fade(cb: Callable) -> void:
+	var tw = create_tween()
+	tw.tween_property(fade_rect, "color:a", 1.0, 0.18)
+	tw.tween_callback(cb)
+	tw.tween_property(fade_rect, "color:a", 0.0, 0.25)
+
+# ============================================================ menu frame
+
+## Opens a menu panel and returns the box to put things in.
+func open(title: String, closable := true, scroll := Vector2.ZERO, key := "") -> VBoxContainer:
+	var keep := 0
+	if key != "" and key == _screen and is_instance_valid(_scroll):
+		keep = _scroll.scroll_vertical
+	_screen = key
+	_scroll = null
+	for c in modal.get_children():
+		c.queue_free()
+	modal.visible = true
+	G.modal = true
+	G.move = 0
+	var scrim = ColorRect.new()
+	scrim.color = Color(0.12, 0.16, 0.36, 0.5)
+	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	modal.add_child(scrim)
+	var center = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	modal.add_child(center)
+	var pc = PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sbox(CREAM, 28, 16))
+	center.add_child(pc)
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pc.add_child(v)
+	if title != "" or closable:
+		var head = HBoxContainer.new()
+		v.add_child(head)
+		var tl = mk_lbl(title, 26)
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(tl)
+		if closable:
+			head.add_child(mk_btn("✕", RED, close, 18, Vector2(46, 44)))
+	var body = VBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	if scroll != Vector2.ZERO:
+		var sc = ScrollContainer.new()
+		sc.custom_minimum_size = scroll
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		v.add_child(sc)
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(body)
+		_scroll = sc
+		if keep > 0:
+			_restore_scroll(sc, keep)
+	else:
+		v.add_child(body)
+	return body
+
+func _restore_scroll(sc: ScrollContainer, v: int) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(sc):
+		sc.scroll_vertical = v
+
+func close() -> void:
+	for c in modal.get_children():
+		c.queue_free()
+	modal.visible = false
+	G.modal = false
+	_screen = ""
+
+func confirm(text: String, yes: String, cb: Callable) -> void:
+	var v = open("", false)
+	v.add_child(mk_lbl(text, 22, INK, 420.0))
+	var h = hbox(12)
+	v.add_child(h)
+	h.add_child(mk_btn(yes, GREEN, cb, 22, Vector2(160, 54)))
+	h.add_child(mk_btn("Not now", Color.WHITE, close, 22, Vector2(160, 54)))
+
+# ================================================================= title
+
+func title_screen() -> void:
+	var v = open("", false)
+	var logo = mk_lbl("🌼 Bloomville", 58, RED)
+	logo.custom_minimum_size = Vector2(520, 0)
+	v.add_child(logo)
+	v.add_child(mk_lbl("Your town. Your story.", 22))
+	var b = mk_btn("▶  Play", GREEN, func(): main.play(), 32, Vector2(280, 76))
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(b)
+
+# ============================================================ characters
+
+func char_select(from_city: bool) -> void:
+	var v = open("Who's playing?", from_city, Vector2(690, 300), "chars")
+	var f = flow()
+	v.add_child(f)
+	var chars = G.save.chars
+	for i in chars.size():
+		var c = chars[i]
+		var pic = mk_pic(Vector2(130, 150), func(ci): Art.draw_char(ci, c, Art.xf(65, 142, 0.78)))
+		var row = hbox(4)
+		row.add_child(mk_btn("✏️", Color.WHITE, func(): creator(i, func(): char_select(from_city)), 16, Vector2(48, 40)))
+		row.add_child(mk_btn("🗑️", Color.WHITE, func(): _delete_char(i, from_city), 16, Vector2(48, 40)))
+		var play_b = mk_btn("▶ Play", GREEN, func():
+			G.save.active = i
+			G.save_game()
+			main.start_city(), 20)
+		f.add_child(card(pic, c.name, [play_b, row], 150.0))
+	if chars.size() < G.MAX_CHARS:
+		var pic = mk_pic(Vector2(130, 150), func(ci): Art.txt(ci, "➕", 65, 75, 54, Color.WHITE))
+		f.add_child(card(pic, "New friend", [mk_btn("Create", BLUE, func(): creator(-1, func(): main.start_city()), 20)], 150.0))
+
+func _delete_char(i: int, from_city: bool) -> void:
+	var nm = G.save.chars[i].name
+	confirm("Say goodbye to %s?" % nm, "🗑️ Delete", func():
+		G.save.chars.remove_at(i)
+		G.save.active = 0
+		G.save_game()
+		if G.save.chars.is_empty():
+			creator(-1, func(): main.start_city())
+		else:
+			main.refresh_all()
+			char_select(from_city))
+
+func creator(idx: int, done: Callable) -> void:
+	cr_idx = idx
+	cr_done = done
+	cr_tab = "Skin"
+	cr_c = G.random_char() if idx < 0 else G.save.chars[idx].duplicate()
+	var v = open("Make your character" if idx < 0 else "Change your look", false)
+	var h = hbox(16)
+	v.add_child(h)
+	var left = VBoxContainer.new()
+	left.add_theme_constant_override("separation", 8)
+	h.add_child(left)
+	cr_prev = mk_pic(Vector2(200, 246), func(ci): Art.draw_char(ci, cr_c, Art.xf(100, 238, 1.18)))
+	left.add_child(cr_prev)
+	cr_name = LineEdit.new()
+	cr_name.placeholder_text = "Name"
+	cr_name.max_length = 12
+	cr_name.text = cr_c.name
+	cr_name.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cr_name.custom_minimum_size = Vector2(200, 44)
+	cr_name.add_theme_stylebox_override("normal", sbox(Color.WHITE, 14, 8))
+	cr_name.add_theme_stylebox_override("focus", sbox(Color("#fff3c4"), 14, 8))
+	cr_name.add_theme_color_override("font_color", INK)
+	cr_name.add_theme_color_override("font_placeholder_color", Color("#aaaabb"))
+	left.add_child(cr_name)
+	left.add_child(mk_btn("🎲 Surprise me", PURPLE, func():
+		cr_c = G.random_char()
+		_cr_opts(), 18))
+	var right = VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	h.add_child(right)
+	cr_tabs = hbox(6)
+	right.add_child(cr_tabs)
+	var sc = ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(480, 262)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right.add_child(sc)
+	cr_box = VBoxContainer.new()
+	cr_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cr_box.add_theme_constant_override("separation", 6)
+	sc.add_child(cr_box)
+	var done_b = mk_btn("✓ Done", GREEN, _cr_finish, 24, Vector2(220, 54))
+	done_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(done_b)
+	_cr_opts()
+
+func _cr_opts() -> void:
+	for c in cr_tabs.get_children():
+		c.queue_free()
+	for c in cr_box.get_children():
+		c.queue_free()
+	cr_prev.queue_redraw()
+	for tname in TABS:
+		cr_tabs.add_child(mk_btn(tname, YELLOW if tname == cr_tab else Color.WHITE, func():
+			cr_tab = tname
+			_cr_opts(), 17, Vector2(0, 40)))
+	for row in TABS[cr_tab]:
+		var key: String = row[0]
+		var kind: String = row[1]
+		var lbl = mk_lbl(ROW_LABEL[key], 16, Color("#8a8aa0"))
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cr_box.add_child(lbl)
+		var f = flow()
+		cr_box.add_child(f)
+		for val in G.OPT[row[2]]:
+			var cc = cr_c.duplicate()
+			cc[key] = val
+			# don't let a hat or glasses hide the thing being chosen
+			if key == "hair" or key == "hairColor":
+				cc["hat"] = "none"
+			if key == "eyes":
+				cc["glasses"] = "none"
+			var locked = G.WEAR.has(key) and not G.owns(key, val)
+			var size = Vector2(50, 50) if kind == "color" else Vector2(72, 78)
+			var fn: Callable
+			if kind == "color":
+				fn = func(ci):
+					Art.circ(ci, 25, 23, 19, Color(0, 0, 0, 0.14))
+					Art.circ(ci, 25, 23, 17, Color(val))
+			elif kind == "head":
+				fn = func(ci): Art.draw_char(ci, cc, Art.xf(36, 116, 0.6))
+			else:
+				fn = func(ci): Art.draw_char(ci, cc, Art.xf(36, 72, 0.42))
+			f.add_child(opt_btn(cr_c.get(key, "none") == val, locked, size, fn, func():
+				if locked:
+					G.say("🔒 You can buy that at the Clothes Shop!")
+					return
+				cr_c[key] = val
+				_cr_opts()))
+
+func _cr_finish() -> void:
+	var nm = cr_name.text.strip_edges()
+	if nm == "":
+		nm = "Kid %d" % (G.save.chars.size() + (1 if cr_idx < 0 else 0))
+	cr_c.name = nm
+	if cr_idx < 0:
+		G.save.chars.append(cr_c)
+		G.save.active = G.save.chars.size() - 1
+	else:
+		G.save.chars[cr_idx] = cr_c
+	G.save_game()
+	main.refresh_all()
+	cr_done.call()
+
+# ================================================================ places
+
+func place_menu(b: Dictionary) -> void:
+	var v = open("%s %s" % [b.icon, b.name])
+	if b.id == "park" and G.my_pet().is_empty():
+		v.add_child(mk_lbl("The park is the best place to play with a pet.\nAdopt one at the Pet Shop first! 🐾", 20, INK, 420.0))
+		return
+	if b.id == "dance" and not G.is_night():
+		v.add_child(mk_lbl("The dance floor is quiet during the day.\nCome back at night (after 8 PM) for the party! 🌙", 20, INK, 420.0))
+		return
+	var cols = [GREEN, YELLOW, BLUE]
+	if b.id == "school":
+		_school_menu(v, b)
+		return
+	if b.id == "jobs":
+		# the Job Center lists every job in town
+		v.add_child(mk_lbl("Pick a job to earn coins!" + ("  😊 Happy bonus +25%" if G.is_happy() else ""), 17, Color("#8a8aa0")))
+		var f = flow()
+		f.custom_minimum_size.x = 560
+		v.add_child(f)
+		for i in G.JOBS.size():
+			var j = G.JOBS[i]
+			var gid: String = j[1]
+			if j[2] > G.save.cityLevel:
+				var dn: String = G.DISTRICTS[j[2]].name
+				var lb = mk_btn("🔒 " + j[0].substr(j[0].find(" ") + 1), Color("#dcdce4"), func(): G.say("🔒 That job is in %s. Open %s first!" % [dn, dn]), 20, Vector2(270, 50))
+				f.add_child(lb)
+			else:
+				f.add_child(mk_btn(j[0], cols[i % 3], func(): game_intro(gid), 20, Vector2(270, 50)))
+		return
+	var list = G.PLACE_GAMES.get(b.id, [])
+	for i in list.size():
+		var gid = list[i][1]
+		v.add_child(mk_btn(list[i][0], cols[i % 3], func(): game_intro(gid), 24, Vector2(380, 62)))
+	if b.id == "cafe":
+		v.add_child(mk_btn("🍽️ Eat a meal   🪙 %d" % G.MEAL_COST, YELLOW, func(): main.eat_meal(), 24, Vector2(380, 62)))
+
+## School first asks how hard class should be, then offers the three subjects at that level.
+func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
+	var lv = G.school_level()
+	if lv == "":
+		v.add_child(mk_lbl("How hard should class be?", 22))
+		for L in G.SCHOOL_LEVELS:
+			var id: String = L[0]
+			v.add_child(mk_btn("%s\n%s" % [L[1], L[2]], {"easy": GREEN, "medium": YELLOW, "hard": BLUE}[id], func(): _set_school(id, b), 20, Vector2(460, 72)))
+		return
+	var h = hbox(8)
+	v.add_child(h)
+	for L in G.SCHOOL_LEVELS:
+		var id: String = L[0]
+		h.add_child(mk_btn(L[1], YELLOW if id == lv else Color.WHITE, func(): _set_school(id, b), 18, Vector2(150, 46)))
+	for L in G.SCHOOL_LEVELS:
+		if L[0] == lv:
+			v.add_child(mk_lbl(L[2], 17, Color("#8a8aa0")))
+	var cols = [GREEN, BLUE, PURPLE]
+	var list = G.SCHOOL[lv]
+	for i in list.size():
+		var gid: String = list[i][2]
+		v.add_child(mk_btn("%s  ·  %s" % [list[i][0], list[i][1]], cols[i], func(): game_intro(gid), 21, Vector2(460, 56)))
+	v.add_child(mk_btn("✏️ Do homework  ·  a surprise subject", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 19, Vector2(460, 50)))
+
+func _set_school(id: String, b: Dictionary) -> void:
+	G.save["schoolLevel"] = id
+	G.save_game()
+	place_menu(b)
+
+# ========================================= mall: vending machines, arcade
+
+func vending() -> void:
+	var v = open("🥤 Vending Machines")
+	v.add_child(mk_lbl("Hungry? Grab a snack!", 17, Color("#8a8aa0")))
+	var cols = [GREEN, YELLOW, BLUE]
+	for i in G.VEND.size():
+		var item = G.VEND[i]
+		v.add_child(mk_btn("%s   🪙 %d" % [item[0], item[1]], cols[i % 3], func(): main.buy_snack(item), 22, Vector2(360, 54)))
+
+func arcade() -> void:
+	var v = open("🕹️ Arcade")
+	v.add_child(mk_lbl("Play for fun and win a few coins!", 17, Color("#8a8aa0")))
+	v.add_child(mk_btn("🎈 Balloon Pop", PURPLE, func(): game_intro("balloons"), 24, Vector2(360, 62)))
+	v.add_child(mk_btn("⭐ Light Chase", BLUE, func(): game_intro("lights"), 24, Vector2(360, 62)))
+
+func game_intro(gid: String) -> void:
+	var g = Games.make(gid)
+	var v = open(g.title)
+	var pic: Control
+	if g.pet:
+		pic = mk_pic(Vector2(180, 130), func(ci): Art.draw_pet(ci, G.my_pet(), Art.xf(80, 118, 1.5)))
+	else:
+		pic = mk_pic(Vector2(180, 190), func(ci): Art.draw_char(ci, G.in_uniform(gid), Art.xf(90, 184, 0.9)))
+	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(pic)
+	v.add_child(mk_lbl(g.how, 20, INK, 440.0))
+	var b = mk_btn("▶ Start!", GREEN, func(): main.start_game(gid), 26, Vector2(220, 60))
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(b)
+
+func result(gid: String, g, coins: int, bonus := 0) -> void:
+	var v = open("", false)
+	v.add_child(mk_lbl("Great job! 🎉" if g.score > 0 else "Good try!", 36, RED))
+	v.add_child(mk_lbl("You scored %d ⭐" % g.score, 22))
+	v.add_child(mk_lbl("+%d 🪙" % (coins + bonus), 48, Color("#e0a020")))
+	if bonus > 0:
+		v.add_child(mk_lbl("😊 Happy bonus: +%d" % bonus, 18, Color("#4a9a5a")))
+	if g.fun > 0:
+		v.add_child(mk_lbl("🎈 That was fun!", 18, Color("#4a9a5a")))
+	var h = hbox(12)
+	v.add_child(h)
+	h.add_child(mk_btn("🔁 Again", YELLOW, func(): main.start_game(gid), 22, Vector2(170, 56)))
+	h.add_child(mk_btn("✓ Done", GREEN, func(): main.leave_game(), 22, Vector2(170, 56)))
+
+func unlock_city(lvl: int) -> void:
+	if lvl != G.save.cityLevel + 1:
+		G.say("🔒 Open %s first!" % G.DISTRICTS[lvl - 1].name)
+		return
+	var d = G.DISTRICTS[lvl]
+	var names = []
+	for b in G.places:
+		if b.lvl == lvl:
+			names.append("%s %s" % [b.icon, b.name])
+	confirm("Open %s for %d 🪙?\n\n%s" % [d.name, d.cost, "\n".join(names)], "🔓 Open it!", func(): main.unlock_district(lvl))
+
+# ========================================================== clothes shop
+
+func clothes_shop(tab := "") -> void:
+	if tab != "":
+		_shop_tab = tab
+	var slot = _shop_tab
+	var v = open("👕 Clothes Shop", true, Vector2(690, 330), "clothes" + slot)
+	var me = G.me()
+	var top = hbox(12)
+	v.add_child(top)
+	top.add_child(mk_lbl("Shopping for %s" % me.name, 18))
+	top.add_child(mk_btn("✏️ Change my look", PURPLE, func(): creator(G.save.active, close), 17, Vector2(0, 40)))
+	_tabs(v, [["hat", "🎩 Hats"], ["glasses", "👓 Glasses"], ["top", "👕 Tops"], ["acc", "🎒 Extras"]], slot, clothes_shop)
+	var f = flow()
+	v.add_child(f)
+	for id in G.WEAR[slot]:
+		var price: int = G.WEAR[slot][id]
+		if price == 0:
+			continue
+		var cc = me.duplicate()
+		cc[slot] = id
+		var pic: Control
+		if slot == "top" or slot == "acc":
+			pic = mk_pic(Vector2(120, 104), func(ci): Art.draw_char(ci, cc, Art.xf(54, 100, 0.6)))
+		else:
+			pic = mk_pic(Vector2(120, 104), func(ci): Art.draw_char(ci, cc, Art.xf(60, 156, 0.78)))
+		var b: Button
+		if not G.owns(slot, id):
+			b = mk_btn("🪙 %d" % price, YELLOW, func():
+				if G.spend(price):
+					G.save.owned[slot + ":" + id] = true
+					me[slot] = id
+					G.event("shop")
+					_wear_changed(), 18)
+		elif me.get(slot, "none") == id:
+			b = mk_btn("Take off", Color.WHITE, func():
+				me[slot] = "tee" if slot == "top" else "none"
+				_wear_changed(), 18)
+		else:
+			b = mk_btn("Wear", GREEN, func():
+				me[slot] = id
+				_wear_changed(), 18)
+		f.add_child(card(pic, G.wear_name(id), [b], 140.0))
+
+func _wear_changed() -> void:
+	G.save_game()
+	main.refresh_all()
+	clothes_shop()
+
+# ============================================================ home store
+
+func _tabs(v: Control, names: Array, cur: String, cb: Callable) -> void:
+	var h = hbox(8)
+	v.add_child(h)
+	for n in names:
+		h.add_child(mk_btn(n[1], YELLOW if n[0] == cur else Color.WHITE, cb.bind(n[0]), 18, Vector2(150, 42)))
+
+func home_store(tab: String) -> void:
+	var v = open("🛋️ Home Store", true, Vector2(690, 330), "store" + tab)
+	_tabs(v, [["furn", "🪑 Furniture"], ["homes", "🏠 Homes"]], tab, home_store)
+	var f = flow()
+	v.add_child(f)
+	if tab == "furn":
+		for id in G.FURN:
+			var d = G.FURN[id]
+			var yoff = 230.0 if d.layer == 1 else 100.0
+			var pic = mk_pic(Vector2(130, 108), func(ci): Art.draw_furn(ci, id, Art.xf(65, yoff, 0.58)))
+			var b: Button
+			if G.save.furn.has(id):
+				b = mk_btn("✓ Yours", Color.WHITE, Callable(), 17)
+				b.disabled = true
+			else:
+				b = mk_btn("🪙 %d" % d.price, YELLOW, func():
+					if G.spend(d.price):
+						G.save.furn[id] = true
+						G.save_game()
+						G.event("shop")
+						G.say("Put it in your home with 🔨 Decorate!")
+						home_store("furn"), 18)
+			f.add_child(card(pic, d.name, [b], 150.0))
+	else:
+		for id in G.HOMES:
+			var d = G.HOMES[id]
+			var pic = mk_pic(Vector2(190, 130), func(ci): _home_icon(ci, d))
+			var b: Button
+			if not G.save.homes.has(id):
+				b = mk_btn("🪙 %d" % d.price, YELLOW, func():
+					if G.spend(d.price):
+						G.save.homes[id] = true
+						_move_in(id), 18)
+			elif G.save.home.type == id:
+				b = mk_btn("🏠 You live here", Color.WHITE, Callable(), 17)
+				b.disabled = true
+			else:
+				b = mk_btn("Move in", GREEN, func(): _move_in(id), 18)
+			f.add_child(card(pic, d.name, [b], 206.0))
+
+func _move_in(id: String) -> void:
+	G.save.home.type = id
+	var rw = float(G.HOMES[id].room)
+	for it in G.save.home.items:
+		it.x = clamp(it.x, 160.0, rw - 60.0)
+	G.save_game()
+	main.refresh_all()
+	G.say("🏠 Welcome to your %s!" % G.HOMES[id].name)
+	home_store("homes")
+
+func _home_icon(ci: CanvasItem, d: Dictionary) -> void:
+	var s = 0.42
+	var w = d.w * s
+	var h = d.h * s
+	var x = 95.0 - w * 0.5
+	var y = 124.0 - h
+	var col = Color(d.color)
+	if d.roof == "tri":
+		Art.polyf(ci, [x - 8, y + 8, 95, y - 30, x + w + 8, y + 8], col.darkened(0.28))
+	Art.rr(ci, x, y, w, h, 8, col)
+	if d.roof == "flat":
+		Art.rr(ci, x - 5, y - 7, w + 10, 13, 5, col.darkened(0.2))
+	var n = max(2, int(w / 36.0))
+	for k in n:
+		Art.rr(ci, x + (k + 0.5) * w / n - 9, y + 14, 18, 20, 4, Color("#9ad8ff"))
+	Art.rr(ci, 95 - 12, 124 - 32, 24, 32, 5, col.darkened(0.38))
+
+# ============================================================== pet shop
+
+func pet_shop(tab: String) -> void:
+	var v = open("🐾 Pet Shop", true, Vector2(690, 330), "pets" + tab)
+	_tabs(v, [["adopt", "💛 Adopt"], ["mine", "🐶 My pets"]], tab, pet_shop)
+	if tab == "adopt":
+		var first = G.save.pets.is_empty()
+		if first:
+			v.add_child(mk_lbl("Your first pet is free! 🎁", 20, Color("#e0a020")))
+		var f = flow()
+		v.add_child(f)
+		for id in G.PET_TYPES:
+			var d = G.PET_TYPES[id]
+			var price: int = 0 if first else d.price
+			var p = {"type": id, "color": d.color, "acc": "none"}
+			var pic = mk_pic(Vector2(130, 100), func(ci): Art.draw_pet(ci, p, Art.xf(55, 90, 1.25)))
+			var b = mk_btn("Free!" if first else "🪙 %d" % price, GREEN if first else YELLOW, func():
+				if G.save.pets.size() >= 6:
+					G.say("Your home is full of pets already!")
+					return
+				if price == 0 or G.spend(price):
+					G.save.pets.append({"type": id, "name": d.name, "color": d.color, "acc": "none", "happy": 50})
+					G.save.activePet = G.save.pets.size() - 1
+					G.save_game()
+					main.refresh_all()
+					Snd.sfx("win")
+					G.say("🎉 You adopted a %s! Give it a name." % d.name.to_lower())
+					pet_shop("mine"), 18)
+			f.add_child(card(pic, d.name, [b], 150.0))
+	else:
+		if G.save.pets.is_empty():
+			v.add_child(mk_lbl("You don't have a pet yet.\nTap Adopt to find a friend!", 20, INK, 420.0))
+			return
+		for i in G.save.pets.size():
+			v.add_child(_pet_row(i))
+
+func _pet_row(i: int) -> PanelContainer:
+	var p = G.save.pets[i]
+	var pc = PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sbox(Color.WHITE, 18, 10))
+	var h = hbox(12)
+	pc.add_child(h)
+	var left = VBoxContainer.new()
+	h.add_child(left)
+	var pic = mk_pic(Vector2(130, 104), func(ci):
+		Art.rr(ci, 0, 0, 130, 104, 14, Color("#e4f0fa"))
+		Art.draw_pet(ci, p, Art.xf(55, 94, 1.3)))
+	left.add_child(pic)
+	left.add_child(mk_lbl("❤️ %d%%" % int(p.get("happy", 50)), 16))
+	var right = VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
+	h.add_child(right)
+	var top = hbox(8)
+	top.alignment = BoxContainer.ALIGNMENT_BEGIN
+	right.add_child(top)
+	var ne = LineEdit.new()
+	ne.text = p.name
+	ne.max_length = 12
+	ne.custom_minimum_size = Vector2(170, 40)
+	ne.add_theme_stylebox_override("normal", sbox(Color("#f4f1ea"), 12, 8, false))
+	ne.add_theme_stylebox_override("focus", sbox(Color("#fff3c4"), 12, 8, false))
+	ne.add_theme_color_override("font_color", INK)
+	ne.text_changed.connect(func(t):
+		p.name = t
+		G.save_game())
+	top.add_child(ne)
+	if G.save.activePet == i:
+		var wb = mk_btn("✓ Walking with you", Color.WHITE, Callable(), 16, Vector2(0, 40))
+		wb.disabled = true
+		top.add_child(wb)
+	else:
+		top.add_child(mk_btn("Walk with me", GREEN, func():
+			G.save.activePet = i
+			_pet_changed(), 16, Vector2(0, 40)))
+	var cf = flow()
+	right.add_child(cf)
+	for col in G.PET_COLORS:
+		cf.add_child(opt_btn(p.color == col, false, Vector2(40, 40), func(ci):
+			Art.circ(ci, 20, 18, 15, Color(0, 0, 0, 0.14))
+			Art.circ(ci, 20, 18, 13, Color(col)), func():
+			p.color = col
+			_pet_changed()))
+	var af = flow()
+	right.add_child(af)
+	for acc in G.PET_ACC:
+		var price: int = G.PET_ACC[acc]
+		var owned = price == 0 or G.save.owned.has("petacc:" + acc)
+		var label = acc.capitalize() if owned else "%s 🪙%d" % [acc.capitalize(), price]
+		af.add_child(mk_btn(label, YELLOW if p.get("acc", "none") == acc else Color("#f4f1ea"), func():
+			if not owned:
+				if not G.spend(price):
+					return
+				G.save.owned["petacc:" + acc] = true
+				G.event("shop")
+			p.acc = acc
+			_pet_changed(), 15, Vector2(0, 36)))
+	var bf = hbox(8)
+	bf.alignment = BoxContainer.ALIGNMENT_BEGIN
+	right.add_child(bf)
+	bf.add_child(mk_btn("🐾 Spots: on" if p.get("spots", false) else "🐾 Spots: off", Color("#f4f1ea"), func():
+		p["spots"] = not p.get("spots", false)
+		_pet_changed(), 15, Vector2(0, 36)))
+	bf.add_child(mk_btn("🦴 Give a treat  🪙%d" % G.TREAT_COST, GREEN, func():
+		if int(p.get("happy", 50)) >= 100:
+			G.say("%s is as happy as can be! ❤️" % p.name)
+			return
+		if G.spend(G.TREAT_COST):
+			p["happy"] = min(100, int(p.get("happy", 50)) + 15)
+			G.say("%s loved the treat! ❤️" % p.name)
+			_pet_changed(), 15, Vector2(0, 36)))
+	return pc
+
+func _pet_changed() -> void:
+	G.save_game()
+	main.refresh_all()
+	pet_shop("mine")
+
+# ============================================================= coin shop
+
+func coin_shop() -> void:
+	var v = open("🪙 Coins")
+	v.add_child(mk_lbl("You have %d coins" % G.save.coins, 22))
+	v.add_child(mk_lbl("The best way to earn coins is to do jobs around town!", 17, Color("#8a8aa0"), 420.0))
+	v.add_child(mk_btn("📺 Watch a video   +25 🪙", GREEN, fake_ad, 22, Vector2(400, 60)))
+	v.add_child(mk_btn("💳 Buy coins  (grown-ups only)", YELLOW, func(): parent_gate(buy_coins), 22, Vector2(400, 60)))
+
+func fake_ad() -> void:
+	var v = open("📺 Video break", false)
+	v.add_child(mk_lbl("A short, kid-safe video ad will play here\nonce an ad service is connected.", 20, INK, 440.0))
+	var st = {"n": 5}
+	var cl = mk_lbl("5", 60, BLUE)
+	v.add_child(cl)
+	var tm = Timer.new()
+	tm.wait_time = 1.0
+	v.add_child(tm)
+	tm.timeout.connect(func():
+		st.n -= 1
+		if st.n > 0:
+			cl.text = str(st.n)
+		else:
+			tm.stop()
+			cl.text = "🎁"
+			var b = mk_btn("Collect +25 🪙", GREEN, func():
+				G.add_coins(25)
+				Snd.sfx("coin")
+				close(), 24, Vector2(260, 60))
+			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			v.add_child(b))
+	tm.start()
+
+func parent_gate(cb: Callable) -> void:
+	var a = randi_range(6, 9)
+	var b = randi_range(6, 9)
+	var v = open("Grown-ups only")
+	v.add_child(mk_lbl("Please ask a grown-up to answer:", 20, INK, 400.0))
+	v.add_child(mk_lbl("%d × %d = ?" % [a, b], 40, BLUE))
+	var le = LineEdit.new()
+	le.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	le.max_length = 3
+	le.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	le.custom_minimum_size = Vector2(160, 50)
+	le.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	le.add_theme_stylebox_override("normal", sbox(Color.WHITE, 14, 8))
+	le.add_theme_stylebox_override("focus", sbox(Color("#fff3c4"), 14, 8))
+	le.add_theme_color_override("font_color", INK)
+	le.add_theme_font_size_override("font_size", 26)
+	v.add_child(le)
+	var ok = mk_btn("OK", GREEN, func():
+		if le.text.strip_edges() == str(a * b):
+			cb.call()
+		else:
+			Snd.sfx("bad")
+			G.say("That's not right. Ask a grown-up to help."), 22, Vector2(160, 54))
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ok)
+
+func buy_coins() -> void:
+	var v = open("💳 Buy coins")
+	v.add_child(mk_lbl("Demo mode: the store is not connected yet,\nso no real money is charged and packs are free.", 17, Color("#8a8aa0"), 440.0))
+	for pack in [[500, "$0.99"], [1500, "$2.99"], [5000, "$7.99"]]:
+		v.add_child(mk_btn("🪙 %d   —   %s" % pack, YELLOW, func():
+			G.add_coins(pack[0])
+			Snd.sfx("coin")
+			G.say("+%d 🪙 (demo, nothing was charged)" % pack[0])
+			close(), 22, Vector2(400, 56)))
+
+# ========================================================= decorate tray
+
+func show_tray(on: bool) -> void:
+	if tray == null:
+		return
+	tray.visible = on
+	for c in tray.get_children():
+		c.queue_free()
+	if not on:
+		return
+	var sc = ScrollContainer.new()
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tray.add_child(sc)
+	var h = hbox(8)
+	h.alignment = BoxContainer.ALIGNMENT_BEGIN
+	sc.add_child(h)
+	h.add_child(mk_btn("✓ Done", GREEN, func(): main.home.set_edit(false), 20, Vector2(96, 76)))
+	for id in G.FURN:
+		if G.save.furn.has(id):
+			var yoff = 150.0 if G.FURN[id].layer == 1 else 70.0
+			h.add_child(opt_btn(main.home.is_placed(id), false, Vector2(84, 76), func(ci): Art.draw_furn(ci, id, Art.xf(42, yoff, 0.38)), func():
+				main.home.toggle_item(id)
+				show_tray(true)))
+	h.add_child(mk_lbl("  Walls", 15, Color("#8a8aa0")))
+	for col in G.WALLS:
+		h.add_child(opt_btn(G.save.home.wall == col, false, Vector2(46, 76), func(ci): Art.rr(ci, 8, 20, 30, 34, 8, Color(col)), func():
+			G.save.home.wall = col
+			main.home._changed()
+			show_tray(true)))
+	h.add_child(mk_lbl("  Floor", 15, Color("#8a8aa0")))
+	for col in G.FLOORS:
+		h.add_child(opt_btn(G.save.home.floor == col, false, Vector2(46, 76), func(ci): Art.rr(ci, 8, 20, 30, 34, 8, Color(col)), func():
+			G.save.home.floor = col
+			main.home._changed()
+			show_tray(true)))

@@ -1,0 +1,32 @@
+extends Node2D
+## A character, pet or car standing in the world. Only redraws when its pose changes.
+
+const Art = preload("res://scripts/art.gd")
+
+var kind := "char"   # char | pet | car
+var data := {}
+var walk := 0.0
+var face := 1.0
+var hat := ""
+var size := 1.0
+
+func pose(w: float, f: float) -> void:
+	if w != walk or f != face:
+		walk = w
+		face = f
+		queue_redraw()
+
+func refresh() -> void:
+	queue_redraw()
+
+func _draw() -> void:
+	if data.is_empty():
+		return
+	var base = Transform2D(Vector2(size * face, 0), Vector2(0, size), Vector2.ZERO)
+	match kind:
+		"char":
+			Art.draw_char(self, data, base, {"walk": walk, "hat": hat})
+		"pet":
+			Art.draw_pet(self, data, base, {"walk": walk})
+		"car":
+			Art.draw_car(self, data, base)

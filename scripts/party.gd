@@ -11,6 +11,10 @@ const GAMES := {
 	"p_c4": {"name": "Four in a Row", "icon": "🔴", "max": 2},
 	"p_rps": {"name": "Rock Paper Scissors", "icon": "✌️", "max": 2},
 	"p_hide": {"name": "Hide and Seek", "icon": "🙈", "max": 4},
+	"p_bowl": {"name": "Bowling", "icon": "🎳", "max": 4},
+	"p_hockey": {"name": "Air Hockey", "icon": "🏒", "max": 2},
+	"p_goal": {"name": "Penalty Kicks", "icon": "⚽", "max": 2},
+	"p_kart": {"name": "Mini Racers", "icon": "🏎️", "max": 4},
 }
 const WAIT := 14.0      # how long an invite stays open
 

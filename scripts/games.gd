@@ -9,6 +9,9 @@ static func make(id: String):
 	var extra = load("res://scripts/games2.gd").make(id)
 	if extra != null:
 		return extra
+	extra = load("res://scripts/games3.gd").make(id)
+	if extra != null:
+		return extra
 	match id:
 		"math":
 			return Count.new()
@@ -34,8 +37,6 @@ static func make(id: String):
 			return Dance.new()
 		"balloons":
 			return Balloons.new()
-		"lights":
-			return Lights.new()
 		"pairs":
 			return Pairs.new()
 		"icecream":
@@ -52,7 +53,7 @@ static func make(id: String):
 			return Dentist.new()
 		"treats":
 			return Treats.new()
-		"hide":
+		"pethide":
 			return Hide.new()
 	return Count.new()
 
@@ -1536,67 +1537,6 @@ class Balloons extends Game:
 					Art.star(ci, x, it.y, 16, Color.WHITE)
 
 
-# ------------------------------------------------------ arcade: light chase
-
-class Lights extends Game:
-	var lit := 0
-	var left := 1.2
-	var flash := 0.0
-
-	func _init() -> void:
-		title = "Light Chase"
-		how = "Tap the glowing square as fast as you can!"
-		job = false
-		fun = 25
-		pay = 1.0
-		max_pay = 25
-		time = 30.0
-
-	func init() -> void:
-		move_light()
-
-	func move_light() -> void:
-		var n = lit
-		while n == lit:
-			n = randi() % 12
-		lit = n
-		left = max(0.55, 1.4 - t * 0.02)
-
-	func rect(i: int) -> Dictionary:
-		return {"x": cx() - 262 + (i % 4) * 134.0, "y": 110.0 + (i / 4) * 134.0, "w": 122.0, "h": 122.0}
-
-	func update(dt: float) -> void:
-		flash = max(0.0, flash - dt)
-		left -= dt
-		if left <= 0.0:
-			move_light()
-
-	func down(x: float, y: float) -> void:
-		for i in 12:
-			if Art.hit(rect(i), x, y):
-				if i == lit:
-					good(x, y - 40)
-					flash = 0.15
-					move_light()
-				else:
-					time -= 2.0
-					bad(x, y - 40, "-2 seconds!")
-				return
-
-	func draw(ci: CanvasItem) -> void:
-		bg(ci, Color("#1b2a4a"))
-		Art.rr(ci, cx() - 284, 88, 568, 434, 28, Color("#2a3d66"))
-		for i in 12:
-			var r = rect(i)
-			if i == lit:
-				var pulse = 0.5 + 0.5 * sin(t * 14.0)
-				Art.rr(ci, r.x - 8, r.y - 8, r.w + 16, r.h + 16, 26, Color(1, 0.9, 0.3, 0.25 + 0.2 * pulse))
-				Art.button(ci, r, Color("#ffe066"))
-				Art.star(ci, r.x + r.w * 0.5, r.y + r.h * 0.5, 28, Color.WHITE)
-			else:
-				Art.button(ci, r, Color("#3d5489"))
-
-
 # ----------------------------------------------------- library: book pairs
 
 class Pairs extends Game:
@@ -2248,7 +2188,7 @@ class Hide extends Game:
 	var rnd := 0
 
 	func _init() -> void:
-		title = "Hide and Seek"
+		title = "Pet Hide and Seek"
 		how = "Watch where your pet hides, then tap the right bush after they shuffle!"
 		job = false
 		pet = true

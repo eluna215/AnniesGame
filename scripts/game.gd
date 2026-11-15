@@ -141,7 +141,7 @@ const PLACE_GAMES := {
 	"beach": [["🎣 Go fishing", "fish"]],
 	"post": [["📬 Mail carrier: match the stamps", "mail"], ["📮 Mail carrier: sort the mail", "mailsort"]],
 	"cafe": [["🍔 Work as a chef", "chef"]],
-	"park": [["🦴 Treat catch", "treats"], ["🙈 Hide and seek", "hide"]],
+	"park": [["🔎 Scavenger hunt", "hunt"], ["🚦 Red light, green light", "redlight"], ["🙈 Hide and seek", "hide"]],
 	"dance": [["💃 Dance party: copy the moves", "dance"], ["🎵 Dance beat: tap in time", "rhythm"]],
 	"hospital": [["🩺 Doctor: help the patients", "doctor"], ["🥦 Doctor: healthy or treat?", "healthy"]],
 	"dentist": [["🦷 Dentist: clean the teeth", "dentist"], ["🍬 Dentist: find the candy", "cavity"]],
@@ -161,6 +161,15 @@ const JOB_OF := {"mailsort": "mail", "shelf": "pairs", "coinsort": "bank", "heal
 
 # Mini games that ask how hard they should be: 0 = easy, 1 = medium, 2 = hard.
 const LEVELED := ["teacher", "rhythm"]
+## The arcade's games, and the play-together game (party.gd) that goes with some of them.
+const ARCADE := [["🎈 Balloon Pop", "balloons", ""], ["🔨 Whack the Mole", "mole", ""], ["🎳 Bowling", "bowl", "p_bowl"],
+	["🎱 Billiards", "pool", ""], ["🏀 Basketball", "hoops", ""], ["⚽ Soccer Kicks", "goal", "p_goal"],
+	["🏒 Air Hockey", "hockey", "p_hockey"], ["🏎️ Mini Racers", "kart", "p_kart"]]
+## Extra park games for players who have a pet.
+const PET_GAMES := [["🦴 Treat catch", "treats"], ["🐾 Pet hide and seek", "pethide"]]
+
+func is_arcade(gid: String) -> bool:
+	return ARCADE.any(func(a): return a[1] == gid)
 const LEVEL_NAMES := ["🌱 Easy", "🌟 Medium", "🚀 Hard"]
 
 # Every job, listed at the Job Center: [button label, mini game id, city level needed]
@@ -379,12 +388,12 @@ func bug_spots() -> Array:
 				out.append(Vector2(lamps[i] + (36.0 if randf() < 0.5 else -36.0), GY - 50.0))
 			else:
 				# behind the foot of a street lamp, half hidden by the pavement
-				out.append(Vector2(lamps[i] + 14.0, GY + 4.0))
+				out.append(Vector2(lamps[i] + 12.0, GY + 2.0))
 	for b in places:
 		if place_locked(b) or b.id == "home":
 			continue
 		if b.roof == "none":
-			out.append(Vector2(b.x + b.w * 0.5 - 30.0, GY + 3.0))
+			out.append(Vector2(b.x + b.w * 0.5 - 30.0, GY + 2.0))
 		else:
 			# in the corner of a window sill, on the edge of the roof, or by the wall on the ground
 			var cols = max(2, int((b.w - 40) / 85.0))
@@ -392,7 +401,7 @@ func bug_spots() -> Array:
 			var c = randi() % cols
 			out.append(Vector2(b.x - b.w * 0.5 + cw * c + cw * 0.5 + 16.0, GY - b.h + 38.0 + 52.0 - 2.0))
 			out.append(Vector2(b.x + (b.w * 0.5 - 22.0) * (1.0 if randf() < 0.5 else -1.0), GY - b.h + 1.0))
-			out.append(Vector2(b.x + (b.w * 0.5 - 16.0) * (1.0 if randf() < 0.5 else -1.0), GY + 4.0))
+			out.append(Vector2(b.x + (b.w * 0.5 - 16.0) * (1.0 if randf() < 0.5 else -1.0), GY + 2.0))
 	return out
 
 func bug_hiding() -> bool:

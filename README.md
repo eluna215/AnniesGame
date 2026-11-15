@@ -36,13 +36,21 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
   - Farmer: pick veggies, or find the animal in the wrong group
 - The character changes into the job's uniform while a job is running, and back afterwards
 - Race Track: steer a kart between three lanes, dodge cones, grab stars, beat three other racers
-- A small caterpillar hides somewhere in town every in-game day, peeking out from a tree, a roof edge, a window sill or the foot of a lamp. A message says when a new one is out; tap it for 20 coins
+- A tiny caterpillar hides somewhere in town every in-game day, peeking out from a tree, a roof edge, a window sill or the foot of a lamp. A message says when a new one is out; tap it for 20 coins
+- The park (no pet needed): a scavenger hunt (find the three things on the card), red light green light (hold to run, let go on red) and hide and seek (spot the friend who peeks out, then tap their hiding place). Players with a pet also get Treat Catch and Pet Hide and Seek there
 - Play together: one player starts a game and gets a code, friends type the code to join, and everyone sees each other walking around town (see below)
-- The Mall: clothes shop, home store, pet shop, vending machines for food, and an arcade (Balloon Pop, Light Chase)
+- The Mall: clothes shop, home store, pet shop, vending machines for food, and an arcade with eight games:
+  - Balloon Pop and Whack the Mole (tap the moles, not the bunny)
+  - Bowling: tap to stop the sliding ball, tap again to roll where the arrow points. 5 turns of 2 balls
+  - Billiards: drag to aim the white ball, let go to shoot the coloured balls into the holes
+  - Basketball: tap when the arrow is in the green part of the power bar
+  - Soccer Kicks: tap where to kick, past a keeper who runs from side to side
+  - Air Hockey against a robot, and Mini Racers: a race seen from above, 3 laps against three other cars
+  - Bowling, soccer, air hockey and racing can also be played with friends (see "Games to play together")
 - Needs: the character gets hungry, sleepy and bored. Eat, sleep at home, and play to fix them. A happy character earns a 25% job bonus; a worn-out one walks slowly
 - Night life: a dance floor that lights up after 8 PM with two mini games (copy the moves, or tap in time to falling notes at Easy, Medium or Hard), townsfolk who dance, and friendly ghosts floating behind the rooftops
 - Three kinds of home and a decorate mode
-- Pets (hamster, bunny, kitten, puppy) you can name, recolor and dress, plus two pet mini games in the park
+- Pets (hamster, bunny, kitten, puppy) you can name, recolor and dress
 - The game saves by itself
 - Profiles: a name and a 4-digit secret number that keep a player's game on the family's server PC, so it can be opened from any device
 
@@ -63,6 +71,10 @@ These only appear on the 👫 screen once a friend has joined. One player taps a
 - **Tic Tac Toe** and **Four in a Row**: two players take turns.
 - **Rock Paper Scissors**: two players, first to win 2 rounds.
 - **Hide and Seek**: 2 to 4 players, in a house. One player is picked to seek. The hiders have 15 seconds to tap a spot and turn into a piece of furniture (tap again to change which). The seeker then has 60 seconds to tap the furniture that is really a friend; tapping real furniture costs 5 seconds. Every few seconds a hider's furniture gives a small shake that gives it away.
+- **Bowling**: 2 to 4 players take turns, 3 turns of 2 balls each. Most pins wins.
+- **Air Hockey**: two players, one pad each. First to 5 goals, or the most after 90 seconds.
+- **Penalty Kicks**: two players take turns to kick and to keep goal. Both secretly pick left, middle or right; the same side is a save. 6 kicks.
+- **Mini Racers**: 2 to 4 cars on one track. First to finish 3 laps wins.
 - Everyone gets a few coins; the winner gets more. If a player closes the game or leaves, it ends for the others.
 - The player who started the game is the referee: their copy keeps the board and checks every move.
 
@@ -130,12 +142,14 @@ The game itself needs no change for any of these: in a browser it talks to whate
 | `scripts/mall.gd` | Inside the mall: shops, vending machines, arcade |
 | `scripts/games.gd` | The mini games |
 | `scripts/games2.gd` | The newer mini games: teacher, dance beat, book order, sorting, spot the difference, ladder |
+| `scripts/games3.gd` | The arcade's sports games (mole, bowling, billiards, basketball, soccer, air hockey, racing) and the park games |
 | `scripts/ui.gd` | Buttons, menus, shops, character creator |
 | `scripts/main.gd` | Switches between screens; test helpers at the bottom |
 | `scripts/sound.gd` | Sound effects and music |
 | `scripts/net.gd` | Play together: join codes, sending positions between players, and the online server |
 | `scripts/party.gd` | Play-together games: inviting friends and passing moves between players |
 | `scripts/party_games.gd` | The play-together games: Tic Tac Toe, Four in a Row, Rock Paper Scissors, Hide and Seek |
+| `scripts/party_games2.gd` | More play-together games: Bowling, Air Hockey, Penalty Kicks, Mini Racers |
 | `scripts/webhost.gd` | The server's front door: serves the browser version and passes game connections to the relay |
 | `scripts/profile.gd` | The player's side of profiles: signing in and sending the saved game to the server |
 | `scripts/profiles.gd` | The server's side of profiles: checks the secret number and keeps each game as a file |
@@ -150,7 +164,7 @@ godot --path . -- --flow          # plays through the whole game automatically a
 godot --path . -- --shot=city     # saves a picture of one screen into shots/
 godot --path . -- --mphost        # play-together test: start this one first...
 godot --path . -- --mpjoin        # ...then this one in a second window while the first waits
-godot --path . -- --partyhost=ttt # play-together game test (ttt, c4, rps or hide): start this one first...
+godot --path . -- --partyhost=ttt # play-together game test (ttt, c4, rps, hide, bowl, hockey, goal or kart): start this one first...
 godot --path . -- --partyjoin     # ...then this one (hide needs two of these). The copies play by themselves
 http://localhost:24843/?flow                 # the same play-through inside the browser version (results in the browser console)
 godot --headless --path . -- --relay=24899   # online test: start a test server...

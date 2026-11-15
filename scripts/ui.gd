@@ -499,7 +499,7 @@ func needs_info() -> void:
 	var rows = [
 		["food", "Hungry?", "Get a snack from the vending machines in the Mall,\nor eat a meal at the Restaurant."],
 		["sleep", "Sleepy?", "Go home and tap Sleep."],
-		["fun", "Bored?", "Play in the Arcade, with your pet, or at the dance floor."],
+		["fun", "Bored?", "Play in the Arcade, at the park, or at the dance floor."],
 	]
 	for r in rows:
 		var val = G.need(r[0])
@@ -650,19 +650,18 @@ func friends_screen() -> void:
 		var gg = GridContainer.new()
 		gg.columns = 2
 		gg.add_theme_constant_override("h_separation", 8)
-		gg.add_theme_constant_override("v_separation", 8)
+		gg.add_theme_constant_override("v_separation", 6)
 		gg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(gg)
 		for gid in Party.GAMES:
 			var pg = Party.GAMES[gid]
-			gg.add_child(mk_btn("%s %s" % [pg.icon, pg.name], YELLOW, Party.invite.bind(gid), 17, Vector2(236, 46)))
-	var eh = hbox(10)
+			gg.add_child(mk_btn("%s %s" % [pg.icon, pg.name], YELLOW, Party.invite.bind(gid), 16, Vector2(236, 38)))
+	# the emotes and the stop button share a row, so the screen fits on a phone
+	var eh = hbox(8)
 	v.add_child(eh)
 	for e in Net.EMOTES:
-		eh.add_child(mk_btn(e, Color.WHITE, _emote.bind(e), 28, Vector2(72, 60)))
-	var lb = mk_btn("Stop playing together", RED, func(): Net.leave(), 18, Vector2(260, 46))
-	lb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(lb)
+		eh.add_child(mk_btn(e, Color.WHITE, _emote.bind(e), 26, Vector2(64, 52)))
+	eh.add_child(mk_btn("Stop playing\ntogether", RED, func(): Net.leave(), 14, Vector2(150, 52)))
 
 # ---- play-together games: asking and being asked
 
@@ -1100,9 +1099,6 @@ func _cr_finish() -> void:
 
 func place_menu(b: Dictionary) -> void:
 	var v = open("%s %s" % [b.icon, b.name])
-	if b.id == "park" and G.my_pet().is_empty():
-		v.add_child(mk_lbl("The park is the best place to play with a pet.\nAdopt one at the Pet Shop first! 🐾", 20, INK, 420.0))
-		return
 	if b.id == "dance" and not G.is_night():
 		v.add_child(mk_lbl("The dance floor is quiet during the day.\nCome back at night (after 8 PM) for the party! 🌙", 20, INK, 420.0))
 		return
@@ -1130,6 +1126,13 @@ func place_menu(b: Dictionary) -> void:
 	for i in list.size():
 		var gid = list[i][1]
 		v.add_child(mk_btn(list[i][0], cols[i % 3], func(): game_intro(gid), 21, Vector2(430, 58)))
+	if b.id == "park" and not G.my_pet().is_empty():
+		# a pet is not needed in the park, but players who have one get two more games
+		var ph = hbox(8)
+		v.add_child(ph)
+		for pg in G.PET_GAMES:
+			var pid: String = pg[1]
+			ph.add_child(mk_btn(pg[0], Color.WHITE, func(): game_intro(pid), 18, Vector2(211, 50)))
 	if b.id == "cafe":
 		v.add_child(mk_btn("🍽️ Eat a meal   🪙 %d" % G.MEAL_COST, YELLOW, func(): main.eat_meal(), 24, Vector2(380, 62)))
 
@@ -1188,8 +1191,18 @@ func vending() -> void:
 func arcade() -> void:
 	var v = open("🕹️ Arcade")
 	v.add_child(mk_lbl("Play for fun and win a few coins!", 17, Color("#8a8aa0")))
-	v.add_child(mk_btn("🎈 Balloon Pop", PURPLE, func(): game_intro("balloons"), 24, Vector2(360, 62)))
-	v.add_child(mk_btn("⭐ Light Chase", BLUE, func(): game_intro("lights"), 24, Vector2(360, 62)))
+	var gg = GridContainer.new()
+	gg.columns = 2
+	gg.add_theme_constant_override("h_separation", 8)
+	gg.add_theme_constant_override("v_separation", 8)
+	gg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(gg)
+	var cols = [PURPLE, BLUE, GREEN, YELLOW]
+	for i in G.ARCADE.size():
+		var a = G.ARCADE[i]
+		var gid: String = a[1]
+		gg.add_child(mk_btn(a[0] + ("  👫" if a[2] != "" else ""), cols[(i + i / 2) % 4], func(): game_intro(gid), 20, Vector2(250, 54)))
+	v.add_child(mk_lbl("👫 = you can also play it with friends, from the 👫 button", 15, Color("#8a8aa0"), 500.0))
 
 func game_intro(gid: String) -> void:
 	var g = Games.make(gid)

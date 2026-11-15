@@ -10,6 +10,10 @@ const Art = preload("res://scripts/art.gd")
 const Games = preload("res://scripts/games.gd")
 
 static func make(id: String):
+	# the sports games live in party_games2.gd (loaded here, when first needed)
+	var extra = load("res://scripts/party_games2.gd").make(id)
+	if extra != null:
+		return extra
 	match id:
 		"p_c4":
 			return Four.new()

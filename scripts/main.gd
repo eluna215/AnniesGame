@@ -252,7 +252,7 @@ func game_finished(id: String, game, coins: int) -> void:
 		G.event("job")
 	if G.is_school_game(id):
 		G.event("class")
-	if id == "balloons" or id == "lights":
+	if G.is_arcade(id):
 		G.event("arcade")
 	if game.pet:
 		G.event("pet")
@@ -349,6 +349,8 @@ func _party_bot(g) -> void:
 					if sl.k != "" and not sl.f and not sl.c:
 						g.act({"tap": k})
 						break
+		_:
+			g.bot()   # the sports games play themselves (party_games2.gd)
 
 func _party_test(is_host: bool, arg: String) -> void:
 	_demo_save()
@@ -375,6 +377,10 @@ func _party_test(is_host: bool, arg: String) -> void:
 		f.store_string(Net.code)
 		f.close()
 		var need = 2 if g == "p_hide" else 1
+		if arg.contains("four"):
+			need = 3    # wait for three friends, for the games that take four players
+		elif arg.contains("three"):
+			need = 2
 		w = 0.0
 		while Net.friends.size() < need and w < 40.0:
 			await _wait(0.25)
@@ -400,6 +406,8 @@ func _party_test(is_host: bool, arg: String) -> void:
 	var coins = G.save.coins
 	waited = 0.0
 	_party_idle = arg.contains("idle")
+	if is_host and g == "p_hockey":
+		game.s.t = 40.0   # a short match is enough for the test
 	if is_host and arg.contains("swap") and g == "p_hide":
 		# make a friend the seeker, so the host is one of the hiders
 		game.s.seeker = game.players[1]
@@ -438,6 +446,15 @@ func _party_test(is_host: bool, arg: String) -> void:
 			else:
 				_check("%s: the seeker found both hiders" % who, game.s.win == "seeker" and game.hiders_left() == 0)
 			_check("%s: hiding furniture gave itself away by shaking (%d shakes)" % [who, game.shakes_seen], game.shakes_seen >= 1)
+		"p_bowl":
+			_check("%s: everyone bowled 3 turns and pins fell (scores %s)" % [who, str(game.s.sc)], game.s.win != -1 and game.s.frame == 4 and game.s.sc.max() > 0)
+		"p_hockey":
+			_check("%s: goals were scored (%s), and both copies agree where the pads are" % [who, str(game.s.sc)], game.s.win != -1 and game.s.sc[0] + game.s.sc[1] >= 1
+				and game.rink.pads[0].distance_to(Vector2(game.s.pads[0][0], game.s.pads[0][1])) < 60.0 and game.rink.pads[1].distance_to(Vector2(game.s.pads[1][0], game.s.pads[1][1])) < 60.0)
+		"p_goal":
+			_check("%s: six kicks were taken (goals %s)" % [who, str(game.s.goals)], game.s.win != -1 and game.s.round == 6)
+		"p_kart":
+			_check("%s: a car finished 3 laps and won (finish order %s)" % [who, str(game.s.fin)], game.s.win in [0, 1] and game.s.fin.size() >= 1 and game.s.cars[game.s.win][3] >= 3.0 * TAU)
 	print("FLOW DONE")
 	await _wait(1.0)
 	get_tree().quit()
@@ -1121,8 +1138,11 @@ func _flow() -> void:
 	_check("join codes turn back into the same address", Net.read_code(Net.ip_to_code("192.168.1.42") + "QZ") == ["192.168.1.42", "QZ"]
 		and Net.read_code(Net.ip_to_code("10.0.12.7") + "AB") == ["10.0.12.7", "AB"] and Net.read_code("hello") == [] and Net.ip_to_code("192.168.1.42").length() == 4)
 
-	for id in ["trace_abc", "trace_shape", "shapes", "pattern", "sums", "words", "bank", "race", "spell", "teacher", "doctor", "mail", "chef", "cop", "fire", "dentist", "treats", "hide", "dance", "balloons", "lights", "pairs", "icecream", "farm", "fish",
-			"rhythm", "shelf", "mailsort", "healthy", "coinsort", "clue", "cavity", "chick", "ladder"]:
+	await _flow_sports()
+
+	for id in ["trace_abc", "trace_shape", "shapes", "pattern", "sums", "words", "bank", "race", "spell", "teacher", "doctor", "mail", "chef", "cop", "fire", "dentist", "treats", "pethide", "dance", "balloons", "pairs", "icecream", "farm", "fish",
+			"rhythm", "shelf", "mailsort", "healthy", "coinsort", "clue", "cavity", "chick", "ladder",
+			"mole", "bowl", "pool", "hoops", "goal", "hockey", "kart", "hunt", "redlight", "hide"]:
 		start_game(id)
 		for k in 150:
 			var p = Vector2(randf_range(40.0, 920.0), randf_range(90.0, 530.0))
@@ -1150,6 +1170,229 @@ func _flow() -> void:
 	_check("made a third character and switched to it", G.save.chars.size() == 3 and G.me().name == "Zoe" and scene == "city")
 	print("FLOW DONE")
 	get_tree().quit()
+
+## The arcade's sports games and the park games, each played for a moment.
+func _flow_sports() -> void:
+	var oy = mini.position.y
+	ui.arcade()
+	await _wait(0.1)
+	var all_there = true
+	for nm in ["Balloon", "Whack", "Bowling", "Billiards", "Basketball", "Soccer", "Air Hockey", "Mini Racers"]:
+		all_there = all_there and _find_btn(ui.modal, nm) != null
+	_check("the arcade offers eight games", all_there)
+	await _click("✖")
+	var pets = G.save.pets
+	G.save.pets = []
+	ui.place_menu(G.place("park"))
+	await _wait(0.1)
+	_check("the park needs no pet: scavenger hunt, red light and hide and seek are there", _find_btn(ui.modal, "Scavenger") != null
+		and _find_btn(ui.modal, "Red light") != null and _find_btn(ui.modal, "Hide and seek") != null and _find_btn(ui.modal, "Treat") == null)
+	G.save.pets = pets
+	ui.place_menu(G.place("park"))
+	await _wait(0.1)
+	_check("with a pet, the park also offers the two pet games", _find_btn(ui.modal, "Treat") != null and _find_btn(ui.modal, "Pet hide") != null)
+	await _click("✖")
+
+	start_game("mole")
+	await _wait(0.1)
+	var g = mini.game
+	oy = mini.position.y
+	g.pop_up(4, "mole")
+	g.holes[4].up = 1.0
+	await _click_at(Vector2(g.hole(4).x, g.hole(4).y - 40.0 + oy))
+	_check("mole: bonking a mole scores", g.score == 1 and g.holes[4].bonk > 0.0)
+	g.pop_up(0, "bunny")
+	g.holes[0].up = 1.0
+	var t0 = g.time
+	await _click_at(Vector2(g.hole(0).x, g.hole(0).y - 40.0 + oy))
+	_check("mole: bonking the bunny costs time and no points", g.score == 1 and g.time < t0 - 1.5)
+	await _end_game()
+
+	start_game("bowl")
+	await _wait(0.1)
+	g = mini.game
+	g.pt = 0.0
+	await _click_at(Vector2(g.cx(), 300.0 + oy))
+	_check("bowling: the first tap stops the ball and starts the aiming arrow", g.phase == "aim")
+	g.by = 0.0
+	g.pt = 0.0
+	g.ang = 0.0
+	await _click_at(Vector2(g.cx(), 300.0 + oy))
+	_check("bowling: the second tap rolls the ball", g.phase == "roll" and g.lane.rolling)
+	await _wait(4.0)
+	_check("bowling: a straight ball down the middle knocks pins over (%d down)" % g.score, g.score >= 6 and g.phase != "roll")
+	g.lane.rack([])
+	g.lane.start(0.0, 0.26)
+	while g.lane.rolling:
+		g.lane.step(0.05)
+	_check("bowling: a ball rolled far off to the side ends in the gutter and hits nothing", g.lane.gutter and g.lane.count_up() == 10)
+	await _end_game()
+
+	start_game("pool")
+	await _wait(0.1)
+	g = mini.game
+	g.cue().p = Vector2(520, 210)
+	g.balls[1].p = Vector2(600, 290)
+	var o = g.org()
+	var dn = InputEventMouseButton.new()
+	dn.button_index = MOUSE_BUTTON_LEFT
+	dn.pressed = true
+	dn.position = Vector2(o.x + 560.0, o.y + 250.0 + oy)
+	get_viewport().push_input(dn, true)
+	var mv = InputEventMouseMotion.new()
+	mv.position = Vector2(o.x + 600.0, o.y + 290.0 + oy)
+	get_viewport().push_input(mv, true)
+	await _wait(0.1)
+	_check("billiards: dragging aims the white ball", g.aiming and g.aim.distance_to(Vector2(600, 290)) < 3.0)
+	var up = dn.duplicate()
+	up.pressed = false
+	up.position = mv.position
+	get_viewport().push_input(up, true)
+	await _wait(2.5)
+	_check("billiards: letting go shoots, and the ball it hits drops into the corner hole", g.score >= 1 and g.balls[1].inp and g.shots == 1)
+	await _end_game()
+
+	start_game("hoops")
+	await _wait(0.1)
+	g = mini.game
+	g.m = g.g
+	g.shoot()
+	await _wait(1.1)
+	_check("basketball: a shot from the green part of the bar goes in", g.score == 1)
+	await _wait(0.6)
+	g.m = clamp(g.g + 0.3, 0.0, 1.0) if g.g < 0.5 else g.g - 0.3
+	g.shoot()
+	await _wait(1.1)
+	_check("basketball: a shot from outside the green misses", g.score == 1)
+	await _end_game()
+
+	start_game("goal")
+	await _wait(0.1)
+	g = mini.game
+	g.kt = PI * 0.5     # the keeper is far to the right
+	await _click_at(Vector2(g.cx() - 150.0, 220.0 + oy))
+	await _wait(0.7)
+	_check("soccer: a kick away from the keeper is a goal", g.score >= 1)
+	await _wait(1.0)
+	var sc = g.score
+	g.kt = PI * 0.5
+	await _click_at(Vector2(g.cx() + sin(g.kt) * 178.0, 240.0 + oy))
+	await _wait(0.7)
+	_check("soccer: a kick straight at the keeper is saved", g.score == sc)
+	await _end_game()
+
+	start_game("hockey")
+	await _wait(0.1)
+	g = mini.game
+	g.pause = 0.0
+	g.rink.pads[1] = Vector2(560, 40)
+	g.rink.puck = Vector2(600, 170)
+	g.rink.pv = Vector2(700, 0)
+	await _wait(0.4)
+	_check("air hockey: a puck into the robot's goal scores", g.score == 1 and g.robot == 0)
+	g.pause = 0.0
+	g.finger = Vector2(60, 40)
+	g.rink.pads[0] = Vector2(60, 40)
+	g.rink.puck = Vector2(40, 170)
+	g.rink.pv = Vector2(-700, 0)
+	await _wait(0.4)
+	_check("air hockey: a puck into your own goal is a point for the robot", g.score == 1 and g.robot == 1)
+	g.pause = 0.0
+	g.rink.puck = Vector2(300, 100)
+	g.rink.pv = Vector2(0, -500)
+	g.finger = Vector2(200, 250)
+	await _click_at(Vector2(g.org().x + 150.0, g.org().y + 200.0 + oy))
+	await _wait(0.3)
+	_check("air hockey: the pad follows the finger and the puck bounces off the wall", g.rink.pads[0].distance_to(Vector2(150, 200)) < 2.0 and g.rink.pv.y > 0.0)
+	await _end_game()
+
+	start_game("kart")
+	await _wait(0.1)
+	g = mini.game
+	var x0 = g.car.p.x
+	g.finger = Vector2(-150, 150)
+	await _wait(2.6)
+	_check("racing: the car drives towards the finger and its lap progress grows", g.car.p.x < x0 - 60.0 and g.car.prog > 0.2 and g.bots[0].prog > 0.1)
+	g.car.p = Vector2(0, 0)
+	g.car.sp = 250.0
+	g.finger = Vector2(200, 0)
+	await _wait(0.6)
+	_check("racing: the grass in the middle is slow", g.car.sp < 130.0)
+	g.car.prog = 3.0 * TAU - 0.01
+	g.car.p = Vector2(30, 150)
+	g.car.th = PI * 0.5 - 0.2
+	g.finger = Vector2(-100, 150)
+	await _wait(0.8)
+	_check("racing: finishing 3 laps first wins (place %d)" % g.place, g.place == 1 and g.score == 6)
+	await _end_game()
+
+	start_game("hunt")
+	await _wait(0.1)
+	g = mini.game
+	var it = g.items[g.want[0]]
+	await _click_at(Vector2(g.cx() + it.x, it.y + oy))
+	_check("scavenger hunt: tapping a thing on the card finds it", g.score == 1 and it.found)
+	t0 = g.time
+	it = g.items[5]
+	await _click_at(Vector2(g.cx() + it.x, it.y + oy))
+	_check("scavenger hunt: tapping something else costs time", g.score == 1 and g.time < t0 - 1.5 and not it.found)
+	for k in [1, 2]:
+		it = g.items[g.want[k]]
+		await _click_at(Vector2(g.cx() + it.x, it.y + oy))
+	await _wait(1.1)
+	_check("scavenger hunt: finding all three brings a new card", g.score == 3 and not g.items[g.want[0]].found)
+	await _end_game()
+
+	start_game("redlight")
+	await _wait(0.1)
+	g = mini.game
+	g.set_light("green")
+	g.lt = 9.0
+	g.down(300.0, 300.0)
+	await _wait(0.5)
+	_check("red light: holding down on green runs forward", g.pos > 0.08)
+	g.up()
+	var p0 = g.pos
+	g.set_light("red")
+	g.lt = 9.0
+	await _wait(0.6)
+	_check("red light: standing still on red is safe", g.pos == p0 and g.caught == 0.0)
+	g.down(300.0, 300.0)
+	await _wait(0.15)
+	_check("red light: running on red sends you back to the start", g.pos == 0.0 and g.caught > 0.0)
+	g.set_light("green")
+	g.lt = 9.0
+	g.caught = 0.0
+	g.pos = 0.97
+	g.down(300.0, 300.0)
+	await _wait(0.3)
+	_check("red light: reaching the finish line scores", g.score == 1)
+	g.up()
+	await _end_game()
+
+	start_game("hide")
+	await _wait(0.1)
+	g = mini.game
+	var sp = g.spot_pos(g.who[0].spot)
+	await _click_at(Vector2(sp.x, sp.y - 60.0 + oy))
+	_check("park hide and seek: tapping a friend's hiding place finds them", g.score == 1 and g.who[0].found)
+	var empty = -1
+	for k in g.SPOTS.size():
+		if g.hider_at(k) < 0:
+			empty = k
+	t0 = g.time
+	sp = g.spot_pos(empty)
+	await _click_at(Vector2(sp.x, sp.y - 60.0 + oy))
+	_check("park hide and seek: an empty hiding place costs time", g.score == 1 and g.time < t0 - 2.5)
+	g.next_peek = 0.01
+	await _wait(0.2)
+	_check("park hide and seek: a friend who is still hiding peeks out", g.peek >= 1)
+	await _end_game()
+
+func _end_game() -> void:
+	mini.finish()
+	await _wait(0.2)
+	await _click("Done")
 
 func _demo_save() -> void:
 	G.no_save = true
@@ -1410,7 +1653,32 @@ func _shot(name: String) -> void:
 			Prof.msg = Prof.WHY["wrong"]
 			ui._prof_keep = ["ANNIE", "1234"]
 			ui.profile_screen()
-		"p_ttt", "p_c4", "p_rps", "p_rps2", "p_hide", "p_hide2", "p_hide3", "party_inv", "friends4":
+		"hide_peek":
+			start_city()
+			start_game("hide")
+			mini.game.who[0].spot = 1
+			mini.game.who[1].spot = 2
+			mini.game.who[2].spot = 4
+			mini.game.who[1].found = true
+			mini.game.peek = 0
+			mini.game.peek_t = 0.75
+			wait = 0.35
+		"hide_peek2":
+			start_city()
+			start_game("hide")
+			mini.game.who[0].spot = 0
+			mini.game.who[1].spot = 3
+			mini.game.who[2].spot = 6
+			mini.game.peek = 0
+			mini.game.peek_t = 0.75
+			wait = 0.35
+		"menu_arcade":
+			start_city()
+			ui.arcade()
+		"menu_park":
+			start_city()
+			ui.place_menu(G.place("park"))
+		"p_ttt", "p_c4", "p_rps", "p_rps2", "p_hide", "p_hide2", "p_hide3", "party_inv", "friends4", "p_bowl", "p_hockey", "p_goal", "p_kart":
 			# play-together games, with a pretend friend called Max
 			start_city()
 			Net.friends[7] = {"char": G.save.chars[1], "name": "Max", "x": 860.0, "face": -1.0, "walking": false, "scene": "city", "emote": "", "emote_t": 0.0}

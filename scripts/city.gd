@@ -424,7 +424,7 @@ func _draw_bld(ci: CanvasItem) -> void:
 	# today's caterpillar: small, still, and drawn before the pavement, lamps and trees,
 	# so those can cover part of it. People always walk in front of it.
 	if not title_mode and G.bug_hiding():
-		Art.caterpillar(ci, G.save.bug.x, G.save.bug.y, 0.0, 0.5)
+		Art.caterpillar(ci, G.save.bug.x, G.save.bug.y, 0.0, 0.3)
 	# the way to the town map, at the left end of the street
 	Art.rr(ci, 20, gy - 180, 8, 184, 3, Color("#8d6748"))
 	Art.sign_board(ci, 24 + Art.txt_w("⬅ 🗺️ Town Map", 17) * 0.5, gy - 188, "⬅ 🗺️ Town Map")

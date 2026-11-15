@@ -5,6 +5,10 @@ extends RefCounted
 const Art = preload("res://scripts/art.gd")
 
 static func make(id: String):
+	# the newer games live in games2.gd (loaded here, when first needed)
+	var extra = load("res://scripts/games2.gd").make(id)
+	if extra != null:
+		return extra
 	match id:
 		"math":
 			return Count.new()
@@ -803,7 +807,7 @@ class Bank extends Game:
 
 	func _init() -> void:
 		title = "Bank Teller"
-		how = "Customers ask for some coins. Tap the coins to count out exactly that many!\nIf you give too many, you start again and lose a little time."
+		how = "Each customer says how much money they need. Tap coins until they add up to that number!\nIf you give too much, you start again and lose a little time."
 		pay = 6.0
 		time = 55.0
 
@@ -886,11 +890,12 @@ class Bank extends Game:
 		ci.draw_rect(Rect2(-200, 340, vw + 400, 16), Color("#a5c2b2"))
 		if state != "in":
 			var bx = cx() - 196.0
-			Art.rr(ci, bx, 96, 250, 120, 24, Color.WHITE)
+			Art.rr(ci, bx, 96, 250, 126, 24, Color.WHITE)
 			Art.polyf(ci, [bx + 4, 150, bx - 24, 172, bx + 4, 186], Color.WHITE)
-			Art.txt(ci, "Can I have", bx + 125, 124, 20, Color("#8a8aa0"))
-			coin(ci, 1, bx + 66, 172, 22)
-			Art.txt(ci, "× %d" % want, bx + 140, 172, 46, Color("#444455"))
+			# the customer says how much money they need, as a plain number
+			Art.txt(ci, "I need this much:", bx + 125, 122, 19, Color("#8a8aa0"))
+			Art.txt(ci, str(want), bx + 125, 166, 56, Color("#444455"))
+			Art.txt(ci, "coins" if want != 1 else "coin", bx + 125, 200, 17, Color("#8a8aa0"))
 			if state == "happy":
 				Art.txt(ci, "Thank you! 😊", bx + 125, 240, 22, Color("#4a9a5a"))
 		# the tray
@@ -1105,20 +1110,26 @@ class Match extends Game:
 	var wrong := -1
 	var shake := 0.0
 	var slide := 0.0
+	var peek := 0.0       # seconds left of the first look at every stamp
 
 	func _init() -> void:
 		title = "Mail Match"
-		how = "Each letter has a picture stamp. Tap the tile with the same picture!\nClear every tile to finish. A wrong tile makes the clock run down faster."
+		how = "The stamps are hidden under the tiles. Take a good look at the start, then remember where each one is!\nTap the tile that hides the letter's stamp. A wrong tile shows itself for a moment and costs a little time."
 		hat = "mail"
 		pay = 4.0
-		time = 50.0
+		time = 60.0
 
 	func init() -> void:
 		var p = PICS.duplicate()
 		p.shuffle()
-		for i in 12:
-			tiles.append({"pic": p[i], "gone": false})
+		for i in 8:
+			tiles.append({"pic": p[i], "gone": false, "up": 0.0})
+		peek = 3.0
 		next()
+
+	## A tile shows its stamp during the first look, and for a moment after a wrong tap.
+	func face_up(i: int) -> bool:
+		return peek > 0.0 or tiles[i].up > 0.0
 
 	func next() -> void:
 		var left = []
@@ -1135,17 +1146,23 @@ class Match extends Game:
 		slide = 0.0
 
 	func rect(i: int) -> Dictionary:
-		return {"x": cx() - 345 + (i % 6) * 116.0, "y": 286.0 + (i / 6) * 116.0, "w": 104.0, "h": 104.0}
+		return {"x": cx() - 229 + (i % 4) * 116.0, "y": 286.0 + (i / 4) * 116.0, "w": 104.0, "h": 104.0}
 
 	func update(dt: float) -> void:
 		shake = max(0.0, shake - dt)
 		slide = min(1.0, slide + dt * 4.0)
+		if peek > 0.0:
+			peek -= dt
+			time += dt    # the first look does not use up the clock
+		for tl in tiles:
+			tl.up = max(0.0, tl.up - dt)
 
 	func down(x: float, y: float) -> void:
 		if target < 0:
 			return
 		for i in tiles.size():
 			if not tiles[i].gone and Art.hit(rect(i), x, y):
+				peek = 0.0
 				if i == target:
 					tiles[i].gone = true
 					good(x, y - 50)
@@ -1154,6 +1171,7 @@ class Match extends Game:
 					time -= 3.0
 					wrong = i
 					shake = 0.35
+					tiles[i].up = 1.2     # show what was really under it
 					bad(x, y - 50, "-3 seconds!")
 				return
 
@@ -1171,7 +1189,7 @@ class Match extends Game:
 		Art.rr(ci, ex + 40, 106, 84, 84, 6, Color.WHITE)
 		if target >= 0:
 			Art.txt(ci, tiles[target].pic, ex + 82, 148, 58, Color.WHITE)
-		Art.txt(ci, "Find this stamp!", ex - 62, 130, 20, Color("#667"))
+		Art.txt(ci, "Look carefully!" if peek > 0.0 else "Where is it?", ex - 62, 130, 18, Color("#667"))
 		for i in tiles.size():
 			var r = rect(i)
 			if tiles[i].gone:
@@ -1179,16 +1197,40 @@ class Match extends Game:
 				continue
 			var sx = sin(shake * 70.0) * 7.0 if (i == wrong and shake > 0.0) else 0.0
 			var b = {"x": r.x + sx, "y": r.y, "w": r.w, "h": r.h}
-			Art.button(ci, b, Color("#ffb3b3") if (i == wrong and shake > 0.0) else Color.WHITE)
-			Art.txt(ci, tiles[i].pic, b.x + b.w * 0.5, b.y + b.h * 0.5, 54, Color.WHITE)
+			if face_up(i):
+				Art.button(ci, b, Color("#ffb3b3") if (i == wrong and tiles[i].up > 0.0) else Color.WHITE)
+				Art.txt(ci, tiles[i].pic, b.x + b.w * 0.5, b.y + b.h * 0.5, 54, Color.WHITE)
+			else:
+				# face down: the back of an envelope
+				Art.button(ci, b, Color("#6fa8ff"))
+				Art.polyf(ci, [b.x + 14, b.y + 26, b.x + b.w * 0.5, b.y + 60, b.x + b.w - 14, b.y + 26, b.x + b.w - 14, b.y + 22, b.x + 14, b.y + 22], Color("#9cc4ff"))
+				Art.circ(ci, b.x + b.w * 0.5, b.y + 60, 9, Color("#ff6b6b"))
 
 
 # ------------------------------------------------------- chef: the diner
 
 class Diner extends Game:
-	const FOODS := ["burger", "pizza", "hotdog", "fries", "salad", "icecream", "juice", "donut"]
+	# what goes into each dish, so the chef really makes the food
+	const ING := {"bread": "🍞", "meat": "🥩", "lettuce": "🥬", "tomato": "🍅", "cheese": "🧀", "potato": "🥔",
+		"orange": "🍊", "egg": "🥚", "milk": "🥛", "berry": "🍓", "banana": "🍌", "carrot": "🥕"}
+	const ING_NAMES := {"bread": "Bread", "meat": "Meat", "lettuce": "Lettuce", "tomato": "Tomato", "cheese": "Cheese",
+		"potato": "Potato", "orange": "Orange", "egg": "Egg", "milk": "Milk", "berry": "Berry", "banana": "Banana", "carrot": "Carrot"}
+	const DISHES := [
+		{"name": "Fries", "pic": "🍟", "needs": ["potato"]},
+		{"name": "Orange juice", "pic": "🧃", "needs": ["orange"]},
+		{"name": "Cheese toast", "pic": "🥪", "needs": ["bread", "cheese"]},
+		{"name": "Omelet", "pic": "🍳", "needs": ["egg", "cheese"]},
+		{"name": "Milkshake", "pic": "🥤", "needs": ["milk", "berry"]},
+		{"name": "Salad", "pic": "🥗", "needs": ["lettuce", "tomato", "carrot"]},
+		{"name": "Burger", "pic": "🍔", "needs": ["bread", "meat", "lettuce"]},
+		{"name": "Pizza", "pic": "🍕", "needs": ["bread", "tomato", "cheese"]},
+		{"name": "Pancakes", "pic": "🥞", "needs": ["egg", "milk", "banana"]},
+	]
+	const TRAY := 6          # ingredients on the counter for each order
 	var cust := {}
-	var want := []
+	var dish := {}
+	var want := []           # the ingredients this dish needs
+	var tray := []           # what is on the counter: everything needed, plus a few extras
 	var served := []
 	var patience := 1.0
 	var pat_time := 13.0
@@ -1197,7 +1239,7 @@ class Diner extends Game:
 
 	func _init() -> void:
 		title = "Bloom Diner"
-		how = "Customers tell you what food they want. Tap the right foods before they lose patience!\nIf a customer gets angry and leaves, your shift is over."
+		how = "Customers ask for a dish. Their bubble shows what goes into it. Tap those things on the counter to make it!\nIf a customer waits too long and leaves, your shift is over."
 		hat = "chef"
 		pay = 6.0
 		time = 60.0
@@ -1207,19 +1249,28 @@ class Diner extends Game:
 
 	func new_customer() -> void:
 		cust = G.random_char()
-		var f = FOODS.duplicate()
-		f.shuffle()
-		want = f.slice(0, 1 + min(2, score / 2))
+		# easy dishes first, bigger ones as the shift goes on
+		var most = 1 + min(2, score / 2)
+		var pick = DISHES.filter(func(d): return d.needs.size() <= most and d.name != dish.get("name", ""))
+		dish = pick.pick_random()
+		want = dish.needs.duplicate()
+		# the counter always has everything this dish needs, plus other things to fill it up
+		tray = want.duplicate()
+		var rest = ING.keys().filter(func(k): return not want.has(k))
+		rest.shuffle()
+		while tray.size() < TRAY:
+			tray.append(rest.pop_back())
+		tray.shuffle()
 		served = []
 		patience = 1.0
-		pat_time = max(7.0, 13.0 - score * 0.5)
+		pat_time = max(8.0, 14.0 - score * 0.5)
 		state = "in"
 		st = 0.0
 
 	func buttons() -> Array:
 		var out = []
-		for i in 8:
-			out.append({"x": cx() - 444 + i * 112.0, "y": 420.0, "w": 104.0, "h": 100.0})
+		for i in TRAY:
+			out.append({"x": cx() - TRAY * 56.0 + 4.0 + i * 112.0, "y": 420.0, "w": 104.0, "h": 100.0})
 		return out
 
 	func update(dt: float) -> void:
@@ -1246,10 +1297,12 @@ class Diner extends Game:
 		if state != "wait":
 			return
 		var B = buttons()
-		for i in 8:
+		for i in TRAY:
 			if Art.hit(B[i], x, y):
-				var f = FOODS[i]
-				if want.has(f) and not served.has(f):
+				var f = tray[i]
+				if served.has(f):
+					return
+				if want.has(f):
 					served.append(f)
 					Snd.sfx("pop")
 					if served.size() == want.size():
@@ -1289,26 +1342,34 @@ class Diner extends Game:
 		# speech bubble with the order
 		if state == "wait" or state == "happy" or (state == "angry" and st < 0.5):
 			var n = want.size()
-			var bw = n * 104.0 + 36.0
+			var bw = 300.0
 			var bx = cx() - 110.0
-			Art.rr(ci, bx, 96, bw, 170, 24, Color.WHITE)
+			Art.rr(ci, bx, 84, bw, 196, 24, Color.WHITE)
 			Art.polyf(ci, [bx + 4, 160, bx - 24, 180, bx + 4, 196], Color.WHITE)
+			# the dish, then what goes into it
+			Art.txt(ci, dish.pic, bx + 56, 130, 56, Color.WHITE)
+			Art.txt(ci, dish.name, bx + 96, 118, 22, Color("#444455"), -1)
+			Art.txt(ci, "You need:", bx + 96, 146, 15, Color("#8a8aa0"), -1)
 			for i in n:
-				var fx = bx + 18 + 52 + i * 104.0
-				Art.draw_food(ci, want[i], fx, 158, 1.25)
-				if served.has(want[i]):
-					Art.circ(ci, fx + 26, 190, 16, Color("#6bcb77"))
-					Art.txt(ci, "✔", fx + 26, 190, 20, Color.WHITE)
+				var fx = bx + bw * 0.5 + (i - (n - 1) * 0.5) * 78.0
+				var got = served.has(want[i])
+				Art.rr(ci, fx - 33, 168, 66, 52, 14, Color("#d8f5dc") if got else Color("#f1f3f8"))
+				Art.txt(ci, ING[want[i]], fx, 194, 32, Color.WHITE)
+				if got:
+					Art.circ(ci, fx + 26, 212, 12, Color("#6bcb77"))
+					ci.draw_line(Vector2(fx + 20, 212), Vector2(fx + 25, 217), Color.WHITE, 3.0, true)
+					ci.draw_line(Vector2(fx + 25, 217), Vector2(fx + 32, 207), Color.WHITE, 3.0, true)
 			var pc = Color("#6bcb77") if patience > 0.5 else (Color("#ffd93d") if patience > 0.25 else Color("#ff6b6b"))
-			Art.rr(ci, bx + 18, 232, bw - 36, 14, 7, Color("#e3e6ee"))
-			Art.rr(ci, bx + 18, 232, max(14.0, (bw - 36) * patience), 14, 7, pc)
+			Art.rr(ci, bx + 18, 246, bw - 36, 14, 7, Color("#e3e6ee"))
+			Art.rr(ci, bx + 18, 246, max(14.0, (bw - 36) * patience), 14, 7, pc)
 			var mood = "😠" if state == "angry" else ("😊" if patience > 0.5 else ("😐" if patience > 0.25 else "😟"))
 			Art.txt(ci, mood, bx + bw + 30, 178, 40, Color.WHITE)
 		var B = buttons()
-		for i in 8:
-			Art.button(ci, B[i], Color.WHITE)
-			Art.draw_food(ci, FOODS[i], B[i].x + 52, B[i].y + 42, 0.92)
-			Art.txt(ci, Art.FOOD_NAMES[FOODS[i]], B[i].x + 52, B[i].y + 84, 15, Color("#444455"))
+		for i in tray.size():
+			var used = served.has(tray[i])
+			Art.button(ci, B[i], Color("#d8f5dc") if used else Color.WHITE)
+			Art.txt(ci, ING[tray[i]], B[i].x + 52, B[i].y + 42, 46, Color(1, 1, 1, 0.35) if used else Color.WHITE)
+			Art.txt(ci, ING_NAMES[tray[i]], B[i].x + 52, B[i].y + 84, 15, Color("#444455"))
 
 
 # ------------------------------------------------- night life: dance party

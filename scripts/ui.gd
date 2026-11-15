@@ -330,28 +330,139 @@ func _here_id() -> String:
 	return here
 
 ## The town map: every place, locked or unlocked. Tap one to travel there.
+const MAP_W := 650.0
+const MAP_H := 396.0
+const MAP_ROWS := [68.0, 158.0, 248.0, 330.0]   # Downtown (two rows), Uptown, Seaside
+const MAP_UP := 204.0     # where the Uptown ground starts
+const MAP_SEA := 292.0    # where the Seaside sand starts
+
+## Where each place sits on the map: one winding road, a row or two for each part of town.
+func _map_spots() -> Dictionary:
+	var out = {}
+	var by_lvl = {1: [], 2: [], 3: []}
+	for b in G.places:
+		by_lvl[b.lvl].append(b)
+	var d1 = by_lvl[1]
+	var first = int(ceil(d1.size() / 2.0))
+	for i in d1.size():
+		if i < first:
+			out[d1[i].id] = Vector2(46.0 + i * (558.0 / max(1, first - 1)), MAP_ROWS[0])
+		else:
+			out[d1[i].id] = Vector2(604.0 - (i - first) * (558.0 / max(1, first - 1)), MAP_ROWS[1])
+	for i in by_lvl[2].size():
+		out[by_lvl[2][i].id] = Vector2(70.0 + i * (510.0 / max(1, by_lvl[2].size() - 1)), MAP_ROWS[2])
+	for i in by_lvl[3].size():
+		out[by_lvl[3][i].id] = Vector2(580.0 - i * (490.0 / max(1, by_lvl[3].size() - 1)), MAP_ROWS[3])
+	return out
+
+func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
+	var road_y = 26.0   # the road runs just below the buildings
+	# the ground: grass, a quieter Uptown, and sand by the sea
+	Art.rr(ci, 0, 0, MAP_W, MAP_H, 22, Color("#bfe6a3"))
+	ci.draw_rect(Rect2(0, MAP_UP, MAP_W, MAP_SEA - MAP_UP), Color("#d9ecc0"))
+	Art.rr(ci, 0, MAP_SEA, MAP_W, MAP_H - MAP_SEA, 22, Color("#ffe9b0"))
+	ci.draw_rect(Rect2(0, MAP_SEA, MAP_W, 30), Color("#ffe9b0"))
+	# the sea, with a few waves
+	Art.rr(ci, 0, 384, MAP_W, 12, 6, Color("#7cc8f2"))
+	for k in 9:
+		Art.rr(ci, 20 + k * 72.0, 388, 30, 3, 1.5, Color(1, 1, 1, 0.7))
+	# some trees for decoration
+	for p in [[14, 20], [636, 118], [300, 204], [12, 128], [636, 208], [350, 292], [330, 22], [636, 30]]:
+		Art.circ(ci, p[0], p[1], 9, Color("#5fbf74"))
+		Art.circ(ci, p[0] + 9, p[1] + 4, 7, Color("#74d089"))
+	# the road: along each row, with a bend down to the next one
+	var roads = [[30.0, 620.0, MAP_ROWS[0]], [30.0, 620.0, MAP_ROWS[1]], [30.0, 620.0, MAP_ROWS[2]], [60.0, 620.0, MAP_ROWS[3]]]
+	for pass_i in 2:
+		var w = 18.0 if pass_i == 0 else 12.0
+		var col = Color("#9aa6b2") if pass_i == 0 else Color("#f4efe4")
+		for r in roads:
+			Art.line(ci, r[0], r[2] + road_y, r[1], r[2] + road_y, col, w)
+		Art.line(ci, 620, MAP_ROWS[0] + road_y, 620, MAP_ROWS[1] + road_y, col, w)
+		Art.line(ci, 30, MAP_ROWS[1] + road_y, 30, MAP_ROWS[2] + road_y, col, w)
+		Art.line(ci, 620, MAP_ROWS[2] + road_y, 620, MAP_ROWS[3] + road_y, col, w)
+	for r in roads:
+		var x = r[0] + 10.0
+		while x < r[1] - 10.0:
+			Art.rr(ci, x, r[2] + road_y - 1, 10, 2, 1, Color("#c9c2b2"))
+			x += 22.0
+	# every place as a little building
+	for b in G.places:
+		var p: Vector2 = spots[b.id]
+		var locked = G.place_locked(b)
+		var col = Color(b.color)
+		if b.id == here:
+			Art.circ(ci, p.x, p.y - 4, 36, Color("#ffd93d"))
+			Art.circ(ci, p.x, p.y - 4, 32, Color("#fff6cf"))
+		if b.roof == "none":
+			Art.ell(ci, p.x, p.y + 6, 30, 16, col.lightened(0.15))
+		else:
+			Art.rr(ci, p.x - 23, p.y - 14, 46, 32, 6, col)
+			var rc = col.darkened(0.28)
+			if b.roof == "tri":
+				Art.polyf(ci, [p.x - 29, p.y - 12, p.x, p.y - 36, p.x + 29, p.y - 12], rc)
+			elif b.roof == "awning":
+				for k in 4:
+					Art.rr(ci, p.x - 26 + k * 13.0, p.y - 20, 13.5, 10, 2, rc if k % 2 == 0 else Color.WHITE)
+			else:
+				Art.rr(ci, p.x - 27, p.y - 22, 54, 10, 4, rc)
+			Art.rr(ci, p.x - 6, p.y + 4, 12, 14, 4, col.darkened(0.4))
+		Art.txt(ci, b.icon, p.x, p.y - 2 if b.roof != "none" else p.y + 2, 20, Color.WHITE)
+		# the name on a little tag
+		var nm: String = b.name.replace(" Beach House", "").replace("'s House", "'s")
+		var tw = Art.txt_w(nm, 12) + 12.0
+		Art.rr(ci, p.x - tw * 0.5, p.y + 38, tw, 18, 9, Color(1, 1, 1, 0.92))
+		Art.txt(ci, nm, p.x, p.y + 47, 12, INK)
+		if b.id == "dance" and not locked:
+			Art.txt(ci, "✨" if G.is_night() else "🌙", p.x + 26, p.y - 18, 14, Color.WHITE)
+	# parts of town that are still closed are greyed out, with their price
+	for lvl in [2, 3]:
+		if lvl > G.save.cityLevel:
+			var y0 = MAP_UP if lvl == 2 else MAP_SEA
+			Art.rr(ci, 0, y0, MAP_W, MAP_H - y0 if lvl == 3 else MAP_SEA - MAP_UP, 22 if lvl == 3 else 0, Color(0.55, 0.58, 0.66, 0.72))
+			var d = G.DISTRICTS[lvl]
+			var s = "🔒 %s  ·  open it at the gate for %d 🪙" % [d.name, d.cost]
+			var tw = Art.txt_w(s, 17) + 30.0
+			Art.rr(ci, MAP_W * 0.5 - tw * 0.5, y0 + 30, tw, 34, 17, Color.WHITE)
+			Art.txt(ci, s, MAP_W * 0.5, y0 + 47, 17, INK)
+	# you are here
+	if spots.has(here):
+		var p: Vector2 = spots[here]
+		Art.polyf(ci, [p.x - 9, p.y - 52, p.x + 9, p.y - 52, p.x, p.y - 36], RED)
+		Art.circ(ci, p.x, p.y - 54, 11, RED)
+		Art.circ(ci, p.x, p.y - 54, 4.5, Color.WHITE)
+
 func map_screen() -> void:
-	var v = open("🗺️ Town Map", true, Vector2(700, 376), "map")
+	var v = open("🗺️ Town Map", true, Vector2.ZERO, "map")
 	var here = _here_id()
-	for lvl in [1, 2, 3]:
-		var locked = lvl > G.save.cityLevel
-		var d = G.DISTRICTS[lvl]
-		var head = mk_lbl(("🔒 %s  (open it at the gate for %d 🪙)" % [d.name, d.cost]) if locked else ("%s %s" % [d.icon, d.name]), 18, Color("#8a8aa0"))
-		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		v.add_child(head)
-		var f = flow()
-		v.add_child(f)
-		for b in G.places:
-			if b.lvl != lvl:
-				continue
-			var col = Color("#dcdce4") if locked else (YELLOW if b.id == here else Color.WHITE)
-			var label = "%s\n%s" % ["🔒" if locked else b.icon, b.name]
-			if b.id == here:
-				label += "\n📍 You are here"
-			elif b.id == "dance" and not locked:
-				label += "\n🌙 Night only" if not G.is_night() else "\n✨ Open now!"
-			var mb = mk_btn(label, col, _map_tap.bind(b), 16, Vector2(160, 90))
-			f.add_child(mb)
+	var spots = _map_spots()
+	var holder = Control.new()
+	holder.custom_minimum_size = Vector2(MAP_W, MAP_H)
+	v.add_child(holder)
+	var pic = mk_pic(Vector2(MAP_W, MAP_H), func(ci): _draw_map(ci, spots, here))
+	pic.size = Vector2(MAP_W, MAP_H)
+	holder.add_child(pic)
+	# an invisible button over every place: tap the building or its name to go there
+	for b in G.places:
+		var p: Vector2 = spots[b.id]
+		var mb = Button.new()
+		mb.text = b.name
+		mb.flat = true
+		mb.focus_mode = Control.FOCUS_NONE
+		mb.clip_text = true
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			mb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			mb.add_theme_color_override(k, Color(0, 0, 0, 0))
+		mb.position = Vector2(p.x - 40, p.y - 40)
+		mb.size = Vector2(80, 98)
+		mb.pressed.connect(func():
+			Snd.sfx("tap")
+			_map_tap(b))
+		holder.add_child(mb)
+	var tip = "Tap a place to go there."
+	if spots.has(here):
+		tip = "📍 You are here. " + tip
+	v.add_child(mk_lbl(tip, 15, Color("#8a8aa0")))
 
 func _map_tap(b: Dictionary) -> void:
 	if G.place_locked(b):
@@ -1013,14 +1124,27 @@ func place_menu(b: Dictionary) -> void:
 				var lb = mk_btn("🔒 " + j[0].substr(j[0].find(" ") + 1), Color("#dcdce4"), func(): G.say("🔒 That job is in %s. Open %s first!" % [dn, dn]), 20, Vector2(270, 50))
 				f.add_child(lb)
 			else:
-				f.add_child(mk_btn(j[0], cols[i % 3], func(): game_intro(gid), 20, Vector2(270, 50)))
+				f.add_child(mk_btn(j[0], cols[i % 3], func(): job_pick(j[0], gid), 20, Vector2(270, 50)))
 		return
 	var list = G.PLACE_GAMES.get(b.id, [])
 	for i in list.size():
 		var gid = list[i][1]
-		v.add_child(mk_btn(list[i][0], cols[i % 3], func(): game_intro(gid), 24, Vector2(380, 62)))
+		v.add_child(mk_btn(list[i][0], cols[i % 3], func(): game_intro(gid), 21, Vector2(430, 58)))
 	if b.id == "cafe":
 		v.add_child(mk_btn("🍽️ Eat a meal   🪙 %d" % G.MEAL_COST, YELLOW, func(): main.eat_meal(), 24, Vector2(380, 62)))
+
+## A job with more than one task asks which one to do today.
+func job_pick(label: String, gid: String) -> void:
+	var tasks = G.JOB_TASKS.get(gid, [gid])
+	if tasks.size() < 2:
+		game_intro(gid)
+		return
+	var v = open(label)
+	v.add_child(mk_lbl("What would you like to do today?", 18, Color("#8a8aa0")))
+	var cols = [GREEN, YELLOW, BLUE]
+	for i in tasks.size():
+		var t: String = tasks[i]
+		v.add_child(mk_btn(Games.make(t).title, cols[i % 3], func(): game_intro(t), 24, Vector2(380, 62)))
 
 ## School first asks how hard class should be, then offers the three subjects at that level.
 func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
@@ -1077,7 +1201,15 @@ func game_intro(gid: String) -> void:
 		pic = mk_pic(Vector2(180, 190), func(ci): Art.draw_char(ci, G.in_uniform(gid), Art.xf(90, 184, 0.9)))
 	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(pic)
-	v.add_child(mk_lbl(g.how, 20, INK, 440.0))
+	v.add_child(mk_lbl(g.how, 18 if g.how.length() > 150 else 20, INK, 470.0))
+	# some games ask how hard they should be
+	if G.LEVELED.has(gid):
+		var lh = hbox(8)
+		v.add_child(lh)
+		for i in 3:
+			lh.add_child(mk_btn(G.LEVEL_NAMES[i], YELLOW if G.level(gid) == i else Color.WHITE, func():
+				G.set_level(gid, i)
+				game_intro(gid), 18, Vector2(150, 46)))
 	var b = mk_btn("▶ Start!", GREEN, func(): main.start_game(gid), 26, Vector2(220, 60))
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(b)

@@ -15,7 +15,7 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
 - Character creator with up to 6 characters: 14 hairstyles, 7 eyes, 7 mouths, cheek marks, 11 tops, 6 bottoms, 16 hats, 8 glasses and 9 extras (backpack, cape, wings, balloon...)
 - Three districts: Downtown, then Uptown and Seaside, which you open with coins at their gates
 - Four neighbor houses you can visit (Mimi, Otto, Juno, Leo). Say hi once a day for a gift
-- A town map button that shows every place, locked or unlocked
+- A town map drawn as a real map: a winding road with every place as a little building, a pin for where you are, and locked parts of town greyed out. Tap a place to go there. Walking off the left end of the street opens it too
 - Daily goals (the star button) that pay bonus coins, and a how-to-play screen (the ? button)
 - Library (memory pairs), ice cream stand (stack the scoops), farm (pick ripe veggies) and beach (fishing)
 - Seven kinds of pet (hamster, bunny, kitten, puppy, fox, panda, unicorn) with 10 accessories, spots, treats, and pet furniture for the home
@@ -23,14 +23,24 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
   - Easy: learn and trace numbers 1-9, letters A-Z and six shapes with a finger. No clock
   - Medium: count the dots, find the missing letter, find the named shape
   - Hard: add and take away, spell the whole word, finish the pattern
-- Job Center listing every job, each with its own mini game: teacher, mail carrier (find the matching stamp), chef (serve customers before they get angry), bank teller (count out the right coins), doctor, dentist, police officer, firefighter
+- Job Center listing every job. Most jobs have two tasks to choose from:
+  - Teacher: check sums shown as dots and numbers, right or wrong (Easy, Medium or Hard)
+  - Mail carrier: find the stamp hidden under the tiles, or sort letters into the mailbox of the same colour
+  - Chef: make each dish from its ingredients; the counter always has everything the dish needs
+  - Librarian: find the book pairs, or shelve books in the same order as the pattern card
+  - Bank teller: count out the money a customer needs, or sort coins into jars
+  - Doctor: give patients what they need, or sort food into "good for you" and "just a treat"
+  - Dentist: clean teeth, or find the candy hiding among the teeth
+  - Police officer: patrol, or spot the one picture that is different
+  - Firefighter: put out fires, or tap numbers in order to climb the ladder to a kitten
+  - Farmer: pick veggies, or find the animal in the wrong group
 - The character changes into the job's uniform while a job is running, and back afterwards
 - Race Track: steer a kart between three lanes, dodge cones, grab stars, beat three other racers
-- A caterpillar hides somewhere in town every in-game day. A message says when a new one is out; tap it for 20 coins
+- A small caterpillar hides somewhere in town every in-game day, peeking out from a tree, a roof edge, a window sill or the foot of a lamp. A message says when a new one is out; tap it for 20 coins
 - Play together: one player starts a game and gets a code, friends type the code to join, and everyone sees each other walking around town (see below)
 - The Mall: clothes shop, home store, pet shop, vending machines for food, and an arcade (Balloon Pop, Light Chase)
 - Needs: the character gets hungry, sleepy and bored. Eat, sleep at home, and play to fix them. A happy character earns a 25% job bonus; a worn-out one walks slowly
-- Night life: a dance floor that lights up after 8 PM with a dance mini game, townsfolk who dance, and friendly ghosts floating behind the rooftops
+- Night life: a dance floor that lights up after 8 PM with two mini games (copy the moves, or tap in time to falling notes at Easy, Medium or Hard), townsfolk who dance, and friendly ghosts floating behind the rooftops
 - Three kinds of home and a decorate mode
 - Pets (hamster, bunny, kitten, puppy) you can name, recolor and dress, plus two pet mini games in the park
 - The game saves by itself
@@ -118,7 +128,8 @@ The game itself needs no change for any of these: in a browser it talks to whate
 | `scripts/city.gd` | The street, day/night, people, cars |
 | `scripts/home.gd` | Inside the home and decorate mode |
 | `scripts/mall.gd` | Inside the mall: shops, vending machines, arcade |
-| `scripts/games.gd` | Every mini game |
+| `scripts/games.gd` | The mini games |
+| `scripts/games2.gd` | The newer mini games: teacher, dance beat, book order, sorting, spot the difference, ladder |
 | `scripts/ui.gd` | Buttons, menus, shops, character creator |
 | `scripts/main.gd` | Switches between screens; test helpers at the bottom |
 | `scripts/sound.gd` | Sound effects and music |

@@ -44,7 +44,8 @@ var cam := 0.0
 var near = null
 var title_mode := true
 var pals := {}         # friends playing together: peer id -> {a: Actor, x, walk}
-var bug_pop := 0.0     # little celebration after finding the caterpillar
+var _bug_key := ""
+var bug_pop := 0.0    # little celebration after finding the caterpillar
 var vw := 960.0
 var t := 0.0
 
@@ -78,6 +79,8 @@ func _ready() -> void:
 	bld = _canvas(world, _draw_bld)
 	disco = _canvas(world, _draw_disco)
 	dance_x = G.place("dance").x
+	# window and lamp glow sits on the buildings, behind the people walking past
+	lights = _canvas(world, _draw_lights)
 	acts = Node2D.new()
 	world.add_child(acts)
 	for i in NPC_NAMES.size():
@@ -105,7 +108,6 @@ func _ready() -> void:
 		c.face = 1.0 if i % 2 == 0 else -1.0
 		acts.add_child(c)
 		cars.append({"a": c, "x": rng.randf_range(0, G.world_w), "dir": c.face, "speed": rng.randf_range(150, 230)})
-	lights = _canvas(world, _draw_lights)
 	over = _canvas(world, _draw_over)
 	refresh_all()
 
@@ -151,6 +153,13 @@ func _process(dt: float) -> void:
 			px = clamp(px + dir * 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt, 60.0, G.max_x())
 			face = dir
 			walk += dt * 10.0
+			# walking off the left end of the street opens the town map
+			if dir < 0 and px <= 60.5 and controlling:
+				px = 66.0
+				target = null
+				enter = null
+				G.move = 0
+				main.ui.map_screen()
 		else:
 			walk = 0.0
 		cam = clamp(px - vw * 0.5, 0.0, max(0.0, G.world_w - vw))
@@ -231,6 +240,11 @@ func _process(dt: float) -> void:
 			p.a.pose(0.0, f.face)
 		p.a.position = Vector2(p.x, G.GY + 28)
 	bug_pop = max(0.0, bug_pop - dt)
+	# the caterpillar is part of the street picture, so redraw the street when it moves or is found
+	var bk = "%s|%s|%s" % [G.save.get("bug", {}).get("day", 0), G.save.get("bug", {}).get("found", true), G.save.get("bug", {}).get("x", 0)]
+	if bk != _bug_key:
+		_bug_key = bk
+		bld.queue_redraw()
 
 	for c in cars:
 		c.x += c.dir * c.speed * dt
@@ -314,7 +328,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func tap(wx: float, y: float) -> void:
 	var gy = G.GY
-	if G.bug_hiding() and abs(wx - G.save.bug.x) < 40.0 and abs(y - (G.save.bug.y - 8.0)) < 40.0:
+	if G.bug_hiding() and abs(wx - G.save.bug.x) < 34.0 and abs(y - (G.save.bug.y - 5.0)) < 34.0:
 		bug_pop = 1.6
 		G.find_bug()
 		return
@@ -330,6 +344,9 @@ func tap(wx: float, y: float) -> void:
 		if G.save.cityLevel < g.lvl and abs(wx - g.x) < 110.0 and y > gy - 190.0 and y < gy + 40.0:
 			main.ui.unlock_city(g.lvl)
 			return
+	if wx < 190.0 and y > gy - 214.0 and y < gy - 162.0:
+		main.ui.map_screen()
+		return
 	if abs(wx - G.sign_x) < 130.0 and y > gy - 150.0 and y < gy + 10.0:
 		G.say("✈️ New cities to visit are coming soon!")
 		return
@@ -404,6 +421,13 @@ func _draw_bld(ci: CanvasItem) -> void:
 	var gy = G.GY
 	for b in G.places:
 		Art.draw_place(ci, b, G.place_locked(b))
+	# today's caterpillar: small, still, and drawn before the pavement, lamps and trees,
+	# so those can cover part of it. People always walk in front of it.
+	if not title_mode and G.bug_hiding():
+		Art.caterpillar(ci, G.save.bug.x, G.save.bug.y, 0.0, 0.5)
+	# the way to the town map, at the left end of the street
+	Art.rr(ci, 20, gy - 180, 8, 184, 3, Color("#8d6748"))
+	Art.sign_board(ci, 24 + Art.txt_w("⬅ 🗺️ Town Map", 17) * 0.5, gy - 188, "⬅ 🗺️ Town Map")
 	# pavement and road
 	ci.draw_rect(Rect2(-3000, gy, G.world_w + 6000, 64), Color("#e6dfd2"))
 	ci.draw_rect(Rect2(-3000, gy + 64, G.world_w + 6000, 8), Color("#bdb5a6"))
@@ -470,9 +494,7 @@ func _draw_over(ci: CanvasItem) -> void:
 	if G.save.has("bug") and G.save.bug.day == G.save.day:
 		var bx: float = G.save.bug.x
 		var by: float = G.save.bug.y
-		if not G.save.bug.found:
-			Art.caterpillar(ci, bx, by, t, 0.8)
-		elif bug_pop > 0.0:
+		if G.save.bug.found and bug_pop > 0.0:
 			var k = 1.0 - bug_pop / 1.6
 			Art.caterpillar(ci, bx, by - k * 50.0, t * 3.0, 0.8 + k * 0.8)
 			for i in 6:

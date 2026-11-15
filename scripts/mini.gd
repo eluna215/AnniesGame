@@ -29,7 +29,7 @@ func _ready() -> void:
 
 func begin(id: String) -> void:
 	gid = id
-	badge.visible = G.JOB_LOOK.has(id)
+	badge.visible = G.has_uniform(id)
 	badge.queue_redraw()
 	game = PartyGames.make(id) if id.begins_with("p_") else Games.make(id)
 	vw = get_viewport_rect().size.x

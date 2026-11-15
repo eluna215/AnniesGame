@@ -1,0 +1,717 @@
+extends RefCounted
+## More mini games (games.gd was getting long). Same rules as there: each game is a small
+## class with init / update / draw / down. games.gd's make() hands these out by id.
+
+const Art = preload("res://scripts/art.gd")
+const Games = preload("res://scripts/games.gd")
+
+static func make(id: String):
+	match id:
+		"teacher":
+			return Teach.new()
+		"rhythm":
+			return Rhythm.new()
+		"shelf":
+			return Shelf.new()
+		"mailsort", "healthy", "coinsort":
+			return Sort.new(id)
+		"clue", "cavity", "chick":
+			return OddOne.new(id)
+		"ladder":
+			return Order.new()
+	return null
+
+
+# ------------------------------------------------- teacher: check the sums
+# Each sum is shown as dots and numbers. Is the answer on the board right or wrong?
+
+class Teach extends Games.Game:
+	var lv := 0
+	var a := 1
+	var b := 1
+	var minus := false
+	var shown := 2
+	var right := true
+	var lock := 0.0
+	var picked := -1
+
+	func _init() -> void:
+		title = "Teacher"
+		how = "A pupil wrote a sum on the board. Count the dots to check it, then tap Right or Wrong!\nEasy: adding small numbers.  Medium: adding and taking away.  Hard: only dots, so count carefully."
+		hat = "teacher"
+		pay = 4.0
+		time = 45.0
+
+	func init() -> void:
+		lv = G.level("teacher")
+		gen()
+
+	func answer() -> int:
+		return a - b if minus else a + b
+
+	func gen() -> void:
+		picked = -1
+		var top = [5, 9, 10][lv]
+		a = randi_range(1, top)
+		b = randi_range(1, top)
+		minus = lv > 0 and randf() < 0.45
+		if minus and a < b:
+			var tmp = a
+			a = b
+			b = tmp
+		right = randf() < 0.5
+		shown = answer()
+		if not right:
+			var off = [-2, -1, 1, 2]
+			off.shuffle()
+			for o in off:
+				if answer() + o >= 0:
+					shown = answer() + o
+					break
+
+	func btn(i: int) -> Dictionary:
+		return {"x": cx() - 214.0 + i * 228.0, "y": 388.0, "w": 200.0, "h": 104.0}
+
+	func update(dt: float) -> void:
+		if lock > 0.0:
+			lock -= dt
+			if lock <= 0.0:
+				gen()
+
+	func down(x: float, y: float) -> void:
+		if lock > 0.0:
+			return
+		for i in 2:
+			if Art.hit(btn(i), x, y):
+				picked = i
+				if (i == 0) == right:
+					good(x, y - 40)
+					lock = 0.5
+				else:
+					time -= 4.0
+					bad(x, y - 40, "-4 seconds!")
+					lock = 1.6
+
+	## A group of dots, five to a row, centred on (x, y).
+	func dots(ci: CanvasItem, n: int, x: float, y: float, col: Color) -> void:
+		var rows = int(ceil(n / 5.0))
+		for i in n:
+			var r = i / 5
+			var in_row = min(5, n - r * 5)
+			var px = x + ((i % 5) - (in_row - 1) * 0.5) * 25.0
+			var py = y + (r - (rows - 1) * 0.5) * 25.0
+			Art.circ(ci, px, py, 10, col)
+
+	func draw(ci: CanvasItem) -> void:
+		bg(ci, Color("#cfe0ff"))
+		Art.rr(ci, cx() - 330, 84, 660, 276, 26, Color("#a8713f"))
+		Art.rr(ci, cx() - 314, 100, 628, 244, 14, Color("#2f6b4f"))
+		var show_nums = lv < 2
+		var lx = cx() - 226.0
+		var rx = cx() - 46.0
+		dots(ci, a, lx, 176, Color("#ffd93d"))
+		dots(ci, b, rx, 176, Color("#8fd3ff"))
+		if show_nums:
+			Art.txt(ci, str(a), lx, 262, 50, Color.WHITE)
+			Art.txt(ci, str(b), rx, 262, 50, Color.WHITE)
+		else:
+			Art.txt(ci, "?", lx, 262, 40, Color(1, 1, 1, 0.5))
+			Art.txt(ci, "?", rx, 262, 40, Color(1, 1, 1, 0.5))
+		var oy = 262.0 if show_nums else 176.0
+		Art.txt(ci, "-" if minus else "+", (lx + rx) * 0.5, oy, 50, Color.WHITE)
+		Art.txt(ci, "=", cx() + 86, 218, 60, Color.WHITE)
+		Art.txt(ci, str(shown), cx() + 204, 216, 96, Color("#fff3b0"))
+		if lock > 0.0 and picked >= 0 and (picked == 0) != right:
+			# after a wrong answer, show what the sum really makes
+			Art.txt(ci, "It makes %d" % answer(), cx() + 204, 310, 22, Color("#ffb3b3"))
+		for i in 2:
+			var col = Color.WHITE
+			if picked >= 0:
+				if (i == 0) == right:
+					col = Color("#8fe39a")
+				elif i == picked:
+					col = Color("#ff9a9a")
+			var r = btn(i)
+			Art.button(ci, r, col)
+			var m = Vector2(r.x + 46, r.y + r.h * 0.5)
+			if i == 0:
+				ci.draw_line(m + Vector2(-14, 0), m + Vector2(-4, 12), Color("#3fae55"), 8.0, true)
+				ci.draw_line(m + Vector2(-4, 12), m + Vector2(16, -14), Color("#3fae55"), 8.0, true)
+			else:
+				ci.draw_line(m + Vector2(-13, -13), m + Vector2(13, 13), Color("#ff6b6b"), 8.0, true)
+				ci.draw_line(m + Vector2(-13, 13), m + Vector2(13, -13), Color("#ff6b6b"), 8.0, true)
+			Art.txt(ci, "Right" if i == 0 else "Wrong", r.x + 126, r.y + r.h * 0.5, 30, Color("#444455"))
+
+
+# --------------------------------------------------- dance floor: the beat
+# Notes slide down four lanes. Tap the lane's pad just as a note reaches the line.
+
+class Rhythm extends Games.Game:
+	const COLS := ["#ff6b6b", "#4d96ff", "#6bcb77", "#ffd93d"]
+	const TUNE := [60, 62, 64, 67, 64, 62, 60, 67, 69, 67, 64, 62, 64, 67, 72, 67]
+	const TOP_Y := 96.0
+	const HIT_Y := 404.0
+	var lv := 0
+	var lanes := 4
+	var speed := 200.0
+	var gap := 0.8
+	var window := 56.0
+	var notes := []        # [{lane, y, hit, miss, tone}]
+	var spawn_t := 1.0
+	var combo := 0
+	var best := 0
+	var flash := {}        # lane -> seconds of glow left
+	var tune_i := 0
+	var last_lane := -1
+
+	func _init() -> void:
+		title = "Dance Beat"
+		how = "Notes slide down to the line. Tap the pad with the same colour just as the note gets there!\nEasy: slow, three pads.  Medium: faster, four pads.  Hard: fast, with two notes at once."
+		job = false
+		fun = 40
+		pay = 1.0
+		max_pay = 45
+		time = 45.0
+
+	func init() -> void:
+		lv = G.level("rhythm")
+		lanes = 3 if lv == 0 else 4
+		speed = [165.0, 235.0, 320.0][lv]
+		gap = [1.1, 0.74, 0.5][lv]
+		window = [62.0, 54.0, 48.0][lv]
+
+	func lane_x(i: int) -> float:
+		return cx() + (i - (lanes - 1) * 0.5) * 118.0
+
+	func pad(i: int) -> Dictionary:
+		return {"x": lane_x(i) - 52.0, "y": HIT_Y + 34.0, "w": 104.0, "h": 78.0}
+
+	func _spawn(lane: int) -> void:
+		notes.append({"lane": lane, "y": TOP_Y, "hit": 0.0, "miss": false, "tone": TUNE[tune_i % TUNE.size()]})
+		tune_i += 1
+
+	func update(dt: float) -> void:
+		for k in flash.keys():
+			flash[k] -= dt
+			if flash[k] <= 0.0:
+				flash.erase(k)
+		spawn_t -= dt
+		# stop sending notes near the end, so the last ones can still be played
+		if spawn_t <= 0.0 and time > (HIT_Y - TOP_Y) / speed + 0.4:
+			var lane = randi() % lanes
+			if lane == last_lane and randf() < 0.6:
+				lane = (lane + 1 + randi() % (lanes - 1)) % lanes
+			last_lane = lane
+			_spawn(lane)
+			if lv == 2 and randf() < 0.22:
+				_spawn((lane + 1 + randi() % (lanes - 1)) % lanes)
+			spawn_t = gap * (0.5 if lv > 0 and randf() < 0.25 else 1.0)
+		for n in notes:
+			if n.hit > 0.0:
+				n.hit += dt
+			else:
+				n.y += speed * dt
+				if not n.miss and n.y > HIT_Y + window:
+					n.miss = true
+					combo = 0
+		notes = notes.filter(func(n): return n.hit < 0.3 and n.y < 600.0)
+
+	func down(x: float, y: float) -> void:
+		if y < 110.0:
+			return
+		var lane = -1
+		for i in lanes:
+			if abs(x - lane_x(i)) < 59.0:
+				lane = i
+		if lane < 0:
+			return
+		# the note in this lane that is closest to the line
+		var pick = null
+		for n in notes:
+			if n.lane == lane and n.hit == 0.0 and not n.miss and abs(n.y - HIT_Y) <= window:
+				if pick == null or abs(n.y - HIT_Y) < abs(pick.y - HIT_Y):
+					pick = n
+		if pick == null:
+			combo = 0
+			Snd.sfx("tap")
+			return
+		pick.hit = 0.001
+		score += 1
+		combo += 1
+		best = max(best, combo)
+		flash[lane] = 0.2
+		Snd.tone(Snd.midi(pick.tone), 0.28, "tri", 0.3)
+		if combo > 0 and combo % 5 == 0:
+			pop(cx(), 190, "%d in a row! 🎉" % combo, Color("#ffd93d"))
+
+	func draw(ci: CanvasItem) -> void:
+		bg(ci, Color("#1d1b3a"))
+		for k in 4:
+			var bx = cx() + (k - 1.5) * 260.0 + sin(t * 1.3 + k) * 60.0
+			Art.polyf(ci, [cx(), 70, bx - 70, 560, bx + 70, 560], Color(Color(COLS[k]), 0.08))
+		for i in lanes:
+			var x = lane_x(i)
+			var col = Color(COLS[i])
+			Art.rr(ci, x - 52, TOP_Y - 18, 104, HIT_Y - TOP_Y + 40, 18, Color(col, 0.13))
+			# the ring to hit
+			ci.draw_arc(Vector2(x, HIT_Y), 34.0, 0.0, TAU, 40, Color(col, 0.9), 5.0, true)
+			if flash.has(i):
+				Art.circ(ci, x, HIT_Y, 44, Color(col, 0.45))
+			var p = pad(i)
+			Art.button(ci, p, col.lightened(0.2) if flash.has(i) else col)
+		Art.rr(ci, lane_x(0) - 60, HIT_Y - 2, lane_x(lanes - 1) - lane_x(0) + 120, 4, 2, Color(1, 1, 1, 0.35))
+		for n in notes:
+			var col = Color(COLS[n.lane])
+			var x = lane_x(n.lane)
+			if n.hit > 0.0:
+				var k = n.hit / 0.3
+				ci.draw_arc(Vector2(x, HIT_Y), 30.0 + k * 34.0, 0.0, TAU, 40, Color(1, 1, 1, 1.0 - k), 6.0, true)
+			else:
+				var a = 0.35 if n.miss else 1.0
+				Art.circ(ci, x, n.y, 30, Color(col.darkened(0.25), a))
+				Art.circ(ci, x, n.y, 25, Color(col, a))
+				Art.circ(ci, x - 8, n.y - 8, 7, Color(1, 1, 1, 0.5 * a))
+		if combo >= 3:
+			Art.txt(ci, "🔥 %d in a row" % combo, cx(), 84, 22, Color("#ffd93d"))
+		elif score == 0 and t < 6.0:
+			Art.txt(ci, "Tap a pad when its note reaches the ring!", cx(), 84, 20, Color.WHITE)
+		# the dancers, when there is room beside the lanes
+		if vw > 860.0:
+			var me = G.me()
+			if not me.is_empty():
+				Art.draw_char(ci, me, Art.xf(cx() - 360, 500, 1.3, 1.0 if sin(t * 4.0) > 0.0 else -1.0), {"walk": t * 9.0})
+				ci.draw_set_transform_matrix(Transform2D())
+			var p2 = G.my_pet()
+			if not p2.is_empty():
+				Art.draw_pet(ci, p2, Art.xf(cx() + 360, 500, 1.4, -1.0), {"walk": t * 10.0})
+				ci.draw_set_transform_matrix(Transform2D())
+
+
+# ------------------------------------------ librarian: shelve in the pattern
+# A card shows a row of books. Tap the books from the pile in the same order.
+
+class Shelf extends Games.Game:
+	const BOOKS := ["#ff6b6b", "#4d96ff", "#ffd93d", "#6bcb77", "#9b5de5", "#ff9f43"]
+	var pattern := []
+	var pile := []         # [{c, used}]
+	var placed := 0
+	var lock := 0.0
+	var shake := 0.0
+	var wrong := -1
+
+	func _init() -> void:
+		title = "Book Order"
+		how = "The card at the top shows a row of books. Tap the books in the pile in the same order to fill the shelf!\nThe rows get longer. A wrong book costs a little time."
+		pay = 5.0
+		time = 55.0
+
+	func init() -> void:
+		new_round()
+
+	func new_round() -> void:
+		var n = min(6, 3 + score / 2)
+		var kinds = min(BOOKS.size(), 3 + score / 3)
+		pattern = []
+		for i in n:
+			pattern.append(randi() % kinds)
+		if pattern.all(func(c): return c == pattern[0]):
+			pattern[n - 1] = (pattern[0] + 1) % kinds
+		pile = []
+		for c in pattern:
+			pile.append({"c": c, "used": false})
+		for i in 2:
+			pile.append({"c": randi() % kinds, "used": false})
+		pile.shuffle()
+		placed = 0
+		wrong = -1
+
+	func book(ci: CanvasItem, c: int, x: float, y: float, w: float, h: float, a := 1.0) -> void:
+		var col = Color(BOOKS[c])
+		Art.rr(ci, x - w * 0.5, y - h, w, h, 6, Color(col.darkened(0.2), a))
+		Art.rr(ci, x - w * 0.5 + 3, y - h + 3, w - 6, h - 6, 4, Color(col, a))
+		Art.rr(ci, x - w * 0.5 + 8, y - h + 14, w - 16, 6, 3, Color(1, 1, 1, 0.7 * a))
+		Art.rr(ci, x - w * 0.5 + 8, y - h + 26, w - 16, 6, 3, Color(1, 1, 1, 0.45 * a))
+
+	func pile_rect(i: int) -> Dictionary:
+		return {"x": cx() + (i - (pile.size() - 1) * 0.5) * 82.0 - 36.0, "y": 398.0, "w": 72.0, "h": 108.0}
+
+	func update(dt: float) -> void:
+		shake = max(0.0, shake - dt)
+		if lock > 0.0:
+			lock -= dt
+			if lock <= 0.0:
+				new_round()
+
+	func down(x: float, y: float) -> void:
+		if lock > 0.0:
+			return
+		for i in pile.size():
+			if not pile[i].used and Art.hit(pile_rect(i), x, y):
+				if pile[i].c == pattern[placed]:
+					pile[i].used = true
+					placed += 1
+					Snd.sfx("pop")
+					if placed == pattern.size():
+						good(cx(), 250)
+						lock = 0.9
+				else:
+					time -= 3.0
+					wrong = i
+					shake = 0.35
+					bad(x, y - 40, "-3 seconds!")
+				return
+
+	func draw(ci: CanvasItem) -> void:
+		bg(ci, Color("#f3e4cf"))
+		var n = pattern.size()
+		# the pattern card
+		var cw = n * 50.0 + 60.0
+		Art.rr(ci, cx() - cw * 0.5, 84, cw, 112, 18, Color.WHITE)
+		Art.txt(ci, "Copy this row:", cx(), 102, 16, Color("#8a8aa0"))
+		for i in n:
+			book(ci, pattern[i], cx() + (i - (n - 1) * 0.5) * 50.0, 186, 40, 66)
+		# the shelf being filled
+		var sw = n * 66.0 + 40.0
+		Art.rr(ci, cx() - sw * 0.5, 212, sw, 132, 10, Color("#c98f5a"))
+		Art.rr(ci, cx() - sw * 0.5 + 10, 222, sw - 20, 104, 6, Color("#8d6748"))
+		Art.rr(ci, cx() - sw * 0.5, 326, sw, 18, 6, Color("#b07a4a"))
+		for i in n:
+			var x = cx() + (i - (n - 1) * 0.5) * 66.0
+			if i < placed:
+				book(ci, pattern[i], x, 326, 54, 92)
+			else:
+				Art.rr(ci, x - 27, 234, 54, 92, 6, Color(1, 1, 1, 0.5 if i == placed else 0.16))
+				if i == placed:
+					Art.txt(ci, "?", x, 280, 30, Color("#8d6748"))
+		Art.txt(ci, "Tap the book that comes next", cx(), 372, 18, Color("#8a8aa0"))
+		for i in pile.size():
+			var r = pile_rect(i)
+			if pile[i].used:
+				Art.rr(ci, r.x, r.y, r.w, r.h, 8, Color(0, 0, 0, 0.06))
+				continue
+			var sx = sin(shake * 70.0) * 7.0 if (i == wrong and shake > 0.0) else 0.0
+			book(ci, pile[i].c, r.x + r.w * 0.5 + sx, r.y + r.h, r.w, r.h)
+
+
+# ------------------------------------------------ sorting: tap the right bin
+# Used by the mail carrier (letters), the doctor (food) and the bank teller (coins).
+
+class Sort extends Games.Game:
+	const MAIL_COLS := ["#ff6b6b", "#4d96ff", "#ffd93d", "#6bcb77"]
+	const GOOD_FOOD := ["🍎", "🥕", "🥦", "🍌", "🍇", "🥛", "🍓", "🥬", "🍊", "🥚", "🐟", "🍅"]
+	const TREATS := ["🍩", "🍭", "🍬", "🍫", "🍰", "🧁", "🍪", "🍦"]
+	const COINS := [1, 2, 5, 10]
+	const COIN_COL := {1: "#d99a5b", 2: "#c9d3e0", 5: "#ffd23f", 10: "#ffb400"}
+	var kind := "mailsort"
+	var item := {}         # {bin, pic}
+	var slide := 0.0
+	var lock := 0.0
+	var wrong := -1
+	var shake := 0.0
+
+	func _init(k: String) -> void:
+		kind = k
+		pay = 3.0
+		time = 45.0
+		match k:
+			"mailsort":
+				title = "Sort the Mail"
+				how = "Every letter has a coloured stamp. Tap the mailbox with the same colour!\nA wrong mailbox costs a little time."
+				hat = "mail"
+			"healthy":
+				title = "Healthy or Treat?"
+				how = "Help the patients eat well! Is the food good for you every day, or just a treat?\nTap the right basket."
+				hat = "doctor"
+			"coinsort":
+				title = "Coin Sorting"
+				how = "The coins are all mixed up. Tap the jar with the same number as the coin!\nA wrong jar costs a little time."
+
+	func init() -> void:
+		next()
+
+	func bins() -> int:
+		match kind:
+			"healthy":
+				return 2
+			"coinsort":
+				return 4
+		return 3 if score < 6 else 4
+
+	func next() -> void:
+		var last = item.get("bin", -1)
+		var b = randi() % bins()
+		if b == last and randf() < 0.6:
+			b = (b + 1) % bins()
+		item = {"bin": b, "pic": ""}
+		if kind == "healthy":
+			item.pic = (GOOD_FOOD if b == 0 else TREATS).pick_random()
+		slide = 0.0
+		wrong = -1
+
+	func bin_rect(i: int) -> Dictionary:
+		var n = bins()
+		var w = 150.0 if n <= 3 else 132.0
+		return {"x": cx() + (i - (n - 1) * 0.5) * (w + 14.0) - w * 0.5, "y": 352.0, "w": w, "h": 150.0}
+
+	func update(dt: float) -> void:
+		slide = min(1.0, slide + dt * 4.0)
+		shake = max(0.0, shake - dt)
+		if lock > 0.0:
+			lock -= dt
+			if lock <= 0.0:
+				next()
+
+	func down(x: float, y: float) -> void:
+		if lock > 0.0:
+			return
+		for i in bins():
+			if Art.hit(bin_rect(i), x, y):
+				if i == item.bin:
+					good(x, y - 60)
+					lock = 0.3
+				else:
+					time -= 3.0
+					wrong = i
+					shake = 0.35
+					bad(x, y - 60, "-3 seconds!")
+				return
+
+	func coin(ci: CanvasItem, v: int, x: float, y: float, r: float) -> void:
+		var c = Color(COIN_COL[v])
+		Art.circ(ci, x, y + r * 0.1, r, c.darkened(0.3))
+		Art.circ(ci, x, y, r, c)
+		Art.circ(ci, x, y, r * 0.78, c.lightened(0.25))
+		Art.txt(ci, str(v), x, y, int(r * 0.95), Color("#5a4420"))
+
+	func draw(ci: CanvasItem) -> void:
+		bg(ci, {"mailsort": Color("#cfe6ff"), "healthy": Color("#d9f4f1"), "coinsort": Color("#e6efe2")}[kind])
+		ci.draw_rect(Rect2(-200, 330, vw + 400, 2000), Color(0, 0, 0, 0.06))
+		# the thing to sort, sliding in from the top
+		var iy = lerp(40.0, 200.0, slide)
+		var a = 1.0 - clamp(lock / 0.3, 0.0, 1.0) if lock > 0.0 else 1.0
+		match kind:
+			"mailsort":
+				Art.rr(ci, cx() - 110, iy - 66, 220, 132, 12, Color(1, 1, 1, a))
+				Art.polyf(ci, [cx() - 110, iy - 56, cx(), iy + 6, cx() + 110, iy - 56, cx() + 110, iy - 62, cx() - 110, iy - 62], Color(0.91, 0.93, 0.96, a))
+				Art.rr(ci, cx() + 40, iy - 52, 56, 56, 8, Color(Color(MAIL_COLS[item.bin]), a))
+				Art.rr(ci, cx() + 48, iy - 44, 40, 40, 5, Color(1, 1, 1, 0.45 * a))
+				for k in 3:
+					Art.rr(ci, cx() - 88, iy + 20 + k * 13, 100 - k * 20, 6, 3, Color(0.79, 0.83, 0.88, a))
+			"healthy":
+				Art.circ(ci, cx(), iy, 74, Color(1, 1, 1, a))
+				Art.txt(ci, item.pic, cx(), iy, 84, Color(1, 1, 1, a))
+			"coinsort":
+				if a > 0.5:
+					coin(ci, COINS[item.bin], cx(), iy, 62)
+		Art.txt(ci, {"mailsort": "Which mailbox?", "healthy": "Good every day, or a treat?", "coinsort": "Which jar?"}[kind], cx(), 312, 20, Color("#667"))
+		for i in bins():
+			var r = bin_rect(i)
+			var sx = sin(shake * 70.0) * 7.0 if (i == wrong and shake > 0.0) else 0.0
+			var mx = r.x + r.w * 0.5 + sx
+			match kind:
+				"mailsort":
+					var col = Color(MAIL_COLS[i])
+					Art.rr(ci, mx - 8, r.y + 100, 16, 50, 4, Color("#8d6748"))
+					Art.rr(ci, mx - r.w * 0.5 + 8, r.y + 8, r.w - 16, 100, 30, col.darkened(0.2))
+					Art.rr(ci, mx - r.w * 0.5 + 8, r.y + 4, r.w - 16, 98, 30, col)
+					Art.rr(ci, mx - 34, r.y + 40, 68, 12, 6, col.darkened(0.45))
+				"healthy":
+					var col = Color("#8fe39a") if i == 0 else Color("#ffb3d1")
+					Art.rr(ci, mx - r.w * 0.5, r.y + 5, r.w, r.h - 10, 26, col.darkened(0.2))
+					Art.rr(ci, mx - r.w * 0.5, r.y, r.w, r.h - 10, 26, col)
+					Art.txt(ci, "🥦" if i == 0 else "🍭", mx, r.y + 52, 50, Color.WHITE)
+					Art.txt(ci, "Good for you" if i == 0 else "Just a treat", mx, r.y + 112, 17, Color("#444455"))
+				"coinsort":
+					Art.rr(ci, mx - r.w * 0.5 + 10, r.y + 26, r.w - 20, r.h - 30, 22, Color(1, 1, 1, 0.75))
+					Art.rr(ci, mx - r.w * 0.5 + 22, r.y + 10, r.w - 44, 22, 8, Color("#b07a4a"))
+					coin(ci, COINS[i], mx, r.y + 92, 30)
+
+
+# -------------------------------------------- spot the one that is different
+# Used by the police officer, the dentist and the farmer.
+
+class OddOne extends Games.Game:
+	const SETS := {
+		"clue": [["🚗", "🚙"], ["👟", "👞"], ["🧢", "🎩"], ["🐕", "🐈"], ["🌲", "🌳"], ["⚽", "🏀"], ["🍎", "🍏"], ["🔑", "🔒"]],
+		"cavity": [["🦷", "🍬"], ["🦷", "🍭"], ["🦷", "🍫"], ["🦷", "🍩"]],
+		"chick": [["🐔", "🐤"], ["🐑", "🐐"], ["🐄", "🐖"], ["🌽", "🥕"]],
+	}
+	var kind := "clue"
+	var cols := 2
+	var rows := 2
+	var pics := []
+	var odd := 0
+	var lock := 0.0
+	var wrong := -1
+	var shake := 0.0
+
+	func _init(k: String) -> void:
+		kind = k
+		pay = 4.0
+		time = 45.0
+		match k:
+			"clue":
+				title = "Spot the Clue"
+				how = "One picture is different from all the others. That's the clue! Tap it.\nThe more you find, the more pictures there are."
+			"cavity":
+				title = "Find the Candy"
+				how = "A sweet is hiding among the teeth. Tap it before it makes a cavity!\nThe more you find, the more teeth there are."
+				hat = "doctor"
+			"chick":
+				title = "Lost on the Farm"
+				how = "One animal has wandered into the wrong group. Tap the one that is different!"
+
+	func init() -> void:
+		gen()
+
+	func gen() -> void:
+		var size = [[2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4]][min(5, score / 2)]
+		cols = size[0]
+		rows = size[1]
+		var s = SETS[kind].pick_random()
+		pics = []
+		for i in cols * rows:
+			pics.append(s[0])
+		odd = randi() % pics.size()
+		pics[odd] = s[1]
+		wrong = -1
+
+	func cell(i: int) -> Dictionary:
+		var sz = min(104.0, min(400.0 / rows, (min(vw, 760.0) - 60.0) / cols)) - 8.0
+		var step = sz + 8.0
+		return {"x": cx() + ((i % cols) - cols * 0.5) * step + 4.0, "y": 300.0 + ((i / cols) - rows * 0.5) * step + 4.0, "w": sz, "h": sz}
+
+	func update(dt: float) -> void:
+		shake = max(0.0, shake - dt)
+		if lock > 0.0:
+			lock -= dt
+			if lock <= 0.0:
+				gen()
+
+	func down(x: float, y: float) -> void:
+		if lock > 0.0:
+			return
+		for i in pics.size():
+			if Art.hit(cell(i), x, y):
+				if i == odd:
+					good(x, y - 40)
+					lock = 0.5
+				else:
+					time -= 3.0
+					wrong = i
+					shake = 0.35
+					bad(x, y - 40, "-3 seconds!")
+				return
+
+	func draw(ci: CanvasItem) -> void:
+		bg(ci, {"clue": Color("#dfe6ff"), "cavity": Color("#d9f7f4"), "chick": Color("#e3f5cf")}[kind])
+		Art.txt(ci, "Which one is different?", cx(), 84, 20, Color("#667"))
+		for i in pics.size():
+			var r = cell(i)
+			var sx = sin(shake * 70.0) * 6.0 if (i == wrong and shake > 0.0) else 0.0
+			var b = {"x": r.x + sx, "y": r.y, "w": r.w, "h": r.h}
+			var col = Color.WHITE
+			if lock > 0.0 and i == odd:
+				col = Color("#8fe39a")
+			elif i == wrong and shake > 0.0:
+				col = Color("#ffb3b3")
+			Art.button(ci, b, col)
+			Art.txt(ci, pics[i], b.x + b.w * 0.5, b.y + b.h * 0.5, int(b.w * 0.56), Color.WHITE)
+
+
+# --------------------------------------------- firefighter: climb the ladder
+# Tap the numbers in order, 1 2 3..., and the ladder rises to the kitten.
+
+class Order extends Games.Game:
+	var nums := []         # [{n, slot, done}]
+	var next_n := 1
+	var lock := 0.0
+	var wrong := -1
+	var shake := 0.0
+
+	func _init() -> void:
+		title = "Climb the Ladder"
+		how = "A kitten is stuck up high! Tap the numbers in order, starting from 1, to climb the ladder.\nA wrong number costs a little time."
+		hat = "fire"
+		pay = 5.0
+		time = 50.0
+
+	func init() -> void:
+		gen()
+
+	func gen() -> void:
+		var n = min(9, 4 + score)
+		var slots = range(9)
+		slots.shuffle()
+		nums = []
+		for i in n:
+			nums.append({"n": i + 1, "slot": slots[i], "done": false})
+		next_n = 1
+		wrong = -1
+
+	func spot(slot: int) -> Dictionary:
+		var x0 = cx() - 36.0
+		return {"x": x0 + (slot % 3) * 112.0, "y": 130.0 + (slot / 3) * 122.0, "w": 100.0, "h": 100.0}
+
+	func update(dt: float) -> void:
+		shake = max(0.0, shake - dt)
+		if lock > 0.0:
+			lock -= dt
+			if lock <= 0.0:
+				gen()
+
+	func down(x: float, y: float) -> void:
+		if lock > 0.0:
+			return
+		for i in nums.size():
+			var q = nums[i]
+			if not q.done and Art.hit(spot(q.slot), x, y):
+				if q.n == next_n:
+					q.done = true
+					next_n += 1
+					Snd.sfx("pop")
+					if next_n > nums.size():
+						good(cx() - 230, 150)
+						lock = 1.0
+				else:
+					time -= 3.0
+					wrong = i
+					shake = 0.35
+					bad(x, y - 40, "-3 seconds!")
+				return
+
+	func draw(ci: CanvasItem) -> void:
+		bg(ci, Color("#ffe3d6"))
+		ci.draw_rect(Rect2(-200, 500, vw + 400, 2000), Color("#c9d3c0"))
+		# the building, the ladder and the kitten
+		var lx = cx() - 230.0
+		Art.rr(ci, lx + 50, 150, 120, 350, 8, Color("#e0a58a"))
+		for k in 3:
+			Art.rr(ci, lx + 70, 200 + k * 96.0, 34, 44, 6, Color("#bfe9ff"))
+			Art.rr(ci, lx + 116, 200 + k * 96.0, 34, 44, 6, Color("#bfe9ff"))
+		Art.rr(ci, lx + 40, 138, 140, 18, 6, Color("#b5745a"))
+		Art.txt(ci, "😺" if lock > 0.0 else "🙀", lx + 108, 112, 44, Color.WHITE)
+		var n = nums.size()
+		var top = 150.0
+		var step = (500.0 - top) / n
+		var done = next_n - 1
+		Art.rr(ci, lx - 24, top, 8, 500.0 - top, 3, Color("#9aa3ad"))
+		Art.rr(ci, lx + 22, top, 8, 500.0 - top, 3, Color("#9aa3ad"))
+		for i in n:
+			var ry = 500.0 - (i + 0.5) * step
+			Art.rr(ci, lx - 22, ry - 4, 50, 8, 3, Color("#ff6b6b") if i < done else Color("#c9d3e0"))
+		# the firefighter stands on the highest rung climbed so far
+		var fy = 500.0 - max(0.0, done - 0.5) * step
+		Art.draw_char(ci, G.in_uniform("fire"), Art.xf(lx + 2, fy, 0.5))
+		ci.draw_set_transform_matrix(Transform2D())
+		Art.txt(ci, "Tap %d" % next_n if next_n <= n else "Rescued!", cx() + 132, 100, 24, Color("#667"))
+		for i in nums.size():
+			var q = nums[i]
+			var r = spot(q.slot)
+			if q.done:
+				Art.rr(ci, r.x, r.y, r.w, r.h, 50, Color(1, 1, 1, 0.3))
+				continue
+			var sx = sin(shake * 70.0) * 6.0 if (i == wrong and shake > 0.0) else 0.0
+			Art.circ(ci, r.x + 50 + sx, r.y + 54, 48, Color("#e2573f"))
+			Art.circ(ci, r.x + 50 + sx, r.y + 50, 48, Color("#ffb3b3") if (i == wrong and shake > 0.0) else Color("#ff8a6b"))
+			Art.txt(ci, str(q.n), r.x + 50 + sx, r.y + 50, 44, Color.WHITE)

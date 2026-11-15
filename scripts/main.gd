@@ -747,6 +747,8 @@ func _flow() -> void:
 	open_place(G.place("jobs"))
 	await _wait(0.1)
 	await _click("Bank teller")
+	_check("a job with two tasks asks which one to do", _find_btn(ui.modal, "Coin Sorting") != null)
+	await _click("Bank Teller")
 	await _click("Start")
 	_check("Job Center starts the bank teller job", scene == "mini" and mini.gid == "bank")
 	await _wait(0.6)
@@ -796,28 +798,42 @@ func _flow() -> void:
 	G.save["bug"] = {"day": 99999, "x": -9999.0, "y": 0.0, "found": true}
 	G.save["goals"] = {"day": G.save.day, "list": []}
 
-	# mail match: clear all 12 tiles
+	# mail match: the stamps are hidden after a first look; clear all 8 tiles
 	start_game("mail")
 	await _wait(0.2)
+	_check("mail match: every stamp shows for a first look", mini.game.face_up(0) and mini.game.face_up(7))
 	t0 = mini.game.time
-	var wrong_i = (mini.game.target + 1) % 12
+	var wrong_i = (mini.game.target + 1) % 8
 	var wt = mini.game.rect(wrong_i)
 	await _click_at(Vector2(wt.x + 50.0, wt.y + 50.0 + mini.position.y))
-	_check("mail match: a wrong tile costs time", mini.game.time < t0 - 2.5)
-	for i in 12:
+	_check("mail match: a wrong tile costs time and shows what it hides", mini.game.time < t0 - 2.5 and mini.game.face_up(wrong_i))
+	await _wait(1.5)
+	_check("mail match: then the stamps are hidden", not mini.game.face_up(wrong_i) and not mini.game.face_up(mini.game.target))
+	for i in 8:
 		if mini.done:
 			break
 		var mr = mini.game.rect(mini.game.target)
 		await _click_at(Vector2(mr.x + 50.0, mr.y + 50.0 + mini.position.y))
 	await _wait(0.2)
-	_check("mail match: ends when no tiles are left (score %d)" % mini.game.score, mini.done and mini.game.score == 15)
+	_check("mail match: ends when no tiles are left (score %d)" % mini.game.score, mini.done and mini.game.score == 11)
 	await _click("Done")
 
-	# diner: serve one customer, then let the next one leave angry
+	# diner: make one dish from its ingredients, then let the next customer leave angry
 	start_game("chef")
 	await _wait(0.6)
+	var all_there = true
+	for f in mini.game.want:
+		all_there = all_there and mini.game.tray.has(f)
+	_check("diner: everything the dish needs is on the counter (%s)" % mini.game.dish.name, all_there and mini.game.tray.size() == 6)
+	var pat0 = mini.game.patience
+	var extra_i = 0
+	while mini.game.want.has(mini.game.tray[extra_i]):
+		extra_i += 1
+	var xb = mini.game.buttons()[extra_i]
+	await _click_at(Vector2(xb.x + 50.0, xb.y + 50.0 + mini.position.y))
+	_check("diner: a wrong ingredient upsets the customer a little", mini.game.patience < pat0 - 0.15 and mini.game.served.is_empty())
 	for f in mini.game.want.duplicate():
-		var fb = mini.game.buttons()[mini.game.FOODS.find(f)]
+		var fb = mini.game.buttons()[mini.game.tray.find(f)]
 		await _click_at(Vector2(fb.x + 50.0, fb.y + 50.0 + mini.position.y))
 	_check("diner: serving the order makes the customer happy", mini.game.score == 1 and mini.game.state == "happy")
 	await _wait(1.5)
@@ -989,7 +1005,72 @@ func _flow() -> void:
 	mini.finish()
 	await _wait(0.2)
 	await _click("Done")
+
+	# the dance beat game, with its difficulty buttons
+	ui.place_menu(G.place("dance"))
+	await _wait(0.1)
+	await _click("Dance beat")
+	_check("dance beat asks how hard it should be", _find_btn(ui.modal, "Easy") != null and _find_btn(ui.modal, "Hard") != null)
+	await _click("Hard")
+	_check("picking Hard is remembered", G.level("rhythm") == 2)
+	await _click("Easy")
+	await _click("Start")
+	_check("dance beat starts on Easy with three pads", scene == "mini" and mini.gid == "rhythm" and mini.game.lanes == 3)
+	var hit_note = null
+	for i in 200:
+		for nt in mini.game.notes:
+			if nt.hit == 0.0 and abs(nt.y - mini.game.HIT_Y) < 20.0:
+				hit_note = nt
+		if hit_note != null:
+			break
+		await get_tree().process_frame
+	var rp = mini.game.pad(hit_note.lane if hit_note != null else 0)
+	await _click_at(Vector2(rp.x + 50.0, rp.y + 30.0 + mini.position.y))
+	_check("dance beat: tapping a pad as its note reaches the ring scores", mini.game.score == 1 and mini.game.combo == 1)
+	mini.game.notes.clear()
+	await _click_at(Vector2(rp.x + 50.0, rp.y + 30.0 + mini.position.y))
+	_check("dance beat: tapping with no note there breaks the run, without a penalty", mini.game.score == 1 and mini.game.combo == 0)
+	mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	_check("window lights are drawn behind the people in the street", city.lights.get_index() < city.acts.get_index())
 	G.save.clock = 10.0 * 60.0
+
+	# teacher: sums shown as dots and numbers, at three levels
+	G.set_level("teacher", 0)
+	start_game("teacher")
+	await _wait(0.2)
+	_check("teacher (easy): small adding sums with dots", mini.game.lv == 0 and not mini.game.minus and mini.game.a <= 5 and mini.game.b <= 5)
+	var tb = mini.game.btn(0 if mini.game.right else 1)
+	await _click_at(Vector2(tb.x + 50.0, tb.y + 50.0 + mini.position.y))
+	_check("teacher: judging the sum correctly scores", mini.game.score == 1)
+	await _wait(0.8)
+	t0 = mini.game.time
+	tb = mini.game.btn(1 if mini.game.right else 0)
+	await _click_at(Vector2(tb.x + 50.0, tb.y + 50.0 + mini.position.y))
+	_check("teacher: judging it wrongly costs time", mini.game.time < t0 - 3.5 and mini.game.score == 1)
+	mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	G.set_level("teacher", 2)
+	start_game("teacher")
+	await _wait(0.2)
+	var hard_ok = mini.game.lv == 2
+	for i in 30:
+		mini.game.gen()
+		hard_ok = hard_ok and mini.game.answer() >= 0 and mini.game.shown >= 0 and (mini.game.shown == mini.game.answer()) == mini.game.right
+	_check("teacher (hard): 30 sums are all fair (never below zero, wrong ones really wrong)", hard_ok)
+	mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	G.set_level("teacher", 0)
+
+	# walking off the left end of the street opens the town map
+	city.px = 80.0
+	G.move = -1
+	await _wait(0.5)
+	_check("walking all the way left opens the town map", G.modal and ui._screen == "map" and city.px > 60.0)
+	await _click("✖")
 
 	c0 = G.save.coins
 	await _click("🪙 ")
@@ -1040,7 +1121,8 @@ func _flow() -> void:
 	_check("join codes turn back into the same address", Net.read_code(Net.ip_to_code("192.168.1.42") + "QZ") == ["192.168.1.42", "QZ"]
 		and Net.read_code(Net.ip_to_code("10.0.12.7") + "AB") == ["10.0.12.7", "AB"] and Net.read_code("hello") == [] and Net.ip_to_code("192.168.1.42").length() == 4)
 
-	for id in ["trace_abc", "trace_shape", "shapes", "pattern", "sums", "words", "bank", "race", "spell", "teacher", "doctor", "mail", "chef", "cop", "fire", "dentist", "treats", "hide", "dance", "balloons", "lights", "pairs", "icecream", "farm", "fish"]:
+	for id in ["trace_abc", "trace_shape", "shapes", "pattern", "sums", "words", "bank", "race", "spell", "teacher", "doctor", "mail", "chef", "cop", "fire", "dentist", "treats", "hide", "dance", "balloons", "lights", "pairs", "icecream", "farm", "fish",
+			"rhythm", "shelf", "mailsort", "healthy", "coinsort", "clue", "cavity", "chick", "ladder"]:
 		start_game(id)
 		for k in 150:
 			var p = Vector2(randf_range(40.0, 920.0), randf_range(90.0, 530.0))
@@ -1298,7 +1380,7 @@ func _shot(name: String) -> void:
 			city.px = G.place("bank").x
 		"bug":
 			start_city()
-			G.save["bug"] = {"day": G.save.day, "x": G.lamps[1] + 14.0, "y": G.GY - 62.0, "found": false}
+			G.save["bug"] = {"day": G.save.day, "x": G.lamps[1] + 36.0, "y": G.GY - 50.0, "found": false}
 			city.px = G.lamps[1] - 120.0
 		"bug2":
 			start_city()
@@ -1420,6 +1502,32 @@ func _shot(name: String) -> void:
 		"intro":
 			start_city()
 			ui.game_intro("fire")
+		"intro_teacher":
+			start_city()
+			ui.game_intro("teacher")
+		"intro_rhythm":
+			start_city()
+			ui.game_intro("rhythm")
+		"jobpick":
+			start_city()
+			ui.job_pick("🩺 Doctor", "doctor")
+		"menu_dance":
+			start_city()
+			G.save.clock = 22.0 * 60.0
+			ui.place_menu(G.place("dance"))
+		"teacher_hard":
+			start_city()
+			G.set_level("teacher", 2)
+			start_game("teacher")
+			wait = 1.0
+		"rhythm_hard":
+			start_city()
+			G.set_level("rhythm", 2)
+			start_game("rhythm")
+			wait = 3.4
+		"left":
+			start_city()
+			city.px = 70.0
 		_:
 			if name.begins_with("game_"):
 				start_city()

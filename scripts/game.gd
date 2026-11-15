@@ -133,21 +133,35 @@ const TREAT_COST := 5
 
 # What you can do inside each place: [button label, mini game id]
 const PLACE_GAMES := {
-	"bank": [["🏦 Work as a bank teller", "bank"]],
+	"bank": [["🏦 Bank teller: count out coins", "bank"], ["🪙 Bank teller: sort the coins", "coinsort"]],
 	"track": [["🏁 Start a race", "race"]],
-	"library": [["📚 Work as a librarian", "pairs"]],
+	"library": [["📚 Librarian: find the pairs", "pairs"], ["📖 Librarian: shelve in order", "shelf"]],
 	"icecream": [["🍦 Work at the ice cream stand", "icecream"]],
-	"farm": [["🚜 Work as a farmer", "farm"]],
+	"farm": [["🚜 Farmer: pick the veggies", "farm"], ["🐤 Farmer: find the lost chick", "chick"]],
 	"beach": [["🎣 Go fishing", "fish"]],
-	"post": [["📬 Work as a mail carrier", "mail"]],
+	"post": [["📬 Mail carrier: match the stamps", "mail"], ["📮 Mail carrier: sort the mail", "mailsort"]],
 	"cafe": [["🍔 Work as a chef", "chef"]],
 	"park": [["🦴 Treat catch", "treats"], ["🙈 Hide and seek", "hide"]],
-	"dance": [["💃 Dance party", "dance"]],
-	"hospital": [["🩺 Work as a doctor", "doctor"]],
-	"dentist": [["🦷 Work as a dentist", "dentist"]],
-	"police": [["🚓 Work as a police officer", "cop"]],
-	"fire": [["🚒 Work as a firefighter", "fire"]],
+	"dance": [["💃 Dance party: copy the moves", "dance"], ["🎵 Dance beat: tap in time", "rhythm"]],
+	"hospital": [["🩺 Doctor: help the patients", "doctor"], ["🥦 Doctor: healthy or treat?", "healthy"]],
+	"dentist": [["🦷 Dentist: clean the teeth", "dentist"], ["🍬 Dentist: find the candy", "cavity"]],
+	"police": [["🚓 Police officer: on patrol", "cop"], ["🔍 Police officer: spot the clue", "clue"]],
+	"fire": [["🚒 Firefighter: put out fires", "fire"], ["🪜 Firefighter: climb the ladder", "ladder"]],
 }
+
+# Jobs with more than one task: the first is the job's own id, the rest are extra mini games.
+const JOB_TASKS := {
+	"mail": ["mail", "mailsort"], "pairs": ["pairs", "shelf"], "bank": ["bank", "coinsort"],
+	"doctor": ["doctor", "healthy"], "dentist": ["dentist", "cavity"], "cop": ["cop", "clue"],
+	"fire": ["fire", "ladder"], "farm": ["farm", "chick"],
+}
+# Which job each extra mini game belongs to (for the uniform).
+const JOB_OF := {"mailsort": "mail", "shelf": "pairs", "coinsort": "bank", "healthy": "doctor",
+	"cavity": "dentist", "clue": "cop", "ladder": "fire", "chick": "farm"}
+
+# Mini games that ask how hard they should be: 0 = easy, 1 = medium, 2 = hard.
+const LEVELED := ["teacher", "rhythm"]
+const LEVEL_NAMES := ["🌱 Easy", "🌟 Medium", "🚀 Hard"]
 
 # Every job, listed at the Job Center: [button label, mini game id, city level needed]
 const JOBS := [
@@ -325,9 +339,23 @@ func is_school_game(id: String) -> bool:
 ## The active character dressed for a job. Outside a job this is just the character.
 func in_uniform(gid: String) -> Dictionary:
 	var c = me().duplicate()
-	for k in JOB_LOOK.get(gid, {}):
-		c[k] = JOB_LOOK[gid][k]
+	var look = JOB_LOOK.get(JOB_OF.get(gid, gid), {})
+	for k in look:
+		c[k] = look[k]
 	return c
+
+func has_uniform(gid: String) -> bool:
+	return JOB_LOOK.has(JOB_OF.get(gid, gid))
+
+## How hard a mini game is set to: 0 easy, 1 medium, 2 hard.
+func level(gid: String) -> int:
+	return clamp(int(save.get("levels", {}).get(gid, 0)), 0, 2)
+
+func set_level(gid: String, lv: int) -> void:
+	if not save.has("levels"):
+		save["levels"] = {}
+	save.levels[gid] = clamp(lv, 0, 2)
+	save_game()
 
 # --------------------------------------------- the daily hidden caterpillar
 
@@ -346,19 +374,25 @@ func bug_spots() -> Array:
 	var lim = max_x()
 	for i in lamps.size():
 		if lamps[i] < lim:
-			# in the leaves of a little tree, or on top of a street lamp
-			out.append(Vector2(lamps[i] - 4.0, GY - 66.0) if i % 2 == 1 else Vector2(lamps[i], GY - 172.0))
+			if i % 2 == 1:
+				# peeking out from the leaves of a little tree, on either side
+				out.append(Vector2(lamps[i] + (36.0 if randf() < 0.5 else -36.0), GY - 50.0))
+			else:
+				# behind the foot of a street lamp, half hidden by the pavement
+				out.append(Vector2(lamps[i] + 14.0, GY + 4.0))
 	for b in places:
 		if place_locked(b) or b.id == "home":
 			continue
 		if b.roof == "none":
-			out.append(Vector2(b.x + b.w * 0.5 - 30.0, GY - 8.0))
+			out.append(Vector2(b.x + b.w * 0.5 - 30.0, GY + 3.0))
 		else:
-			# on a window sill
+			# in the corner of a window sill, on the edge of the roof, or by the wall on the ground
 			var cols = max(2, int((b.w - 40) / 85.0))
 			var cw = b.w / float(cols)
 			var c = randi() % cols
-			out.append(Vector2(b.x - b.w * 0.5 + cw * c + cw * 0.5, GY - b.h + 38.0 + 52.0 - 4.0))
+			out.append(Vector2(b.x - b.w * 0.5 + cw * c + cw * 0.5 + 16.0, GY - b.h + 38.0 + 52.0 - 2.0))
+			out.append(Vector2(b.x + (b.w * 0.5 - 22.0) * (1.0 if randf() < 0.5 else -1.0), GY - b.h + 1.0))
+			out.append(Vector2(b.x + (b.w * 0.5 - 16.0) * (1.0 if randf() < 0.5 else -1.0), GY + 4.0))
 	return out
 
 func bug_hiding() -> bool:

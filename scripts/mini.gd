@@ -3,6 +3,7 @@ extends Node2D
 
 const Art = preload("res://scripts/art.gd")
 const Games = preload("res://scripts/games.gd")
+const PartyGames = preload("res://scripts/party_games.gd")
 
 var main
 var game = null
@@ -30,7 +31,7 @@ func begin(id: String) -> void:
 	gid = id
 	badge.visible = G.JOB_LOOK.has(id)
 	badge.queue_redraw()
-	game = Games.make(id)
+	game = PartyGames.make(id) if id.begins_with("p_") else Games.make(id)
 	vw = get_viewport_rect().size.x
 	game.vw = vw
 	game.init()
@@ -67,6 +68,8 @@ func finish() -> void:
 	if done:
 		return
 	done = true
+	if gid.begins_with("p_"):
+		Party.leave()   # tells the friends in the game that this player is out
 	var coins = int(min(game.max_pay, round(game.score * game.pay)))
 	main.game_finished(gid, game, coins)
 
@@ -102,7 +105,8 @@ func _draw() -> void:
 	Art.rr(self, 12, ty + 10, vw - 24, 52, 22, Color(1, 1, 1, 0.94))
 	badge.position = Vector2(14, ty + 2)
 	Art.txt(self, game.title, 96 if badge.visible else 34, ty + 36, 24, Color("#444455"), -1)
-	Art.txt(self, "⭐ %d" % game.score, vw - 96, ty + 36, 24, Color("#444455"), 1)
+	if not gid.begins_with("p_"):   # play-together games have winners, not a score
+		Art.txt(self, "⭐ %d" % game.score, vw - 96, ty + 36, 24, Color("#444455"), 1)
 	if not game.no_timer:
 		var k = clamp(game.time / 45.0, 0.0, 1.0)
 		Art.rr(self, vw * 0.5 - 150, ty + 27, 300, 18, 9, Color("#e3e6ee"))

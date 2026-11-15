@@ -46,6 +46,16 @@ Tap the 👫 button. One player taps **Start a game** and reads out the code; th
 - Up to 4 players. Friends are visible in the street (not inside homes, the mall or mini games). Each player keeps their own coins and save.
 - There is no chat. Players can only send four fixed emotes, and tapping a friend waves at them. Friends do see each other's character name.
 
+### Games to play together
+
+These only appear on the 👫 screen once a friend has joined. One player taps a game, the friends get a "wants to play" prompt, and the game starts for everyone who taps **Play!**
+
+- **Tic Tac Toe** and **Four in a Row**: two players take turns.
+- **Rock Paper Scissors**: two players, first to win 2 rounds.
+- **Hide and Seek**: 2 to 4 players, in a house. One player is picked to seek. The hiders have 15 seconds to tap a spot and turn into a piece of furniture (tap again to change which). The seeker then has 60 seconds to tap the furniture that is really a friend; tapping real furniture costs 5 seconds. Every few seconds a hider's furniture gives a small shake that gives it away.
+- Everyone gets a few coins; the winner gets more. If a player closes the game or leaves, it ends for the others.
+- The player who started the game is the referee: their copy keeps the board and checks every move.
+
 ### Running the online server on your PC
 
 The server is this same game started without a window. It does two jobs on port 24843: it hands the browser version of the game to anyone who opens its link, and it passes positions, looks and emotes between the players in a room. It saves nothing and does not log addresses.
@@ -113,6 +123,8 @@ The game itself needs no change for any of these: in a browser it talks to whate
 | `scripts/main.gd` | Switches between screens; test helpers at the bottom |
 | `scripts/sound.gd` | Sound effects and music |
 | `scripts/net.gd` | Play together: join codes, sending positions between players, and the online server |
+| `scripts/party.gd` | Play-together games: inviting friends and passing moves between players |
+| `scripts/party_games.gd` | The play-together games: Tic Tac Toe, Four in a Row, Rock Paper Scissors, Hide and Seek |
 | `scripts/webhost.gd` | The server's front door: serves the browser version and passes game connections to the relay |
 | `scripts/profile.gd` | The player's side of profiles: signing in and sending the saved game to the server |
 | `scripts/profiles.gd` | The server's side of profiles: checks the secret number and keeps each game as a file |
@@ -127,6 +139,8 @@ godot --path . -- --flow          # plays through the whole game automatically a
 godot --path . -- --shot=city     # saves a picture of one screen into shots/
 godot --path . -- --mphost        # play-together test: start this one first...
 godot --path . -- --mpjoin        # ...then this one in a second window while the first waits
+godot --path . -- --partyhost=ttt # play-together game test (ttt, c4, rps or hide): start this one first...
+godot --path . -- --partyjoin     # ...then this one (hide needs two of these). The copies play by themselves
 http://localhost:24843/?flow                 # the same play-through inside the browser version (results in the browser console)
 godot --headless --path . -- --relay=24899   # online test: start a test server...
 godot --path . -- --proftest                 # ...then the profile test...

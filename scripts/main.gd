@@ -64,6 +64,7 @@ func _ready() -> void:
 	add_child(ui)
 	Net.main = self
 	Prof.main = self
+	Party.main = self
 	go("title")
 	ui.title_screen()
 	_debug_args()
@@ -290,6 +291,10 @@ func _debug_args() -> void:
 			_flow()
 		elif a == "--proftest":
 			_prof_test()
+		elif a.begins_with("--partyhost="):
+			_party_test(true, a.substr(12))
+		elif a.begins_with("--partyjoin"):
+			_party_test(false, a.substr(12))
 		elif a.begins_with("--mphost"):
 			_mp_host(a.ends_with("=net"))
 		elif a.begins_with("--mpjoin"):
@@ -304,6 +309,138 @@ func _test_server() -> String:
 		if a.begins_with("--server="):
 			return "" if a == "--server=page" else Net._clean_server(a.substr(9))
 	return "127.0.0.1:24899"
+
+# Play-together games test. Host: --partyhost=ttt (or c4, rps, hide; add ",net" to go through
+# a test server). Friends: --partyjoin (or --partyjoin=net). Hide and seek waits for two friends.
+# Each copy plays by itself: it makes the first move it is allowed to make.
+
+var _party_idle := false   # test: the seeker never taps, so the hiders win when time runs out
+
+func _party_bot(g) -> void:
+	if g.s.is_empty() or g.end_t >= 0.0:
+		return
+	var i = g.idx(g.me)
+	match mini.gid:
+		"p_ttt":
+			if g.my_turn():
+				g.act({"c": g.s.b.find(0)})
+		"p_c4":
+			if g.my_turn():
+				for c in 7:
+					if g.s.b[c] == 0:
+						g.act({"c": c})
+						break
+		"p_rps":
+			if g.s.ph == "pick" and g.s.picked[i] == 0:
+				g.act({"p": (g.s.round + i) % 3})
+		"p_hide":
+			if g.s.ph == "hide" and not g.seeking():
+				var at = g.my_slot()
+				if at < 0:
+					for k in g.SLOTS:
+						if g.s.slots[k].k == "":
+							g.act({"slot": k})
+							break
+				elif g.s.t < 8.0 and g.s.t > 7.5:
+					g.act({"slot": at})   # change what I am
+			elif g.s.ph == "seek" and g.seeking() and g.s.t < g.SEEK_T - 13.0 and not _party_idle:
+				for k in g.SLOTS:
+					var sl = g.s.slots[k]
+					if sl.k != "" and not sl.f and not sl.c:
+						g.act({"tap": k})
+						break
+
+func _party_test(is_host: bool, arg: String) -> void:
+	_demo_save()
+	var net = arg.contains("net")
+	var quit = arg.contains("quit")   # the friend closes the game early; the host must cope
+	var g = "p_" + arg.split(",")[0]
+	var who = "host" if is_host else "friend"
+	if not is_host:
+		G.save.active = 1
+		Party.auto_yes = true
+	start_city()
+	if net:
+		Net.server = _test_server()
+	if is_host:
+		if net:
+			Net.host_online()
+		else:
+			Net.host()
+		var w = 0.0
+		while (not Net.online or Net.code == "") and w < 10.0:
+			await _wait(0.25)
+			w += 0.25
+		var f = FileAccess.open("user://mp_code.txt", FileAccess.WRITE)
+		f.store_string(Net.code)
+		f.close()
+		var need = 2 if g == "p_hide" else 1
+		w = 0.0
+		while Net.friends.size() < need and w < 40.0:
+			await _wait(0.25)
+			w += 0.25
+		_check("%s: %d friend(s) are in the game" % [who, need], Net.friends.size() == need)
+		await _wait(1.0)
+		Party.invite(g)
+		_check("%s: asked the friends to play" % who, Party.phase == "inviting" and ui._screen == "party")
+	else:
+		var code = FileAccess.get_file_as_string("user://mp_code.txt")
+		for a in _args():
+			if a.begins_with("--code="):
+				code = a.substr(7)
+		Net.join(code)
+	var waited = 0.0
+	while Party.phase != "playing" and waited < 60.0:
+		await _wait(0.2)
+		waited += 0.2
+	if not is_host:
+		g = mini.gid
+	_check("%s: the game started for everyone who said yes (%d players)" % [who, Party.sess.get("players", []).size()], Party.phase == "playing" and scene == "mini" and mini.gid == g)
+	var game = mini.game
+	var coins = G.save.coins
+	waited = 0.0
+	_party_idle = arg.contains("idle")
+	if is_host and arg.contains("swap") and g == "p_hide":
+		# make a friend the seeker, so the host is one of the hiders
+		game.s.seeker = game.players[1]
+		for sl in game.s.slots:
+			if sl.p == game.s.seeker:
+				sl.p = 0
+				sl.k = ""
+		game.push()
+	if quit:
+		if not is_host:
+			await _wait(1.5)
+			mini.finish()
+		while not mini.done and waited < 20.0:
+			await _wait(0.3)
+			waited += 0.3
+		_check("%s: the game closed cleanly when the friend left (\"%s\")" % [who, game.end_text], mini.done and Party.phase == "" and G.modal and (not is_host or game.end_text.contains("left")))
+		print("FLOW DONE")
+		await _wait(1.0)
+		get_tree().quit()
+		return
+	while not mini.done and waited < 110.0:
+		_party_bot(game)
+		await _wait(0.3)
+		waited += 0.3
+	_check("%s: the game finished: \"%s\"" % [who, game.end_text], mini.done and game.end_text != "" and not game.end_text.contains("left"))
+	_check("%s: playing paid some coins (+%d)" % [who, G.save.coins - coins], G.save.coins > coins)
+	_check("%s: the result screen is showing and the game is closed" % who, G.modal and Party.phase == "")
+	match g:
+		"p_ttt", "p_c4":
+			_check("%s: the first player made a line and won" % who, game.s.win == 0 and game.s.line.size() >= 3 and (game.end_text.begins_with("You win") == is_host))
+		"p_rps":
+			_check("%s: someone reached 2 round wins (%s)" % [who, str(game.s.score)], game.s.win in [0, 1] and max(game.s.score[0], game.s.score[1]) == 2)
+		"p_hide":
+			if game.s.win == "hiders":
+				_check("%s: time ran out and the hiders won" % who, game.hiders_left() == 2 and game.s.t <= 0.0 and (game.seeking() or game.end_text.begins_with("You stayed hidden")))
+			else:
+				_check("%s: the seeker found both hiders" % who, game.s.win == "seeker" and game.hiders_left() == 0)
+			_check("%s: hiding furniture gave itself away by shaking (%d shakes)" % [who, game.shakes_seen], game.shakes_seen >= 1)
+	print("FLOW DONE")
+	await _wait(1.0)
+	get_tree().quit()
 
 func _prof_wait() -> void:
 	var w = 0.0
@@ -1191,6 +1328,72 @@ func _shot(name: String) -> void:
 			Prof.msg = Prof.WHY["wrong"]
 			ui._prof_keep = ["ANNIE", "1234"]
 			ui.profile_screen()
+		"p_ttt", "p_c4", "p_rps", "p_rps2", "p_hide", "p_hide2", "p_hide3", "party_inv", "friends4":
+			# play-together games, with a pretend friend called Max
+			start_city()
+			Net.friends[7] = {"char": G.save.chars[1], "name": "Max", "x": 860.0, "face": -1.0, "walking": false, "scene": "city", "emote": "", "emote_t": 0.0}
+			Net.friends[8] = {"char": G.random_char(), "name": "Zoe", "x": 900.0, "face": -1.0, "walking": false, "scene": "city", "emote": "", "emote_t": 0.0}
+			Net.online = true
+			Net.hosting = true
+			Net.mode = "lan"
+			Net.code = "ABCDEF"
+			var me_id = Net.my_id()
+			if name == "friends4":
+				ui.friends_screen()
+			elif name == "party_inv":
+				Party.sess = {"g": "p_hide", "n": 1, "host": 7, "players": []}
+				Party.phase = "invited"
+				ui.party_invited()
+			else:
+				var gid = name.trim_suffix("2").trim_suffix("3")
+				Party.sess = {"g": gid, "n": 1, "host": me_id, "players": [me_id, 7, 8] if gid == "p_hide" else [me_id, 7]}
+				Party.phase = "playing"
+				start_game(gid)
+				var pg = mini.game
+				match name:
+					"p_ttt":
+						pg.s.b = [1, 2, 0, 0, 1, 2, 0, 0, 0]
+					"p_c4":
+						for k in [35, 36, 37, 29]:
+							pg.s.b[k] = 1
+						for k in [38, 39, 30, 28]:
+							pg.s.b[k] = 2
+						pg.s.turn = 1
+					"p_rps2":
+						pg.s.show = [0, 2]
+						pg.s.picked = [1, 1]
+						pg.s.ph = "show"
+						pg.s.last = 0
+						pg.s.score = [1, 0]
+						pg.show_t = 99.0
+					"p_hide":
+						pg.s.seeker = 7
+						pg.s.t = 11.0
+						for sl in pg.s.slots:
+							sl.k = ""
+						pg.s.slots[0].k = "bookshelf"
+						pg.s.slots[3].k = "fridge"
+						pg.s.slots[5].k = "tv"
+						pg.s.slots[8].k = "plant"
+						pg.s.slots[6] = {"k": "toybox", "p": me_id, "f": false, "c": false}
+					"p_hide2", "p_hide3":
+						pg.s.seeker = me_id
+						for sl in pg.s.slots:
+							sl.k = ""
+						pg.s.slots[0].k = "bookshelf"
+						pg.s.slots[3] = {"k": "fridge", "p": 0, "f": false, "c": true}
+						pg.s.slots[5].k = "tv"
+						pg.s.slots[8].k = "plant"
+						pg.s.slots[6] = {"k": "toybox", "p": 7, "f": true, "c": false}
+						pg.s.slots[2] = {"k": "lamp", "p": 8, "f": false, "c": false}
+						pg.s.slots[1].k = "fishtank"
+						if name == "p_hide2":
+							pg.s.ph = "seek"
+							pg.s.t = 38.0
+							pg.shake[2] = 99.0
+						else:
+							pg.s.t = 9.0
+				wait = 1.0
 		"friendsweb":
 			start_city()
 			ui.web_test = true

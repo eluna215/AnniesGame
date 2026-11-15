@@ -21,6 +21,7 @@ G="*res://scripts/game.gd"
 Snd="*res://scripts/sound.gd"
 Net="*res://scripts/net.gd"
 Prof="*res://scripts/profile.gd"
+Party="*res://scripts/party.gd"
 
 [display]
 

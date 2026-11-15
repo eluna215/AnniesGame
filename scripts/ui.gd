@@ -249,6 +249,7 @@ func _build_hud() -> void:
 	friends_btn = mk_btn("👫", Color.WHITE, friends_screen, 20, Vector2(48, 46))
 	top.add_child(friends_btn)
 	Prof.changed.connect(_prof_changed)
+	Party.changed.connect(_party_changed)
 	Net.changed.connect(func():
 		refresh()
 		if _screen == "friends":
@@ -532,6 +533,18 @@ func friends_screen() -> void:
 	for id in Net.friends:
 		names.append(Net.friends[id].name)
 	v.add_child(mk_lbl("In this game:  " + ",  ".join(names) if names.size() > 1 else "Waiting for friends to join...", 19, INK, 470.0))
+	# games that only exist when friends are here
+	if not Net.friends.is_empty():
+		v.add_child(mk_lbl("🎲 Play a game together:", 17, Color("#8a8aa0")))
+		var gg = GridContainer.new()
+		gg.columns = 2
+		gg.add_theme_constant_override("h_separation", 8)
+		gg.add_theme_constant_override("v_separation", 8)
+		gg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(gg)
+		for gid in Party.GAMES:
+			var pg = Party.GAMES[gid]
+			gg.add_child(mk_btn("%s %s" % [pg.icon, pg.name], YELLOW, Party.invite.bind(gid), 17, Vector2(236, 46)))
 	var eh = hbox(10)
 	v.add_child(eh)
 	for e in Net.EMOTES:
@@ -539,6 +552,50 @@ func friends_screen() -> void:
 	var lb = mk_btn("Stop playing together", RED, func(): Net.leave(), 18, Vector2(260, 46))
 	lb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(lb)
+
+# ---- play-together games: asking and being asked
+
+func _party_changed() -> void:
+	match Party.phase:
+		"inviting", "waiting":
+			party_wait()
+		"invited":
+			party_invited()
+		"":
+			if _screen == "party":
+				close()
+
+func party_wait() -> void:
+	var pg = Party.GAMES[Party.sess.g]
+	var v = open("%s %s" % [pg.icon, pg.name], false, Vector2.ZERO, "party")
+	if Party.phase == "inviting":
+		v.add_child(mk_lbl("Asking your friends to play...", 22, INK, 420.0))
+		var n = Party.sess.players.size()
+		if pg.max > 2:
+			v.add_child(mk_lbl("%d of up to %d players are in." % [n, pg.max], 18, Color("#8a8aa0")))
+		var h = hbox(10)
+		v.add_child(h)
+		if pg.max > 2 and n >= 2:
+			h.add_child(mk_btn("▶ Start now", GREEN, func(): Party._go(), 20, Vector2(190, 52)))
+		h.add_child(mk_btn("Stop", Color.WHITE, func(): Party.cancel(), 20, Vector2(140, 52)))
+	else:
+		v.add_child(mk_lbl("You're in! Waiting for the game to start...", 22, INK, 420.0))
+		var b = mk_btn("Stop", Color.WHITE, func(): Party.cancel(), 20, Vector2(140, 52))
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(b)
+
+func party_invited() -> void:
+	var pg = Party.GAMES[Party.sess.g]
+	var who = Party.sess.host
+	var v = open("", false, Vector2.ZERO, "party")
+	var pic = mk_pic(Vector2(150, 150), func(ci): Art.draw_char(ci, Party.char_of(who), Art.xf(75, 144, 0.72)))
+	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(pic)
+	v.add_child(mk_lbl("%s wants to play\n%s %s!" % [Party.name_of(who), pg.icon, pg.name], 26, INK, 440.0))
+	var h = hbox(12)
+	v.add_child(h)
+	h.add_child(mk_btn("✔ Play!", GREEN, func(): Party.accept(), 24, Vector2(190, 60)))
+	h.add_child(mk_btn("Not now", Color.WHITE, func(): Party.cancel(), 20, Vector2(150, 60)))
 
 func _toggle_sound() -> void:
 	G.save.sound = not G.save.get("sound", true)
@@ -1027,8 +1084,13 @@ func game_intro(gid: String) -> void:
 
 func result(gid: String, g, coins: int, bonus := 0) -> void:
 	var v = open("", false)
-	v.add_child(mk_lbl("Great job! 🎉" if g.score > 0 else "Good try!", 36, RED))
-	v.add_child(mk_lbl("You scored %d ⭐" % g.score, 22))
+	var party = gid.begins_with("p_")
+	if party:
+		# a play-together game says who won instead of a score
+		v.add_child(mk_lbl(g.end_text if g.end_text != "" else "Thanks for playing!", 32, RED, 460.0))
+	else:
+		v.add_child(mk_lbl("Great job! 🎉" if g.score > 0 else "Good try!", 36, RED))
+		v.add_child(mk_lbl("You scored %d ⭐" % g.score, 22))
 	v.add_child(mk_lbl("+%d 🪙" % (coins + bonus), 48, Color("#e0a020")))
 	if bonus > 0:
 		v.add_child(mk_lbl("😊 Happy bonus: +%d" % bonus, 18, Color("#4a9a5a")))
@@ -1036,7 +1098,14 @@ func result(gid: String, g, coins: int, bonus := 0) -> void:
 		v.add_child(mk_lbl("🎈 That was fun!", 18, Color("#4a9a5a")))
 	var h = hbox(12)
 	v.add_child(h)
-	h.add_child(mk_btn("🔁 Again", YELLOW, func(): main.start_game(gid), 22, Vector2(170, 56)))
+	if party:
+		# playing again means asking the friends again
+		if Net.online and not Net.friends.is_empty():
+			h.add_child(mk_btn("🔁 Ask again", YELLOW, func():
+				main.leave_game()
+				Party.invite(gid), 22, Vector2(190, 56)))
+	else:
+		h.add_child(mk_btn("🔁 Again", YELLOW, func(): main.start_game(gid), 22, Vector2(170, 56)))
 	h.add_child(mk_btn("✔ Done", GREEN, func(): main.leave_game(), 22, Vector2(170, 56)))
 
 func unlock_city(lvl: int) -> void:

@@ -12,6 +12,7 @@ extends Node
 ## There is no chat: players can only send one of a few fixed emotes.
 
 signal changed
+signal game_msg(from: int, d: Dictionary)
 
 const PORT := 24842
 const MAX_FRIENDS := 3
@@ -365,6 +366,42 @@ func send_emote(e: String) -> void:
 		else:
 			emote.rpc(e)
 
+# ------------------------------------------------------- game messages
+# Small messages for the play-together mini games (see party.gd). They reach everyone in
+# the same game, by either route. Whatever arrives is checked again by the game using it.
+
+const GAME_MSG_MAX := 4000   # bytes
+
+func my_id() -> int:
+	return multiplayer.get_unique_id()
+
+func send_game(d: Dictionary) -> void:
+	if not online or friends.is_empty():
+		return
+	if mode == "net":
+		r_gmsg.rpc_id(1, d)
+	else:
+		gmsg.rpc(d)
+
+@rpc("any_peer", "call_remote", "reliable")
+func gmsg(d: Dictionary) -> void:
+	var id = multiplayer.get_remote_sender_id()
+	if mode == "lan" and friends.has(id) and var_to_bytes(d).size() <= GAME_MSG_MAX:
+		game_msg.emit(id, d)
+
+@rpc("any_peer", "call_remote", "reliable")
+func r_gmsg(d: Dictionary) -> void:
+	var id = _ok()
+	if id == 0 or var_to_bytes(d).size() > GAME_MSG_MAX:
+		return
+	for m in _others(id):
+		r_gm.rpc_id(m, id, d)
+
+@rpc("any_peer", "call_remote", "reliable")
+func r_gm(id: int, d: Dictionary) -> void:
+	if _from_server() and friends.has(id):
+		game_msg.emit(id, d)
+
 # ------------------------------------------------- online: player's side
 # Messages from the online server. Anything not sent by the server (peer 1) is ignored.
 
@@ -435,7 +472,7 @@ func _ok(fast: bool = false) -> int:
 	var p = peers[id]
 	var k = "fast" if fast else "slow"
 	p[k] += 1
-	if p[k] > (40 if fast else 12):
+	if p[k] > (40 if fast else 20):
 		_kick(id)
 		return 0
 	return id

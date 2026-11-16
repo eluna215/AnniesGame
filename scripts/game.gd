@@ -7,7 +7,6 @@ signal toast(msg)
 const GY := 430.0                 # y of the pavement line in world space
 const SAVE_PATH := "user://save.dat"
 const DAY_SECONDS := 300.0        # real seconds for one in-game day
-const UPTOWN_COST := 300
 const MAX_CHARS := 6
 
 const OPT := {
@@ -45,8 +44,10 @@ const WEAR_NAMES := {
 
 const DISTRICTS := {
 	1: {"name": "Downtown", "icon": "🏙️", "cost": 0},
-	2: {"name": "Uptown", "icon": "🌆", "cost": 300},
-	3: {"name": "Seaside", "icon": "🏖️", "cost": 600},
+	# A job pays about 30 to 60 coins and the daily goals 90, so Uptown is roughly 25 jobs
+	# of saving up and Seaside roughly 60. These are the big things to save for.
+	2: {"name": "Uptown", "icon": "🌆", "cost": 1000},
+	3: {"name": "Seaside", "icon": "🏖️", "cost": 2500},
 }
 
 # Neighbors whose houses you can visit.

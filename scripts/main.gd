@@ -104,6 +104,7 @@ func _process(dt: float) -> void:
 
 func go(s: String, fresh := true) -> void:
 	scene = s
+	city.end_ceremony(false)
 	city.visible = s == "title" or s == "city"
 	city.set_process(city.visible)
 	city.title_mode = s == "title"
@@ -204,6 +205,7 @@ func travel(b: Dictionary) -> void:
 	if scene == "mini" or scene == "title":
 		return
 	ui.fade(func():
+		city.end_ceremony(false)
 		if scene != "city":
 			go("city")
 		city.px = b.x
@@ -230,8 +232,11 @@ func unlock_district(lvl: int) -> void:
 		G.save_game()
 		ui.close()
 		refresh_all()
-		Snd.sfx("win")
-		G.say("🎉 %s is open! Walk right to explore." % d.name)
+		if scene == "city":
+			city.start_ceremony(lvl)   # the ribbon cutting at the gate
+		else:
+			Snd.sfx("win")
+			G.say("🎉 %s is open! Walk right to explore." % d.name)
 
 func start_game(id: String) -> void:
 	ui.close()
@@ -1097,11 +1102,26 @@ func _flow() -> void:
 	_check("the coin screen has no ad button", _find_btn(ui.modal, "Watch") == null and _find_btn(ui.modal, "Buy coins") != null)
 	await _click("✖")
 
-	G.save.coins = 400
+	G.save.coins = G.DISTRICTS[2].cost + 100
 	ui.unlock_city(2)
 	await _wait(0.1)
 	await _click("Open it")
 	_check("Uptown unlocked", G.save.cityLevel == 2 and G.save.coins == 100)
+	_check("opening Uptown starts a ribbon cutting at its gate, and six townspeople come to watch", city.cer != null and city.cer.lvl == 2 and city.cer.crowd.size() == 6 and not city.ribbon_ready())
+	var cw = 0.0
+	while not city.ribbon_ready() and cw < 8.0:
+		await _wait(0.1)
+		cw += 0.1
+	await _wait(2.5)
+	var cx0 = city.cer.x
+	_check("the player walks up to the ribbon and the crowd lines up beside it", city.ribbon_ready() and abs(city.px - (cx0 - 30.0)) < 6.0
+		and city.cer.crowd.all(func(c): return abs(c.n.x - c.spot) < 6.0) and city.near == null)
+	await _click_at(Vector2(get_viewport().get_visible_rect().size.x * 0.5, 300.0))
+	_check("a tap cuts the ribbon: confetti falls and everyone cheers", city.cer != null and city.cer.cut >= 0.0 and city.cer.conf.size() > 80)
+	await _wait(1.5)
+	_check("the townspeople jump and shout hooray", city.hop >= 0.0 and city.cer.crowd[0].n.say != "" and city.cer.pops >= 3)
+	await _wait(4.2)
+	_check("after the party the player can walk into Uptown", city.cer == null and city.hop == 0.0 and G.max_x() > G.place("police").x and not city.npcs.any(func(n): return n.get("busy", false)))
 	await _click("Map")
 	ui._map_tap(G.place("police"))
 	await _wait(0.8)
@@ -1111,11 +1131,11 @@ func _flow() -> void:
 	await _click("Open it")
 	_check("Seaside stays locked without enough coins", G.save.cityLevel == 2)
 	await _click("Not now")
-	G.save.coins = 700
+	G.save.coins = G.DISTRICTS[3].cost + 100
 	ui.unlock_city(3)
 	await _wait(0.1)
 	await _click("Open it")
-	_check("Seaside unlocked", G.save.cityLevel == 3 and G.save.coins == 100)
+	_check("Seaside unlocked, with its own ribbon cutting", G.save.cityLevel == 3 and G.save.coins == 100 and city.cer != null and city.cer.lvl == 3)
 	travel(G.place("beach"))
 	await _wait(0.8)
 	open_place(G.place("beach"))
@@ -1982,6 +2002,14 @@ func _shot(name: String) -> void:
 			start_city()
 			G.save.needs = {"food": 20.0, "sleep": 45.0, "fun": 90.0}
 			ui.needs_info()
+		"ribbon", "ribbon_cut":
+			start_city()
+			G.save.coins = 5000
+			city.px = G.gate_x - 150.0
+			unlock_district(2)
+			wait = 4.0 if name == "ribbon" else 6.6
+			if name == "ribbon_cut":
+				get_tree().create_timer(4.6).timeout.connect(city.cut_ribbon)
 		"unlock":
 			start_city()
 			ui.unlock_city(2)

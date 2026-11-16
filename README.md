@@ -13,7 +13,7 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
 ## What's in the game
 
 - Character creator with up to 6 characters: 14 hairstyles, 7 eyes, 7 mouths, cheek marks, 11 tops, 6 bottoms, 16 hats, 8 glasses and 9 extras (backpack, cape, wings, balloon...)
-- Three districts: Downtown, then Uptown and Seaside, which you open with coins at their gates
+- Three districts: Downtown, then Uptown (1000 coins) and Seaside (2500 coins), which you open at their gates. Opening one is a ribbon cutting: the player walks up with big scissors, townspeople gather, and a tap snips the ribbon to confetti, balloons and cheering
 - Four neighbor houses you can visit (Mimi, Otto, Juno, Leo). Say hi once a day for a gift
 - A town map drawn as a real map: a winding road with every place as a little building, a pin for where you are, and locked parts of town greyed out. Tap a place to go there. Walking off the left end of the street opens it too
 - Daily goals (the star button) that pay bonus coins, and a how-to-play screen (the ? button)

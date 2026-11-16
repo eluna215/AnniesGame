@@ -48,6 +48,8 @@ var _bug_key := ""
 var bug_pop := 0.0    # little celebration after finding the caterpillar
 var vw := 960.0
 var t := 0.0
+var cer = null         # the ribbon-cutting party while a new part of town is being opened
+var hop := 0.0         # how high the player is jumping for joy
 
 func _canvas(parent: Node, f: Callable) -> Node2D:
 	var c = Canvas.new()
@@ -130,6 +132,8 @@ func _process(dt: float) -> void:
 
 	if title_mode:
 		cam = (sin(t * 0.12) * 0.5 + 0.5) * max(0.0, G.gate_x - vw - 60.0)
+	elif cer != null:
+		_ceremony(dt)
 	else:
 		var dir = 0
 		if controlling:
@@ -165,7 +169,7 @@ func _process(dt: float) -> void:
 		cam = clamp(px - vw * 0.5, 0.0, max(0.0, G.world_w - vw))
 
 	player.visible = not title_mode
-	player.position = Vector2(px, G.GY + 32)
+	player.position = Vector2(px, G.GY + 32 - hop)
 	player.pose(walk, face)
 
 	# the pet trots along behind
@@ -187,6 +191,8 @@ func _process(dt: float) -> void:
 
 	var party = G.is_night()
 	for n in npcs:
+		if n.get("busy", false):
+			continue   # at the ribbon cutting
 		if n.say_t > 0.0:
 			n.say_t -= dt
 			n.a.pose(0.0, n.a.face)
@@ -256,7 +262,7 @@ func _process(dt: float) -> void:
 
 	# which door are we standing at?
 	var nb = null
-	if not title_mode:
+	if not title_mode and cer == null:
 		for b in G.places:
 			if abs(px - b.x) < 70.0 and not G.place_locked(b):
 				nb = b
@@ -315,6 +321,11 @@ func _process(dt: float) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if title_mode or G.modal or not visible:
+		return
+	if cer != null:
+		# during the ribbon cutting any tap (or key) is the snip
+		if (e is InputEventMouseButton and e.pressed) or (e is InputEventKey and e.pressed and not e.echo):
+			cut_ribbon()
 		return
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		var m = world.make_input_local(e).position
@@ -490,6 +501,8 @@ func _draw_disco(ci: CanvasItem) -> void:
 func _draw_over(ci: CanvasItem) -> void:
 	if title_mode:
 		return
+	if cer != null:
+		_draw_ceremony(ci)
 	# today's hidden caterpillar
 	if G.save.has("bug") and G.save.bug.day == G.save.day:
 		var bx: float = G.save.bug.x
@@ -525,6 +538,203 @@ func _draw_over(ci: CanvasItem) -> void:
 		if n.say_t > 0.0:
 			bubble(ci, n.x, G.GY - 150.0 + n.lane, n.say)
 
+# ------------------------------------------------- opening a new part of town
+# When a district is bought, the player walks up to a ribbon across its gate, townspeople
+# hurry over to watch, and a tap snips the ribbon: confetti, balloons, cheering.
+
+const CHEERS := ["Hooray!", "Yay!", "Well done!", "Woohoo!", "So exciting!", "Three cheers!", "Bravo!", "At last!"]
+const CONFETTI := ["#ff6b6b", "#ffd93d", "#6bcb77", "#4d96ff", "#9b5de5", "#ff8ac4", "#ff9f43"]
+
+func start_ceremony(lvl: int) -> void:
+	var gx := 0.0
+	for g in G.gates:
+		if g.lvl == lvl:
+			gx = g.x
+	cer = {"lvl": lvl, "x": gx, "t": 0.0, "ready": -1.0, "cut": -1.0, "crowd": [], "conf": [], "pops": 0}
+	target = null
+	enter = null
+	G.move = 0
+	hop = 0.0
+	if abs(px - gx) > 700.0:
+		px = gx - 520.0
+	# the six nearest townspeople come to watch, lined up behind the player
+	var order = npcs.duplicate()
+	order.sort_custom(func(a, b): return abs(a.x - gx) < abs(b.x - gx))
+	for k in min(6, order.size()):
+		var n = order[k]
+		var spot = gx - 150.0 - k * 78.0
+		if abs(n.x - spot) > 620.0:
+			n.x = spot - 430.0 - k * 30.0
+		n["busy"] = true
+		n.say_t = 0.0
+		cer.crowd.append({"n": n, "spot": spot})
+	near = null
+	main.ui.set_actions("ceremony", [])
+
+## The ribbon can be cut once the player is standing at it.
+func ribbon_ready() -> bool:
+	return cer != null and cer.ready >= 0.0 and cer.cut < 0.0
+
+func cut_ribbon() -> void:
+	if not ribbon_ready():
+		return
+	cer.cut = cer.t
+	Snd.sfx("win")
+	var gy = G.GY
+	for c in cer.crowd:
+		c.n.say_t = 0.0
+	for i in 110:
+		cer.conf.append({"p": Vector2(cer.x + randf_range(-380.0, 300.0), gy - randf_range(250.0, 520.0)),
+			"v": Vector2(randf_range(-40.0, 40.0), randf_range(60.0, 170.0)), "c": Color(CONFETTI.pick_random()), "ph": randf() * 6.0})
+
+func end_ceremony(tell := true) -> void:
+	if cer == null:
+		return
+	for c in cer.crowd:
+		c.n["busy"] = false
+		c.n.say_t = 0.0
+		c.n.wait = randf_range(0.5, 2.5)
+		c.n.target = c.n.x
+	var name: String = G.DISTRICTS[cer.lvl].name
+	cer = null
+	hop = 0.0
+	near = null
+	main.ui.set_actions("", [])
+	if tell:
+		G.say("Walk right to explore %s! ➡" % name)
+
+func _ceremony(dt: float) -> void:
+	cer.t += dt
+	var gx: float = cer.x
+	var after = cer.t - cer.cut if cer.cut >= 0.0 else -1.0
+	# the player walks up to the middle of the ribbon
+	var spot = gx - 30.0
+	if abs(px - spot) > 4.0:
+		var d = sign(spot - px)
+		px = move_toward(px, spot, 300.0 * dt)
+		face = d
+		walk += dt * 10.0
+	else:
+		face = 1.0
+		walk = 0.0
+		if cer.ready < 0.0 and cer.t > 1.2:
+			cer.ready = cer.t
+			Snd.sfx("good")
+	# so do the townspeople; once the ribbon is cut they jump up and down
+	for k in cer.crowd.size():
+		var c = cer.crowd[k]
+		var n = c.n
+		var up = 0.0
+		if abs(n.x - c.spot) > 4.0:
+			var d = sign(c.spot - n.x)
+			n.x = move_toward(n.x, c.spot, 240.0 * dt)
+			n.walk += dt * 9.0
+			n.a.pose(n.walk, d)
+		elif after >= 0.0:
+			up = abs(sin(cer.t * 7.0 + k * 1.3)) * 24.0
+			n.a.pose(cer.t * 9.0 + k, 1.0)
+		else:
+			n.a.pose(0.0, 1.0)
+		n.say_t = max(0.0, n.say_t - dt)
+		n.a.position = Vector2(n.x, G.GY + n.lane - up)
+	if after >= 0.0:
+		hop = abs(sin(after * 7.0)) * 30.0 if after < 3.6 else 0.0
+		# the cheers come one after another, and a second fanfare follows the first
+		# (people standing far apart take turns, so the speech bubbles do not pile up)
+		while after > cer.pops * 0.5 and after < 4.4 and not cer.crowd.is_empty():
+			var n = cer.crowd[[0, 3, 1, 4, 2, 5][cer.pops % 6] % cer.crowd.size()].n
+			n.say = CHEERS[(cer.pops + cer.lvl) % CHEERS.size()]
+			n.say_t = 1.0
+			if cer.pops == 3:
+				Snd.sfx("win")
+			cer.pops += 1
+		for f in cer.conf:
+			f.p += f.v * dt
+			f.p.x += sin(cer.t * 3.0 + f.ph) * 40.0 * dt
+		if after > 5.0:
+			end_ceremony()
+			return
+	elif cer.ready >= 0.0 and cer.t - cer.ready > 7.0:
+		cut_ribbon()   # nobody tapped: the ribbon gets cut anyway
+	# the camera shows the ribbon with the crowd beside it
+	var goal = clamp(gx - vw * 0.62, 0.0, max(0.0, G.world_w - vw))
+	cam = goal if abs(goal - cam) > 1000.0 else move_toward(cam, goal, 1100.0 * dt)
+
+func _draw_ceremony(ci: CanvasItem) -> void:
+	var gx: float = cer.x
+	var gy = G.GY
+	var ry = gy - 26.0
+	var after = cer.t - cer.cut if cer.cut >= 0.0 else -1.0
+	var red = Color("#ff4d6d")
+	# two golden posts
+	for s in [-1.0, 1.0]:
+		Art.rr(ci, gx + s * 98.0 - 5.0, ry - 12.0, 10, gy - ry + 44.0, 4, Color("#e0a020"))
+		Art.circ(ci, gx + s * 98.0, ry - 14.0, 10, Color("#ffd23f"))
+		Art.rr(ci, gx + s * 98.0 - 14.0, gy + 26.0, 28, 8, 4, Color("#c98a10"))
+	if after < 0.0:
+		# the ribbon, with a big bow in the middle
+		var sag = sin(cer.t * 2.0) * 2.0
+		ci.draw_polyline(PackedVector2Array([Vector2(gx - 98, ry), Vector2(gx, ry + 8.0 + sag), Vector2(gx + 98, ry)]), red.darkened(0.2), 16.0, true)
+		ci.draw_polyline(PackedVector2Array([Vector2(gx - 98, ry - 2), Vector2(gx, ry + 6.0 + sag), Vector2(gx + 98, ry - 2)]), red, 12.0, true)
+		var by = ry + 6.0 + sag
+		Art.polyf(ci, [gx + 34, by, gx + 62, by - 20, gx + 62, by + 20], red)
+		Art.polyf(ci, [gx + 34, by, gx + 6, by - 20, gx + 6, by + 20], red)
+		Art.polyf(ci, [gx + 34, by, gx + 22, by + 34, gx + 34, by + 26], red.darkened(0.15))
+		Art.polyf(ci, [gx + 34, by, gx + 46, by + 34, gx + 34, by + 26], red.darkened(0.15))
+		Art.circ(ci, gx + 34, by, 8, Color("#ffd23f"))
+	else:
+		# the two halves swing down from their posts and flutter
+		var a = min(1.0, after / 0.5) * 1.35 + sin(cer.t * 5.0) * 0.08 * min(1.0, after)
+		for s in [-1.0, 1.0]:
+			var from = Vector2(gx + s * 98.0, ry)
+			var to = from + Vector2(-s * cos(a) * 62.0, sin(a) * 62.0)
+			ci.draw_line(from, to, red.darkened(0.2), 13.0, true)
+			ci.draw_line(from + Vector2(0, -2), to + Vector2(0, -2), red, 10.0, true)
+	# the big scissors in the player's hand: open and waiting, then snip
+	if after < 0.7:
+		var open_ = 0.35 + sin(cer.t * 6.0) * 0.2 if after < 0.0 else max(0.0, 0.5 - after * 4.0)
+		var sx = px + 44.0
+		var sy = ry + 4.0 - hop
+		for s in [-1.0, 1.0]:
+			var dir = Vector2.from_angle(s * open_)
+			ci.draw_line(Vector2(sx, sy), Vector2(sx, sy) + dir * 40.0, Color("#c9d3e0"), 7.0, true)
+			ci.draw_line(Vector2(sx, sy), Vector2(sx, sy) - dir * 16.0, Color("#9b5de5"), 6.0, true)
+			ci.draw_arc(Vector2(sx, sy) - dir * 26.0, 10.0, 0.0, TAU, 16, Color("#9b5de5"), 5.0, true)
+		Art.circ(ci, sx, sy, 4, Color("#55607a"))
+	# balloons float up from the crowd, and confetti rains down
+	if after >= 0.0:
+		for k in cer.crowd.size():
+			var bx = cer.crowd[k].n.x + 18.0 + sin(cer.t * 1.5 + k) * 10.0
+			var by2 = gy - 150.0 - after * (46.0 + k * 9.0)
+			ci.draw_line(Vector2(bx, by2 + 22), Vector2(bx - 4, by2 + 62), Color(0.3, 0.3, 0.4, 0.5), 1.5, true)
+			Art.ell(ci, bx, by2, 19, 24, Color(CONFETTI[k % CONFETTI.size()]))
+			Art.ell(ci, bx - 6, by2 - 8, 5, 7, Color(1, 1, 1, 0.5))
+		for f in cer.conf:
+			if f.p.y < gy + 60.0:
+				var w = 4.0 + abs(sin(cer.t * 9.0 + f.ph)) * 7.0
+				ci.draw_rect(Rect2(f.p.x - w * 0.5, f.p.y - 3.0, w, 7.0), f.c)
+		for k in 5:
+			var ph = fposmod(after * 0.9 + k * 0.37, 1.0)
+			var c = Vector2(gx - 260.0 + k * 120.0, gy - 330.0 - (k % 2) * 50.0)
+			for i in 8:
+				var p = c + Vector2.from_angle(i * TAU / 8.0 + k) * ph * 62.0
+				if (1.0 - ph) * 9.0 > 2.0:
+					Art.star(ci, p.x, p.y, (1.0 - ph) * 9.0, Color(CONFETTI[(k + i) % CONFETTI.size()]))
+	# what is going on, in big letters
+	var d = G.DISTRICTS[cer.lvl]
+	var msg = "✂️ Tap to cut the ribbon!"
+	var size = 30
+	if after >= 0.0:
+		msg = "🎉 %s is open! 🎉" % d.name
+		size = int(30 + 14.0 * min(1.0, after / 0.25))
+	elif cer.ready < 0.0:
+		msg = "%s Opening %s..." % [d.icon, d.name]
+	var mx = cam + vw * 0.5
+	var my = gy - 306.0 + (sin(cer.t * 5.0) * 4.0 if after < 0.0 else 0.0)
+	var mw = Art.txt_w(msg, size) + 48.0
+	Art.rr(ci, mx - mw * 0.5, my - size * 0.5 - 14.0 + 4.0, mw, size + 28.0, 22, Color(0, 0, 0, 0.15))
+	Art.rr(ci, mx - mw * 0.5, my - size * 0.5 - 14.0, mw, size + 28.0, 22, Color("#fffaf0"))
+	Art.txt(ci, msg, mx, my, size, Color("#ff5a5a") if after >= 0.0 else Color("#444455"))
 static func bubble(ci: CanvasItem, x: float, y: float, s: String) -> void:
 	var tw = Art.txt_w(s, 16) + 26
 	Art.rr(ci, x - tw * 0.5, y - 40, tw, 36, 14, Color.WHITE)

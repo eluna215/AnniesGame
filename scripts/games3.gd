@@ -440,10 +440,14 @@ class Pool extends Games.Game:
 
 	func rack() -> void:
 		balls = balls.filter(func(b): return b.c == -1)
+		# the colours sit in different places in every rack, and the rack is not always in the same spot
+		var mix = range(6)
+		mix.shuffle()
+		var at = Vector2(randf_range(400.0, 460.0), randf_range(130.0, 180.0))
 		var c = 0
 		for r in 3:
 			for k in r + 1:
-				balls.append({"p": Vector2(430.0 + r * 25.0, 165.0 + (k - r * 0.5) * 29.0), "v": Vector2.ZERO, "c": c, "inp": false})
+				balls.append({"p": at + Vector2(r * 25.0, (k - r * 0.5) * 29.0), "v": Vector2.ZERO, "c": mix[c], "inp": false})
 				c += 1
 
 	func org() -> Vector2:
@@ -1045,8 +1049,13 @@ class Kart extends Games.Game:
 
 	func init() -> void:
 		car = Track.new_car(0)
+		# which car is the quick one, and where each lines up, changes every race
+		var fast = [176.0, 192.0, 206.0]
+		fast.shuffle()
+		var offs = [22.0, -22.0, 0.0]
+		offs.shuffle()
 		for i in 3:
-			bots.append({"th": PI * 0.5 - 0.1 - i * 0.07, "v": [176.0, 192.0, 206.0][i], "off": [22.0, -22.0, 0.0][i], "prog": 0.0})
+			bots.append({"th": PI * 0.5 - 0.1 - i * 0.07, "v": fast[i] + randf_range(-5.0, 5.0), "off": offs[i], "prog": 0.0})
 
 	func org() -> Vector2:
 		return Vector2(cx(), 326.0)

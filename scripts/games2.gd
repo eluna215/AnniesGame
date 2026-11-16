@@ -52,8 +52,13 @@ class Teach extends Games.Game:
 	func gen() -> void:
 		picked = -1
 		var top = [5, 9, 10][lv]
-		a = randi_range(1, top)
-		b = randi_range(1, top)
+		# never the same two numbers as the sum before
+		var was = [a, b]
+		for k in 8:
+			a = randi_range(1, top)
+			b = randi_range(1, top)
+			if not (was.has(a) and was.has(b)):
+				break
 		minus = lv > 0 and randf() < 0.45
 		if minus and a < b:
 			var tmp = a
@@ -148,7 +153,13 @@ class Teach extends Games.Game:
 
 class Rhythm extends Games.Game:
 	const COLS := ["#ff6b6b", "#4d96ff", "#6bcb77", "#ffd93d"]
-	const TUNE := [60, 62, 64, 67, 64, 62, 60, 67, 69, 67, 64, 62, 64, 67, 72, 67]
+	# a different tune is picked for every dance
+	const TUNES := [[60, 62, 64, 67, 64, 62, 60, 67, 69, 67, 64, 62, 64, 67, 72, 67],
+		[60, 64, 67, 72, 67, 64, 60, 62, 65, 69, 65, 62, 64, 67, 71, 72],
+		[67, 64, 60, 64, 67, 72, 71, 69, 67, 65, 64, 62, 60, 62, 64, 60],
+		[60, 60, 67, 67, 69, 69, 67, 65, 65, 64, 64, 62, 62, 60, 67, 72],
+		[72, 69, 67, 64, 62, 64, 67, 69, 72, 74, 72, 69, 67, 64, 62, 60]]
+	var TUNE: Array = TUNES[0]
 	const TOP_Y := 96.0
 	const HIT_Y := 404.0
 	var lv := 0
@@ -175,6 +186,7 @@ class Rhythm extends Games.Game:
 
 	func init() -> void:
 		lv = G.level("rhythm")
+		TUNE = TUNES[Games.Bag.next("tune", TUNES.size())]
 		lanes = 3 if lv == 0 else 4
 		speed = [165.0, 235.0, 320.0][lv]
 		gap = [1.1, 0.74, 0.5][lv]
@@ -596,9 +608,13 @@ class Sort extends Games.Game:
 
 class OddOne extends Games.Game:
 	const SETS := {
-		"clue": [["🚗", "🚙"], ["👟", "👞"], ["🧢", "🎩"], ["🐕", "🐈"], ["🌲", "🌳"], ["⚽", "🏀"], ["🍎", "🍏"], ["🔑", "🔒"]],
-		"cavity": [["🦷", "🍬"], ["🦷", "🍭"], ["🦷", "🍫"], ["🦷", "🍩"]],
-		"chick": [["🐔", "🐤"], ["🐑", "🐐"], ["🐄", "🐖"], ["🌽", "🥕"]],
+		"clue": [["🚗", "🚙"], ["👟", "👞"], ["🧢", "🎩"], ["🐕", "🐈"], ["🌲", "🌳"], ["⚽", "🏀"], ["🍎", "🍏"], ["🔑", "🔒"],
+			["🌙", "⭐"], ["🚲", "🛵"], ["🧤", "🧦"], ["🔨", "🔧"], ["📕", "📗"], ["🐾", "👣"], ["🕶️", "👓"], ["🚌", "🚎"],
+			["✏️", "🖍️"], ["🍩", "🍪"]],
+		"cavity": [["🦷", "🍬"], ["🦷", "🍭"], ["🦷", "🍫"], ["🦷", "🍩"], ["🦷", "🍪"], ["🦷", "🧁"], ["🦷", "🍰"], ["🦷", "🍦"],
+			["🦷", "🍡"], ["🦷", "🍮"]],
+		"chick": [["🐔", "🐤"], ["🐑", "🐐"], ["🐄", "🐖"], ["🌽", "🥕"], ["🐴", "🦓"], ["🐇", "🐿️"], ["🦆", "🦢"], ["🐝", "🦋"],
+			["🍎", "🍐"], ["🐓", "🦃"], ["🐷", "🐗"], ["🥚", "🥔"]],
 	}
 	var kind := "clue"
 	var cols := 2
@@ -632,7 +648,10 @@ class OddOne extends Games.Game:
 		var size = [[2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4]][min(5, score / 2)]
 		cols = size[0]
 		rows = size[1]
-		var s = SETS[kind].pick_random()
+		# every pair gets its turn before one comes back, and either picture can be the odd one
+		var s: Array = SETS[kind][Games.Bag.next("odd_" + kind, SETS[kind].size())]
+		if kind != "cavity" and randf() < 0.5:
+			s = [s[1], s[0]]
 		pics = []
 		for i in cols * rows:
 			pics.append(s[0])

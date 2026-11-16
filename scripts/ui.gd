@@ -1272,6 +1272,7 @@ func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 		for L in G.SCHOOL_LEVELS:
 			var id: String = L[0]
 			v.add_child(mk_btn("%s\n%s" % [L[1], L[2]], {"easy": GREEN, "medium": YELLOW, "hard": BLUE}[id], func(): _set_school(id, b), 20, Vector2(460, 72)))
+		v.add_child(mk_btn("🎨 Art class  ·  paint, trace and dot to dot", Color.WHITE, func(): art_menu(), 19, Vector2(460, 50)))
 		return
 	var h = hbox(8)
 	v.add_child(h)
@@ -1286,7 +1287,94 @@ func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 	for i in list.size():
 		var gid: String = list[i][2]
 		v.add_child(mk_btn("%s  ·  %s" % [list[i][0], list[i][1]], cols[i], func(): game_intro(gid), 21, Vector2(460, 56)))
-	v.add_child(mk_btn("✏️ Do homework  ·  a surprise subject", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 19, Vector2(460, 50)))
+	var h2 = hbox(8)
+	v.add_child(h2)
+	h2.add_child(mk_btn("🎨 Art class", YELLOW, func(): art_menu(), 19, Vector2(226, 50)))
+	h2.add_child(mk_btn("✏️ Do homework", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 19, Vector2(226, 50)))
+
+# ------------------------------------------------- art class and the scrapbook
+
+const Studio = preload("res://scripts/games5.gd")
+
+func art_menu() -> void:
+	var v = open("🎨 Art class")
+	v.add_child(mk_lbl("What would you like to make today?", 18, Color("#8a8aa0")))
+	var cols = [GREEN, YELLOW, BLUE]
+	for i in G.ART.size():
+		var gid: String = G.ART[i][2]
+		v.add_child(mk_btn("%s  ·  %s" % [G.ART[i][0], G.ART[i][1]], cols[i], func(): game_intro(gid), 21, Vector2(460, 58)))
+	v.add_child(mk_lbl("When a picture is finished you can keep it in your scrapbook at home.\n📒 %d of %d pages used" % [G.scrap().size(), G.SCRAP_MAX], 15, Color("#8a8aa0"), 460.0))
+
+## A picture on a little mount, for the menus.
+func _page_pic(page: Dictionary, size: float) -> Control:
+	var pic = mk_pic(Vector2(size + 24.0, size + 24.0), func(ci): Studio.Easel.draw_page(ci, page, 12.0, 12.0, size, CREAM))
+	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return pic
+
+## The end of art class: the picture, and the choice to keep it or not.
+func art_done(gid: String, g, coins: int) -> void:
+	var v = open("", false)
+	var page: Dictionary = g.page()
+	if g.blank():
+		v.add_child(mk_lbl("The paper is still empty!", 30, RED))
+		v.add_child(mk_lbl("Have another go and make a picture.", 20))
+	else:
+		v.add_child(mk_lbl("What a lovely picture! 🎨", 30, RED))
+		v.add_child(_page_pic(page, 230.0))
+		v.add_child(mk_lbl("+%d 🪙   🎈 That was fun!" % coins, 22, Color("#e0a020")))
+		var full = G.scrap().size() >= G.SCRAP_MAX
+		v.add_child(mk_lbl("Your scrapbook is full (%d pages). Keeping this one takes out the oldest page." % G.SCRAP_MAX if full
+			else "Keep it in your scrapbook at home?  (%d of %d pages used)" % [G.scrap().size(), G.SCRAP_MAX], 16, Color("#8a8aa0"), 460.0))
+		var h = hbox(12)
+		v.add_child(h)
+		h.add_child(mk_btn("📒 Keep it", GREEN, func():
+			G.scrap_add(page)
+			Snd.sfx("coin")
+			_art_after(gid, true), 22, Vector2(220, 56)))
+		h.add_child(mk_btn("Don't keep", Color.WHITE, func(): _art_after(gid, false), 22, Vector2(220, 56)))
+		return
+	_art_after_btns(v, gid)
+
+func _art_after(gid: String, kept: bool) -> void:
+	var v = open("", false)
+	v.add_child(mk_lbl("📒 It is in your scrapbook!" if kept else "All tidied away!", 30, RED))
+	v.add_child(mk_lbl("Look at your scrapbook at home: it is page %d of %d." % [G.scrap().size(), G.SCRAP_MAX] if kept
+		else "The paper went in the recycling.", 18, Color("#8a8aa0"), 440.0))
+	_art_after_btns(v, gid)
+
+func _art_after_btns(v: VBoxContainer, gid: String) -> void:
+	var h = hbox(12)
+	v.add_child(h)
+	h.add_child(mk_btn("🎨 Make another", YELLOW, func(): main.start_game(gid), 22, Vector2(220, 56)))
+	h.add_child(mk_btn("✔ Done", GREEN, func(): main.leave_game(), 22, Vector2(170, 56)))
+
+## The scrapbook at home: one page at a time.
+func scrapbook(i := -1) -> void:
+	var pages = G.scrap()
+	var v = open("📒 My scrapbook")
+	if pages.is_empty():
+		v.add_child(mk_lbl("Your scrapbook is empty.", 24))
+		v.add_child(mk_lbl("Go to art class at school, make a picture and choose to keep it. It holds %d pages." % G.SCRAP_MAX, 18, Color("#8a8aa0"), 440.0))
+		return
+	i = pages.size() - 1 if i < 0 else clampi(i, 0, pages.size() - 1)
+	var page: Dictionary = pages[i]
+	v.add_child(_page_pic(page, 270.0))
+	v.add_child(mk_lbl(page.get("n", "My picture"), 20))
+	var h = hbox(10)
+	v.add_child(h)
+	var prev = mk_btn("◀", BLUE, func(): scrapbook(i - 1), 22, Vector2(64, 50))
+	prev.disabled = i == 0
+	h.add_child(prev)
+	var mid = mk_lbl("Page %d of %d" % [i + 1, pages.size()], 20)
+	mid.custom_minimum_size.x = 170
+	h.add_child(mid)
+	var nxt = mk_btn("▶", BLUE, func(): scrapbook(i + 1), 22, Vector2(64, 50))
+	nxt.disabled = i == pages.size() - 1
+	h.add_child(nxt)
+	h.add_child(mk_btn("🗑️ Take out", Color.WHITE, func(): confirm("Take this page out of your scrapbook?\nIt cannot be put back.", "Take it out", func():
+		G.scrap_remove(i)
+		scrapbook(i)), 17, Vector2(130, 50)))
+	v.add_child(mk_lbl("The scrapbook holds %d pages." % G.SCRAP_MAX, 14, Color("#8a8aa0")))
 
 func _set_school(id: String, b: Dictionary) -> void:
 	G.save["schoolLevel"] = id

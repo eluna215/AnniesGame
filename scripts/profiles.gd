@@ -5,7 +5,7 @@ extends RefCounted
 ## The secret number is stored scrambled (hashed), never as typed.
 
 const MAX_PROFILES := 50
-const MAX_SAVE := 300000     # letters of base64 text
+const MAX_SAVE := 380000     # letters of base64 text
 const LOCK_AFTER := 5        # wrong secret numbers before the profile is locked for a while
 const LOCK_SECONDS := 300
 

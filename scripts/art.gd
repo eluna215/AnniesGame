@@ -551,6 +551,10 @@ static func _draw_hat(ci: CanvasItem, hat: String, hy: float) -> void:
 			polyf(ci, [-46, hy - 44, 0, hy - 60, 46, hy - 44, 0, hy - 28], Color("#3d3d5c"))
 			rr(ci, -26, hy - 40, 52, 12, 4, Color("#3d3d5c"))
 			line(ci, 36, hy - 44, 38, hy - 24, Color("#ffd23f"), 3)
+		"hardhat":
+			dome(ci, 0, hy - 12, 44, Color("#ffd23f"))
+			rr(ci, -52, hy - 20, 104, 11, 5, Color("#f0b400"))
+			rr(ci, -6, hy - 56, 12, 40, 5, Color("#f0b400"))
 		"helmet":
 			dome(ci, 0, hy - 4, 46, Color("#e8402f"))
 			rr(ci, -46, hy - 8, 92, 12, 5, Color("#e8402f"))

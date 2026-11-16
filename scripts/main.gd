@@ -250,7 +250,7 @@ func game_finished(id: String, game, coins: int) -> void:
 		G.need_add("food", -6.0)
 		G.need_add("sleep", -5.0)
 		G.event("job")
-	if G.is_school_game(id):
+	if G.is_school_game(id) or game.art:
 		G.event("class")
 	if G.is_arcade(id):
 		G.event("arcade")
@@ -263,6 +263,9 @@ func game_finished(id: String, game, coins: int) -> void:
 		p["happy"] = min(100, int(p.get("happy", 50)) + 10)
 	G.add_coins(coins + bonus)
 	Snd.sfx("win")
+	if game.art:
+		ui.art_done(id, game, coins)   # art class ends by asking about the scrapbook
+		return
 	ui.result(id, game, coins, bonus)
 
 func leave_game() -> void:
@@ -944,7 +947,7 @@ func _flow() -> void:
 
 	open_place(G.place("home"))
 	await _wait(0.8)
-	_check("went inside home", scene == "home")
+	_check("went inside home, where the scrapbook is", scene == "home" and _find_btn(ui.root, "Scrapbook") != null)
 	await _click("Decorate")
 	_check("decorate mode on", home.edit and ui.tray.visible)
 	home.toggle_item("plant")
@@ -1139,10 +1142,13 @@ func _flow() -> void:
 	await _flow_sports()
 	await _flow_library()
 	await _flow_clinic()
+	await _flow_art()
+	await _flow_architect()
+	_flow_fresh()
 
 	for id in ["trace_abc", "trace_shape", "shapes", "pattern", "sums", "words", "bank", "race", "spell", "teacher", "doctor", "mail", "chef", "cop", "fire", "dentist", "treats", "pethide", "dance", "balloons", "pairs", "icecream", "farm", "fish",
 			"rhythm", "shelf", "mailsort", "healthy", "coinsort", "clue", "cavity", "chick", "ladder",
-			"mole", "bowl", "pool", "hoops", "goal", "hockey", "kart", "hunt", "redlight", "hide"]:
+			"mole", "bowl", "pool", "hoops", "goal", "hockey", "kart", "hunt", "redlight", "hide", "architect"]:
 		start_game(id)
 		for k in 150:
 			var p = Vector2(randf_range(40.0, 920.0), randf_range(90.0, 530.0))
@@ -1262,6 +1268,295 @@ func _flow_library() -> void:
 	await _click("✖")
 
 ## The dentist and the doctor, each with a tray of tools.
+## Test helper: an art class game with something already on the paper.
+func _art_demo(kind: String):
+	start_game("art_" + kind)
+	var g = mini.game
+	var o: Vector2 = g.o()
+	if kind == "dots":
+		for i in g.dots.size():
+			g.down(o.x + g.dots[i].x, o.y + g.dots[i].y)
+			g.up()
+	var cols = [1, 3, 4, 6]
+	for k in 4:
+		g.col = cols[k]
+		g.size = k % 3
+		g.down(o.x + 70.0 + k * 30.0, o.y + 90.0 + k * 70.0)
+		for q in 24:
+			g.move(o.x + 70.0 + k * 30.0 + q * 10.0, o.y + 90.0 + k * 70.0 + sin(q * 0.6) * 30.0)
+		g.up()
+	return g
+
+## Art class at school, and the scrapbook the pictures go into.
+func _flow_art() -> void:
+	var G5 = load("res://scripts/games5.gd")
+	G.save["scrap"] = []
+	if G.school_level() == "":
+		G.save["schoolLevel"] = "easy"
+	ui.place_menu(G.place("school"))
+	await _wait(0.1)
+	await _click("Art class")
+	_check("school has an art class: paint, trace and dot to dot", _find_btn(ui.modal, "Paint") != null and _find_btn(ui.modal, "Trace") != null and _find_btn(ui.modal, "Dot to dot") != null)
+	await _click("Paint")
+	await _click("Start")
+	await _wait(0.1)
+	var g = mini.game
+	var o: Vector2 = g.o()
+	_check("painting: no clock, and an idea of what to paint", scene == "mini" and mini.gid == "art_paint" and g.no_timer and g.idea != "")
+	g.down(o.x + 60.0, o.y + 60.0)
+	for k in 20:
+		g.move(o.x + 60.0 + k * 12.0, o.y + 60.0 + k * 8.0)
+	g.up()
+	var r = g.swatch(3)
+	g.down(r.x + 10.0, r.y + 10.0)
+	g.up()
+	r = g.size_rect(2)
+	g.down(r.x + 10.0, r.y + 10.0)
+	g.up()
+	g.down(o.x + 200.0, o.y + 300.0)
+	g.move(o.x + 300.0, o.y + 320.0)
+	g.up()
+	_check("painting: a finger paints lines in the colour and brush that were picked", g.strokes.size() == 2 and g.strokes[0].p.size() > 10
+		and g.strokes[1].c == g.COLS[3] and g.strokes[1].w == g.SIZES[2])
+	r = g.tool_rect(0)
+	g.down(r.x + 5.0, r.y + 5.0)
+	var after_undo = g.strokes.size()
+	r = g.tool_rect(2)
+	g.down(r.x + 5.0, r.y + 5.0)
+	var after_clear = g.strokes.size()
+	r = g.tool_rect(0)
+	g.down(r.x + 5.0, r.y + 5.0)
+	_check("painting: Undo takes back a line, Clear empties the paper, and Undo brings it back", after_undo == 1 and after_clear == 0 and g.strokes.size() == 1)
+	r = g.tool_rect(1)
+	g.down(r.x + 5.0, r.y + 5.0)
+	_check("painting: Fill colours the whole paper", g.fill == g.COLS[3])
+	r = g.done_rect()
+	g.down(r.x + 10.0, r.y + 10.0)
+	await _wait(0.2)
+	_check("finishing a picture asks whether to keep it", G.modal and _find_btn(ui.modal, "Keep it") != null and _find_btn(ui.modal, "Don't keep") != null)
+	var idea0: String = g.idea
+	await _click("Keep it")
+	_check("keeping it puts the picture in the scrapbook", G.scrap().size() == 1 and G.scrap()[0].k == "paint" and G5.Easel.unpack(G.scrap()[0].s).size() == 1 and G.scrap()[0].f == g.COLS[3])
+	await _click("Make another")
+	await _wait(0.1)
+	g = mini.game
+	_check("the next painting comes with a different idea", scene == "mini" and g.idea != idea0 and g.strokes.is_empty())
+	r = g.done_rect()
+	g.down(r.x + 10.0, r.y + 10.0)
+	await _wait(0.2)
+	_check("an empty paper cannot be kept", G.modal and _find_btn(ui.modal, "Keep it") == null and G.scrap().size() == 1)
+	await _click("Done")
+
+	start_game("art_trace")
+	await _wait(0.1)
+	g = mini.game
+	o = g.o()
+	_check("tracing: a faint picture to go over (%s)" % g.pic.n, g.guide.size() > 40 and g.cover == 0.0)
+	for line in [G5.Pics.closed(g.pic.out)] + g.pic.ex:
+		g.down(o.x + line[0].x, o.y + line[0].y)
+		for i in range(1, line.size()):
+			for k in range(1, 11):
+				var p = line[i - 1].lerp(line[i], k / 10.0)
+				g.move(o.x + p.x, o.y + p.y)
+		g.up()
+	_check("tracing: going over the lines fills the meter (%d%%)" % int(g.cover * 100.0), g.cover > 0.9)
+	r = g.done_rect()
+	g.down(r.x + 10.0, r.y + 10.0)
+	await _wait(0.2)
+	_check("tracing: more of the lines traced means more stars (%d)" % g.score, g.score >= 6)
+	await _click("Don't keep")
+	_check("choosing not to keep leaves the scrapbook as it was", G.scrap().size() == 1 and _find_btn(ui.modal, "Done") != null)
+	await _click("Done")
+
+	start_game("art_dots")
+	await _wait(0.1)
+	g = mini.game
+	o = g.o()
+	g.down(o.x + g.dots[2].x, o.y + g.dots[2].y)
+	g.move(o.x + g.dots[2].x + 3.0, o.y + g.dots[2].y)
+	g.up()
+	_check("dot to dot: the dots must be joined in order, starting at 1", g.dots.size() == g.pic.out.size() and g.at == 0 and g.strokes.is_empty())
+	for i in g.dots.size():
+		g.down(o.x + g.dots[i].x, o.y + g.dots[i].y)
+		g.up()
+	_check("dot to dot: joining every dot shows the picture (%s)" % g.pic.n, g.joined)
+	g.down(o.x + 200.0, o.y + 200.0)
+	g.move(o.x + 240.0, o.y + 230.0)
+	g.up()
+	_check("dot to dot: the finished picture can be coloured in", g.strokes.size() == 1)
+	r = g.done_rect()
+	g.down(r.x + 10.0, r.y + 10.0)
+	await _wait(0.2)
+	await _click("Keep it")
+	_check("dot to dot: the kept page remembers which picture it was", G.scrap().size() == 2 and G.scrap()[1].k == "dots" and G.scrap()[1].pic == g.pic.n)
+	await _click("Done")
+	G5.Games.Bag.bags.erase("art_dots")
+	var starts = {}
+	for k in 12:
+		var d = G5.make("art_dots")
+		d.init()
+		starts[d.pic.n] = true
+	_check("dot to dot: a different picture each time (%d in 12 goes)" % starts.size(), starts.size() == 12)
+
+	# the scrapbook holds 50 pages, and even 50 pages full of paint fit in the save
+	var big = []
+	for k in 28:
+		var pts = PackedVector2Array()
+		for q in 50:
+			pts.append(Vector2(q * 8.0, k * 15.0))
+		big.append({"c": "#ff6b6b", "w": 14, "p": pts})
+	for k in 60:
+		G.scrap_add({"k": "paint", "pic": "", "f": "", "s": G5.Easel.pack(big), "n": "Test %d" % k})
+	var bytes = Marshalls.raw_to_base64(var_to_bytes(G.save)).length()
+	_check("the scrapbook stops at 50 pages: the oldest make room (save is %d letters)" % bytes, G.scrap().size() == 50 and G.scrap()[0].n == "Test 10" and G.scrap()[49].n == "Test 59" and bytes < 300000)
+	var back = G5.Easel.unpack(G.scrap()[0].s)
+	_check("a kept picture comes back out as it was painted", back.size() == 28 and back[3].p.size() == 50 and back[3].p[10].distance_to(Vector2(80, 45)) < 2.5)
+	ui.scrapbook()
+	await _wait(0.1)
+	_check("the scrapbook opens on the newest page", _find_btn(ui.modal, "Take out") != null and _find_btn(ui.modal, "▶").disabled and not _find_btn(ui.modal, "◀").disabled)
+	await _click("◀")
+	await _click("Take out")
+	await _click("Take it out")
+	_check("a page can be taken out", G.scrap().size() == 49 and G.scrap()[48].n == "Test 59" and G.scrap()[47].n == "Test 57")
+	await _click("✖")
+	G.save["scrap"] = []
+
+## The architect builds a bridge and three travellers try it out.
+func _flow_architect() -> void:
+	ui.place_menu(G.place("jobs"))
+	await _wait(0.1)
+	await _click("Architect")
+	await _click("Start")
+	await _wait(0.1)
+	var g = mini.game
+	_check("architect: a bridge to build for three travellers, lightest first", scene == "mini" and mini.gid == "architect" and g.crew.size() == 3
+		and g.WHO[g.crew[0]][2] < g.WHO[g.crew[1]][2] and g.WHO[g.crew[1]][2] < g.WHO[g.crew[2]][2])
+	var heavy: int = g.WHO[g.crew[2]][2]
+	_check("architect: there are enough parts to build it, but not many to spare (%d for weight %d)" % [g.budget, heavy], g.budget == g.cheapest(heavy) + 2 and g.left() == g.budget)
+	var oy = mini.position.y
+	# all wood: only the lightest can cross
+	g.n = 2
+	g.spans = [-1, -1]
+	g.drop = [-1.0, -1.0]
+	g.pillars = [false]
+	g.rock = -1
+	g.crew = [0, 3, 6]
+	g.budget = 7
+	var r = g.tool_rect(0)
+	await _click_at(Vector2(r.x + 50.0, r.y + 30.0 + oy))
+	for i in 2:
+		r = g.span_rect(i)
+		await _click_at(Vector2(r.x + r.w * 0.5, r.y + 30.0 + oy))
+	_check("architect: tapping puts wood in, and each piece shows what it carries", g.spans == [0, 0] and g.strength(0) == 2 and g.left() == 5)
+	r = g.tool_rect(3)
+	await _click_at(Vector2(r.x + 50.0, r.y + 30.0 + oy))
+	r = g.pillar_rect(0)
+	await _click_at(Vector2(r.x + 32.0, r.y + 30.0 + oy))
+	_check("architect: a pillar makes the pieces on both sides stronger", g.pillars[0] and g.strength(0) == 4 and g.strength(1) == 4 and g.left() == 4)
+	r = g.test_rect()
+	await _click_at(Vector2(r.x + 60.0, r.y + 30.0 + oy))
+	var waited = 0.0
+	while g.phase != "fall" and waited < 12.0 and g == mini.game:
+		await _wait(0.1)
+		waited += 0.1
+	_check("architect: the walker and the cow cross, then the tractor is too heavy and a piece gives way", g.phase == "fall" and g.score == 2 and g.ti == 2 and (g.drop[0] >= 0.0 or g.drop[1] >= 0.0))
+	waited = 0.0
+	while g.job_n == 0 and waited < 5.0:
+		await _wait(0.1)
+		waited += 0.1
+	_check("architect: then the next bridge starts", g.job_n == 1 and g.phase == "build" and g.spans.all(func(m): return m < 0))
+	# built properly, everyone gets across
+	var w: int = g.WHO[g.crew[2]][2]
+	for i in g.n:
+		g.spans[i] = 2
+	for j in g.n - 1:
+		g.pillars[j] = true
+	g.budget = 99
+	_check("architect: steel on pillars carries the heaviest traveller", range(g.n).all(func(i): return g.strength(i) >= w))
+	r = g.test_rect()
+	await _click_at(Vector2(r.x + 60.0, r.y + 30.0 + oy))
+	waited = 0.0
+	while g.phase != "cheer" and waited < 16.0:
+		await _wait(0.1)
+		waited += 0.1
+	_check("architect: a strong bridge holds all three (score %d)" % g.score, g.phase == "cheer" and g.score == 5)
+	# no parts left
+	g.new_job()
+	g.budget = 1
+	g.tool = 2
+	r = g.span_rect(0)
+	g.down(r.x + 10.0, r.y + 30.0)
+	_check("architect: a part that costs more than is left cannot be used", g.spans[0] == -1)
+	var seen = {}
+	for k in 30:
+		g.job_n = k % 5
+		g.new_job()
+		seen["%d %s %d" % [g.n, str(g.crew), g.rock]] = true
+		if g.cheapest(g.WHO[g.crew[2]][2]) > g.budget or g.budget > 40:
+			seen["broken"] = true
+	_check("architect: the bridges differ, and each can always be built (%d kinds in 30)" % seen.size(), seen.size() >= 20 and not seen.has("broken"))
+	mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+
+## Games must not serve up the same thing again and again.
+func _flow_fresh() -> void:
+	var GS = load("res://scripts/games.gd")
+	for key in ["words", "odd_clue"]:
+		GS.Bag.bags.erase(key)
+	var ok = true
+	var last = -1
+	var round_ = {}
+	for k in 60:
+		var i = GS.Bag.next("test_bag", 12)
+		if i == last:
+			ok = false
+		last = i
+		round_[i] = true
+		if k % 12 == 11:
+			if round_.size() != 12:
+				ok = false
+			round_ = {}
+	_check("the mixing bag gives every item once before any comes back, and never the same twice running", ok)
+	var w = GS.make("words")
+	var words = {}
+	for k in 30:
+		w.gen()
+		words[w.word] = true
+	_check("spelling: 30 words in a row are all different", words.size() == 30)
+	var q = GS.make("sums")
+	var prev = ""
+	ok = true
+	for k in 80:
+		q.gen()
+		if q.q.prompt == prev:
+			ok = false
+		prev = q.q.prompt
+	_check("sums: the same sum never comes twice in a row", ok)
+	G.save["trace"] = {}
+	var letters = []
+	for k in 5:
+		var tr = GS.make("trace_abc")
+		tr.init()
+		letters.append_array(tr.items)
+	var uniq = {}
+	for l in letters:
+		uniq[l] = true
+	_check("tracing: lessons are mixed up, and 5 lessons cover 25 different letters", uniq.size() == 25 and letters.slice(0, 5) != ["A", "B", "C", "D", "E"])
+	var odd = {}
+	var o = GS.make("clue")
+	for k in 18:
+		o.gen()
+		var pair = [o.pics[o.odd], o.pics[(o.odd + 1) % o.pics.size()]]
+		pair.sort()
+		odd[str(pair)] = true
+	_check("spot the clue: 18 rounds use 18 different pairs", odd.size() == 18)
+	var a = GS.make("race")
+	a.init()
+	var b = GS.make("race")
+	b.init()
+	_check("race track: the cones, stars and rivals are laid out differently each race", str(a.objs) != str(b.objs))
+
 func _flow_clinic() -> void:
 	start_game("dentist")
 	await _wait(0.1)
@@ -1794,6 +2089,60 @@ func _shot(name: String) -> void:
 				og.phase = "treat"
 				og.ft = -2.1
 			wait = 2.6
+		"art_menu":
+			start_city()
+			ui.art_menu()
+		"art_paint", "art_dots2":
+			start_city()
+			_art_demo("paint" if name == "art_paint" else "dots")
+			wait = 2.0
+		"art_trace":
+			start_city()
+			start_game("art_trace")
+			var tg = mini.game
+			var tl = load("res://scripts/games5.gd").Pics.closed(tg.pic.out)
+			tg.down(tg.o().x + tl[0].x, tg.o().y + tl[0].y)
+			for i in range(1, tl.size() / 2 + 1):
+				for k in range(1, 11):
+					var tp = tl[i - 1].lerp(tl[i], k / 10.0)
+					tg.move(tg.o().x + tp.x, tg.o().y + tp.y)
+			tg.up()
+			wait = 2.0
+		"art_dots":
+			start_city()
+			start_game("art_dots")
+			var dg2 = mini.game
+			for i in 5:
+				dg2.down(dg2.o().x + dg2.dots[i].x, dg2.o().y + dg2.dots[i].y)
+			dg2.move(dg2.o().x + 216.0, dg2.o().y + 216.0)
+			wait = 2.0
+		"art_done":
+			start_city()
+			_art_demo("dots")._finish()
+			wait = 1.5
+		"scrapbook", "scrapbook0":
+			start_city()
+			if name == "scrapbook":
+				for kind in ["paint", "dots", "paint"]:
+					G.scrap_add(_art_demo(kind).page())
+				mini.done = true
+			go("home")
+			ui.scrapbook()
+		"architect", "arch_test", "arch_fall":
+			start_city()
+			start_game("architect")
+			var ag = mini.game
+			if name != "architect":
+				ag.n = 4
+				ag.spans = [2, 1, 0, 2] if name == "arch_test" else [0, 1, 1, 0]
+				ag.drop = [-1.0, -1.0, -1.0, -1.0]
+				ag.pillars = [true, true, false]
+				ag.rock = 1
+				ag.crew = [0, 3, 4] if name == "arch_test" else [5, 6, 7]
+				ag.budget = 14
+				ag.phase = "test"
+				ag._send()
+			wait = 2.6 if name != "arch_fall" else 2.0
 		"coins":
 			start_city()
 			ui.coin_shop()

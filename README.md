@@ -23,7 +23,11 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
   - Easy: learn and trace numbers 1-9, letters A-Z and six shapes with a finger. No clock
   - Medium: count the dots, find the missing letter, find the named shape
   - Hard: add and take away, spell the whole word, finish the pattern
+- Art class at school, with no clock: paint freely (12 colours, 3 brushes, fill, undo), trace over a faint picture, or join numbered dots and colour in what appears (20 pictures). When a picture is finished the player chooses to keep it or not
+- A scrapbook at home (the Scrapbook button) holds the kept pictures, 50 pages at most. When it is full, keeping a new one takes out the oldest; any page can be taken out by hand
+- Nothing repeats needlessly: words, pictures, dishes, tunes and puzzle pairs are dealt from a shuffled bag, so each comes up once before any comes back, and tracing lessons, race rivals and billiard racks are mixed up every time
 - Job Center listing every job. Most jobs have two tasks to choose from:
+  - Architect: build a bridge from wood, stone, steel and pillars with a limited number of parts, then watch three travellers (from a walker up to an elephant) try to cross it
   - Teacher: check sums shown as dots and numbers, right or wrong (Easy, Medium or Hard)
   - Mail carrier: find the stamp hidden under the tiles, or sort letters into the mailbox of the same colour
   - Chef: make each dish from its ingredients; the counter always has everything the dish needs
@@ -150,6 +154,7 @@ The game itself needs no change for any of these: in a browser it talks to whate
 | `scripts/party.gd` | Play-together games: inviting friends and passing moves between players |
 | `scripts/party_games.gd` | The play-together games: Tic Tac Toe, Four in a Row, Rock Paper Scissors, Hide and Seek |
 | `scripts/games4.gd` | The dentist and doctor jobs, each with a tray of tools |
+| `scripts/games5.gd` | Art class (painting, tracing, dot to dot, and how a kept picture is stored) and the architect's bridge job |
 | `scripts/books.gd` | The library's books: twelve very old stories (Aesop, folk tales, Peter Rabbit, The Ugly Duckling) retold in short |
 | `scripts/party_games2.gd` | More play-together games: Bowling, Air Hockey, Penalty Kicks, Mini Racers |
 | `scripts/webhost.gd` | The server's front door: serves the browser version and passes game connections to the relay |

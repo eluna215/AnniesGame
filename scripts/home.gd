@@ -110,6 +110,7 @@ func _actions() -> void:
 		return
 	main.ui.set_actions("home", [
 		["🔨 Decorate", func(): set_edit(true)],
+		["📒 Scrapbook", func(): main.ui.scrapbook()],
 		["🛏️ Sleep", func(): main.sleep()],
 		["🚪 Town", func(): main.leave_home()],
 	])

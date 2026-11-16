@@ -15,6 +15,9 @@ static func make(id: String):
 	extra = load("res://scripts/games4.gd").make(id)   # dentist and doctor
 	if extra != null:
 		return extra
+	extra = load("res://scripts/games5.gd").make(id)   # art class and the architect
+	if extra != null:
+		return extra
 	match id:
 		"math":
 			return Count.new()
@@ -69,6 +72,7 @@ class Game:
 	var time := 40.0
 	var job := true
 	var pet := false
+	var art := false        # art class: ends with a picture that can go into the scrapbook
 	var no_timer := false
 	var score := 0
 	var t := 0.0
@@ -104,13 +108,40 @@ class Game:
 		ci.draw_rect(Rect2(-200, -1500, vw + 400, 3500), col)
 
 
+## Hands out the numbers 0 .. n-1 in a mixed-up order, and only starts again once every one
+## has been used. That way a word, picture or puzzle never comes round twice in a row, and
+## nothing repeats until the whole list has been seen. The bags last as long as the game is
+## open, so playing the same mini game again carries on with fresh ones.
+class Bag:
+	static var bags := {}
+	static var last := {}
+
+	static func next(key: String, n: int) -> int:
+		var b: Array = bags.get(key, []).filter(func(i): return i < n)
+		if b.is_empty():
+			b = range(n)
+			b.shuffle()
+			# a new round never opens with the one just shown
+			if n > 1 and b[b.size() - 1] == last.get(key, -1):
+				b.push_front(b.pop_back())
+		var i: int = b.pop_back()
+		bags[key] = b
+		last[key] = i
+		return i
+
+
 # ---------------------------------------------------------------- quizzes
 # Used for class and homework.
 
 class Quiz extends Game:
 	const WORDS := [["CAT", "🐱"], ["DOG", "🐶"], ["SUN", "☀️"], ["FISH", "🐟"], ["BIRD", "🐦"], ["TREE", "🌳"],
 		["CAKE", "🍰"], ["STAR", "⭐"], ["BOOK", "📖"], ["FROG", "🐸"], ["MOON", "🌙"], ["BEAR", "🐻"],
-		["DUCK", "🦆"], ["SHIP", "🚢"], ["MILK", "🥛"], ["APPLE", "🍎"], ["HOUSE", "🏠"], ["TRAIN", "🚂"]]
+		["DUCK", "🦆"], ["SHIP", "🚢"], ["MILK", "🥛"], ["APPLE", "🍎"], ["HOUSE", "🏠"], ["TRAIN", "🚂"],
+		["PIG", "🐷"], ["COW", "🐮"], ["BEE", "🐝"], ["HAT", "🎩"], ["BUS", "🚌"], ["CAR", "🚗"], ["KEY", "🔑"], ["EGG", "🥚"],
+		["BALL", "⚽"], ["DRUM", "🥁"], ["LION", "🦁"], ["BOAT", "⛵"], ["CORN", "🌽"], ["SOCK", "🧦"], ["RING", "💍"],
+		["BELL", "🔔"], ["GOAT", "🐐"], ["CRAB", "🦀"], ["PEAR", "🍐"], ["ROSE", "🌹"], ["SHOE", "👟"], ["KITE", "🪁"],
+		["HORSE", "🐴"], ["MOUSE", "🐭"], ["SNAKE", "🐍"], ["PIZZA", "🍕"], ["TIGER", "🐯"], ["WHALE", "🐳"], ["ROBOT", "🤖"],
+		["CLOCK", "⏰"], ["LEMON", "🍋"], ["BREAD", "🍞"], ["SHEEP", "🐑"], ["ZEBRA", "🦓"], ["CHAIR", "🪑"]]
 	var kind := "math"
 	var q := {}
 	var lock := 0.0
@@ -139,6 +170,15 @@ class Quiz extends Game:
 
 	func gen() -> void:
 		picked = -1
+		var before: String = q.get("prompt", "")
+		_make()
+		# the same sum is never asked twice in a row
+		for k in 8:
+			if q.prompt != before:
+				break
+			_make()
+
+	func _make() -> void:
 		match kind:
 			"math":
 				var a = randi_range(1, 9)
@@ -163,7 +203,7 @@ class Quiz extends Game:
 					labels.append(str(v))
 				q = {"prompt": "%d %s %d = ?" % [a, op, b], "emoji": "", "choices": labels, "answer": ch.find(ans)}
 			"spell":
-				var w = WORDS.pick_random()
+				var w = WORDS[Bag.next("spell", WORDS.size())]
 				var word: String = w[0]
 				var i = randi() % word.length()
 				var letter = word[i]
@@ -365,13 +405,20 @@ class Trace extends Game:
 			"shape":
 				for s in SHAPES:
 					all.append(s[0])
-		# each lesson carries on from where the last one stopped
+		# every lesson is a fresh mix. The save remembers which ones are still to come, so
+		# all of them get their turn before any is traced a second time.
 		if not G.save.has("trace"):
 			G.save["trace"] = {}
-		var start = int(G.save.trace.get(kind, 0))
+		var left = G.save.trace.get(kind, [])
+		if typeof(left) != TYPE_ARRAY:
+			left = []
+		left = left.filter(func(x): return all.has(x))
 		for i in PER_LESSON:
-			items.append(all[(start + i) % all.size()])
-		G.save.trace[kind] = (start + PER_LESSON) % all.size()
+			if left.is_empty():
+				left = all.filter(func(x): return not items.has(x))
+				left.shuffle()
+			items.append(left.pop_back())
+		G.save.trace[kind] = left
 		load_item()
 
 	func load_item() -> void:
@@ -712,10 +759,7 @@ class Words extends Game:
 		gen()
 
 	func gen() -> void:
-		var last = word
-		var w = Quiz.WORDS.pick_random()
-		while w[0] == last:
-			w = Quiz.WORDS.pick_random()
+		var w = Quiz.WORDS[Bag.next("words", Quiz.WORDS.size())]
 		word = w[0]
 		pic = w[1]
 		pos = 0
@@ -936,10 +980,15 @@ class Race extends Game:
 			if r < 0.2:
 				objs.append({"d": d, "lane": (l + 1 + randi() % 2) % 3, "kind": "cone", "hit": false})
 			d += randf_range(300.0, 480.0)
-		var cols = ["#4d96ff", "#6bcb77", "#9b5de5"]
+		# the other racers are different every race: their colours, lanes and how fast each is
+		var cols = ["#4d96ff", "#6bcb77", "#9b5de5", "#ff9f43", "#ff8ac4", "#22b8a0"]
+		cols.shuffle()
+		var lanes = [[0, 2, 0], [2, 0, 2], [0, 2, 1], [2, 0, 1]].pick_random()
+		var fast = [318.0, 352.0, 386.0]
+		fast.shuffle()
 		for i in 3:
-			var rl = [0, 2, 0][i]
-			rivals.append({"i": i, "d": [150.0, 150.0, -40.0][i], "v": 318.0 + i * 34.0, "lane": rl, "y": LANE_Y[rl], "c": G.random_char(), "col": Color(cols[i]), "done": false})
+			var rl = lanes[i]
+			rivals.append({"i": i, "d": [150.0, 150.0, -40.0][i], "v": fast[i] + randf_range(-10.0, 10.0), "lane": rl, "y": LANE_Y[rl], "c": G.random_char(), "col": Color(cols[i]), "done": false})
 
 	func update(dt: float) -> void:
 		if count > 0.0:
@@ -1211,6 +1260,16 @@ class Diner extends Game:
 		{"name": "Burger", "pic": "🍔", "needs": ["bread", "meat", "lettuce"]},
 		{"name": "Pizza", "pic": "🍕", "needs": ["bread", "tomato", "cheese"]},
 		{"name": "Pancakes", "pic": "🥞", "needs": ["egg", "milk", "banana"]},
+		{"name": "Milk", "pic": "🥛", "needs": ["milk"]},
+		{"name": "Hot dog", "pic": "🌭", "needs": ["bread", "meat"]},
+		{"name": "Soup", "pic": "🍲", "needs": ["carrot", "potato"]},
+		{"name": "Banana split", "pic": "🍨", "needs": ["banana", "berry"]},
+		{"name": "Fruit cup", "pic": "🍧", "needs": ["orange", "berry"]},
+		{"name": "Potato mash", "pic": "🥣", "needs": ["potato", "milk"]},
+		{"name": "Taco", "pic": "🌮", "needs": ["meat", "lettuce", "cheese"]},
+		{"name": "Stew", "pic": "🥘", "needs": ["meat", "potato", "carrot"]},
+		{"name": "Smoothie", "pic": "🍹", "needs": ["banana", "berry", "orange"]},
+		{"name": "Wrap", "pic": "🥙", "needs": ["bread", "lettuce", "tomato"]},
 	]
 	const TRAY := 6          # ingredients on the counter for each order
 	var cust := {}
@@ -1525,7 +1584,8 @@ class Balloons extends Game:
 # ----------------------------------------------------- library: book pairs
 
 class Pairs extends Game:
-	const PICS := ["🦄", "🚀", "🐉", "🧸", "🌈", "🍎", "🎨", "🦖", "👑", "🐳"]
+	const PICS := ["🦄", "🚀", "🐉", "🧸", "🌈", "🍎", "🎨", "🦖", "👑", "🐳", "🏰", "🧙", "🐻", "🦊", "🐸", "🌙",
+		"⭐", "🚂", "⛵", "🎈", "🦉", "🐢", "🍄", "🎁", "🔑", "🦋", "🐘", "🤖"]
 	var cards := []
 	var first := -1
 	var second := -1

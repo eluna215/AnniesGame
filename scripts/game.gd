@@ -175,7 +175,7 @@ const LEVEL_NAMES := ["🌱 Easy", "🌟 Medium", "🚀 Hard"]
 # Every job, listed at the Job Center: [button label, mini game id, city level needed]
 const JOBS := [
 	["🍎 Teacher", "teacher", 1], ["📬 Mail carrier", "mail", 1], ["🍔 Chef", "chef", 1], ["📚 Librarian", "pairs", 1],
-	["🏦 Bank teller", "bank", 1],
+	["🏦 Bank teller", "bank", 1], ["🏗️ Architect", "architect", 1],
 	["🩺 Doctor", "doctor", 2], ["🦷 Dentist", "dentist", 2], ["🚓 Police officer", "cop", 2], ["🚒 Firefighter", "fire", 2],
 	["🍦 Ice cream seller", "icecream", 3], ["🚜 Farmer", "farm", 3],
 ]
@@ -203,10 +203,37 @@ const JOB_LOOK := {
 	"fire": {"hat": "fire", "top": "hoodie", "topColor": "#ff6b6b", "bottom": "pants", "bottomColor": "#ffd93d", "acc": "none"},
 	"icecream": {"hat": "scoop", "top": "stripes", "topColor": "#ff8ac4", "bottom": "shorts", "bottomColor": "#ffffff", "acc": "none"},
 	"farm": {"hat": "straw", "top": "overalls", "topColor": "#ff6b6b", "bottom": "jeans", "bottomColor": "#4d96ff", "acc": "none"},
+	"architect": {"hat": "hardhat", "top": "jacket", "topColor": "#ff9f43", "bottom": "jeans", "bottomColor": "#4d96ff", "acc": "none"},
 	"race": {"hat": "helmet", "top": "jersey", "topColor": "#ff6b6b", "bottom": "pants", "bottomColor": "#2b2b3a", "glasses": "none", "acc": "none"},
 }
 
 const BUG_REWARD := 20
+
+# Art class at school: [button label, what you do, mini game id]
+const ART := [["🖌️ Paint", "Paint anything you like", "art_paint"], ["✏️ Trace", "Go over a faint picture", "art_trace"],
+	["🔢 Dot to dot", "Join the numbered dots", "art_dots"]]
+const SCRAP_MAX := 50             # pages in the scrapbook at home
+
+## The scrapbook: the pictures from art class that the player chose to keep, oldest first.
+func scrap() -> Array:
+	if not save.has("scrap"):
+		save["scrap"] = []
+	return save.scrap
+
+## Puts a picture in the scrapbook. When all the pages are used, the oldest one makes room.
+func scrap_add(page: Dictionary) -> void:
+	var s = scrap()
+	while s.size() >= SCRAP_MAX:
+		s.remove_at(0)
+	page["day"] = save.day
+	s.append(page)
+	save_game()
+
+func scrap_remove(i: int) -> void:
+	var s = scrap()
+	if i >= 0 and i < s.size():
+		s.remove_at(i)
+		save_game()
 
 # Vending machine food: [label, price, food points, fun points]
 const VEND := [

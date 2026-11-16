@@ -5,6 +5,7 @@ extends CanvasLayer
 const Art = preload("res://scripts/art.gd")
 const Preview = preload("res://scripts/preview.gd")
 const Games = preload("res://scripts/games.gd")
+const Books = preload("res://scripts/books.gd")
 
 const YELLOW := Color("#ffd93d")
 const GREEN := Color("#6bcb77")
@@ -1133,8 +1134,69 @@ func place_menu(b: Dictionary) -> void:
 		for pg in G.PET_GAMES:
 			var pid: String = pg[1]
 			ph.add_child(mk_btn(pg[0], Color.WHITE, func(): game_intro(pid), 18, Vector2(211, 50)))
+	if b.id == "library":
+		v.add_child(mk_btn("📖 Read a book", PURPLE, func(): book_list(), 21, Vector2(430, 58)))
 	if b.id == "cafe":
-		v.add_child(mk_btn("🍽️ Eat a meal   🪙 %d" % G.MEAL_COST, YELLOW, func(): main.eat_meal(), 24, Vector2(380, 62)))
+		v.add_child(mk_btn("🍽️ Eat a meal  🪙 %d" % G.MEAL_COST, YELLOW, func(): main.eat_meal(), 24, Vector2(380, 62)))
+
+# ---------------------------------------------------------------- library books
+
+## The shelf of books to read. A star marks the ones already read to the end.
+func book_list() -> void:
+	var v = open("📖 Pick a book to read")
+	var gg = GridContainer.new()
+	gg.columns = 4
+	gg.add_theme_constant_override("h_separation", 8)
+	gg.add_theme_constant_override("v_separation", 8)
+	v.add_child(gg)
+	var read: Array = G.save.get("read", [])
+	for i in Books.LIST.size():
+		var bk = Books.LIST[i]
+		var b = mk_btn("%s%s\n%s" % [bk.icon, "  ⭐" if read.has(bk.id) else "", bk.title], Color(bk.col), func(): book_page(i, 0), 17, Vector2(168, 104))
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		gg.add_child(b)
+	v.add_child(mk_lbl("⭐ = you read it to the end.  These are very old stories, told again in short.", 15, Color("#8a8aa0")))
+
+## One page of a book: a picture, a few words, and buttons to turn the page.
+func book_page(bi: int, p: int) -> void:
+	var bk = Books.LIST[bi]
+	var n = bk.pages.size()
+	var v = open(bk.title)
+	var pic = PanelContainer.new()
+	pic.add_theme_stylebox_override("panel", sbox(Color(bk.col).lerp(Color.WHITE, 0.45), 20, 6, false))
+	pic.custom_minimum_size = Vector2(640, 120)
+	pic.add_child(mk_lbl(bk.pages[p][0], 62))
+	v.add_child(pic)
+	var words = mk_lbl(bk.pages[p][1], 25, INK, 640.0)
+	words.custom_minimum_size.y = 150
+	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	v.add_child(words)
+	var h = hbox(12)
+	v.add_child(h)
+	if p > 0:
+		h.add_child(mk_btn("◀ Back", Color.WHITE, func(): book_page(bi, p - 1), 20, Vector2(150, 54)))
+	else:
+		h.add_child(mk_btn("📚 Books", Color.WHITE, func(): book_list(), 20, Vector2(150, 54)))
+	var mid = mk_lbl("Page %d of %d" % [p + 1, n] if p > 0 else bk.by, 16, Color("#8a8aa0"))
+	mid.custom_minimum_size.x = 250
+	h.add_child(mid)
+	if p < n - 1:
+		h.add_child(mk_btn("Next ▶", GREEN, func(): book_page(bi, p + 1), 20, Vector2(150, 54)))
+	else:
+		h.add_child(mk_btn("The End ⭐", YELLOW, func(): _book_done(bi), 20, Vector2(150, 54)))
+
+func _book_done(bi: int) -> void:
+	var id: String = Books.LIST[bi].id
+	if not G.save.has("read"):
+		G.save["read"] = []
+	var first = not G.save.read.has(id)
+	if first:
+		G.save.read.append(id)
+	G.need_add("fun", 15.0)
+	G.save_game()
+	Snd.sfx("good")
+	G.say("⭐ You read a whole new book!" if first else "📖 What a good story!")
+	book_list()
 
 ## A job with more than one task asks which one to do today.
 func job_pick(label: String, gid: String) -> void:

@@ -135,7 +135,7 @@ const TREAT_COST := 5
 const PLACE_GAMES := {
 	"bank": [["🏦 Bank teller: count out coins", "bank"], ["🪙 Bank teller: sort the coins", "coinsort"]],
 	"track": [["🏁 Start a race", "race"]],
-	"library": [["📚 Librarian: find the pairs", "pairs"], ["📖 Librarian: shelve in order", "shelf"]],
+	"library": [["📚 Librarian: find the pairs", "pairs"], ["🔮 Librarian: what comes next?", "shelf"]],
 	"icecream": [["🍦 Work at the ice cream stand", "icecream"]],
 	"farm": [["🚜 Farmer: pick the veggies", "farm"], ["🐤 Farmer: find the lost chick", "chick"]],
 	"beach": [["🎣 Go fishing", "fish"]],

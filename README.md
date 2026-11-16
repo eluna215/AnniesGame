@@ -17,7 +17,7 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
 - Four neighbor houses you can visit (Mimi, Otto, Juno, Leo). Say hi once a day for a gift
 - A town map drawn as a real map: a winding road with every place as a little building, a pin for where you are, and locked parts of town greyed out. Tap a place to go there. Walking off the left end of the street opens it too
 - Daily goals (the star button) that pay bonus coins, and a how-to-play screen (the ? button)
-- Library (memory pairs), ice cream stand (stack the scoops), farm (pick ripe veggies) and beach (fishing)
+- Library (memory pairs, what comes next, and twelve short books to read), ice cream stand (stack the scoops), farm (pick ripe veggies) and beach (fishing)
 - Seven kinds of pet (hamster, bunny, kitten, puppy, fox, panda, unicorn) with 10 accessories, spots, treats, and pet furniture for the home
 - School asks how hard class should be, then offers Numbers, Letters and Shapes at that level:
   - Easy: learn and trace numbers 1-9, letters A-Z and six shapes with a finger. No clock
@@ -27,7 +27,7 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
   - Teacher: check sums shown as dots and numbers, right or wrong (Easy, Medium or Hard)
   - Mail carrier: find the stamp hidden under the tiles, or sort letters into the mailbox of the same colour
   - Chef: make each dish from its ingredients; the counter always has everything the dish needs
-  - Librarian: find the book pairs, or shelve books in the same order as the pattern card
+  - Librarian: find the book pairs, or work out what comes next in a row of colors, shapes or numbers
   - Bank teller: count out the money a customer needs, or sort coins into jars
   - Doctor: give patients what they need, or sort food into "good for you" and "just a treat"
   - Dentist: clean teeth, or find the candy hiding among the teeth
@@ -149,6 +149,7 @@ The game itself needs no change for any of these: in a browser it talks to whate
 | `scripts/net.gd` | Play together: join codes, sending positions between players, and the online server |
 | `scripts/party.gd` | Play-together games: inviting friends and passing moves between players |
 | `scripts/party_games.gd` | The play-together games: Tic Tac Toe, Four in a Row, Rock Paper Scissors, Hide and Seek |
+| `scripts/books.gd` | The library's books: twelve very old stories (Aesop, folk tales, Peter Rabbit, The Ugly Duckling) retold in short |
 | `scripts/party_games2.gd` | More play-together games: Bowling, Air Hockey, Penalty Kicks, Mini Racers |
 | `scripts/webhost.gd` | The server's front door: serves the browser version and passes game connections to the relay |
 | `scripts/profile.gd` | The player's side of profiles: signing in and sending the saved game to the server |

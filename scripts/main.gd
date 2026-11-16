@@ -1139,6 +1139,7 @@ func _flow() -> void:
 		and Net.read_code(Net.ip_to_code("10.0.12.7") + "AB") == ["10.0.12.7", "AB"] and Net.read_code("hello") == [] and Net.ip_to_code("192.168.1.42").length() == 4)
 
 	await _flow_sports()
+	await _flow_library()
 
 	for id in ["trace_abc", "trace_shape", "shapes", "pattern", "sums", "words", "bank", "race", "spell", "teacher", "doctor", "mail", "chef", "cop", "fire", "dentist", "treats", "pethide", "dance", "balloons", "pairs", "icecream", "farm", "fish",
 			"rhythm", "shelf", "mailsort", "healthy", "coinsort", "clue", "cavity", "chick", "ladder",
@@ -1172,6 +1173,79 @@ func _flow() -> void:
 	get_tree().quit()
 
 ## The arcade's sports games and the park games, each played for a moment.
+## The library: the what-comes-next game and the books to read.
+func _flow_library() -> void:
+	start_game("shelf")
+	await _wait(0.1)
+	var g = mini.game
+	var oy = mini.position.y
+	var seen = {}
+	var scored = true
+	var sound = true
+	for k in 12:
+		seen[g.kind] = true
+		var full = g.row + g.want
+		if g.kind == "num":
+			for i in range(2, full.size()):
+				sound = sound and full[i] - full[i - 1] == full[1] - full[0]
+		else:
+			# some repeat length of 2, 3 or 4 must explain the whole row
+			var fits = false
+			for u in [2, 3, 4]:
+				var ok_u = true
+				for i in range(u, full.size()):
+					ok_u = ok_u and full[i] == full[i - u]
+				fits = fits or ok_u
+			sound = sound and fits
+		for w in g.want.duplicate():
+			var r = g.choice_rect(g.choices.find(w))
+			await _click_at(Vector2(r.x + r.w * 0.5, r.y + r.h * 0.5 + oy))
+		scored = scored and g.score == k + 1
+		g.lock = 0.01
+		await _wait(0.1)
+	_check("what comes next: every row follows a real pattern, as colors, shapes and numbers", sound and seen.size() == 3)
+	_check("what comes next: tapping the right answers scores every round", scored)
+	_check("what comes next: after a few right answers two are missing", g.want.size() == 2)
+	var t0 = g.time
+	var wi = 0
+	for i in g.choices.size():
+		if g.choices[i] != g.want[0]:
+			wi = i
+	var wr = g.choice_rect(wi)
+	await _click_at(Vector2(wr.x + wr.w * 0.5, wr.y + wr.h * 0.5 + oy))
+	_check("what comes next: a wrong tap costs time and no points", g.score == 12 and g.time < t0 - 2.5 and g.filled == 0)
+	await _end_game()
+
+	ui.place_menu(G.place("library"))
+	await _wait(0.1)
+	_check("the library offers both jobs and a Read a book button", _find_btn(ui.modal, "Read a book") != null
+		and _find_btn(ui.modal, "what comes next") != null and _find_btn(ui.modal, "find the pairs") != null)
+	await _click("Read a book")
+	await _wait(0.1)
+	var Books = load("res://scripts/books.gd")
+	var all_books = Books.LIST.size() >= 12
+	for bk in Books.LIST:
+		all_books = all_books and _find_btn(ui.modal, bk.title) != null and bk.pages.size() >= 8
+	_check("the shelf shows all %d books" % Books.LIST.size(), all_books)
+	G.save.needs.fun = 40.0
+	await _click("Three Little Pigs")
+	await _wait(0.1)
+	var pages = Books.find("pigs").pages.size()
+	for k in pages - 1:
+		await _click("Next")
+		await _wait(0.05)
+	_check("a book can be read page by page to the last page", _find_btn(ui.modal, "The End") != null and _find_btn(ui.modal, "Next") == null)
+	await _click("Back")
+	await _wait(0.05)
+	_check("Back turns to the page before", _find_btn(ui.modal, "Next") != null)
+	await _click("Next")
+	await _wait(0.05)
+	await _click("The End")
+	await _wait(0.1)
+	_check("finishing a book marks it with a star and is fun", G.save.get("read", []) == ["pigs"] and G.need("fun") > 50.0
+		and _find_btn(ui.modal, "⭐") != null and "Three Little Pigs" in _find_btn(ui.modal, "⭐").text)
+	await _click("✖")
+
 func _flow_sports() -> void:
 	var oy = mini.position.y
 	ui.arcade()
@@ -1675,6 +1749,23 @@ func _shot(name: String) -> void:
 		"menu_arcade":
 			start_city()
 			ui.arcade()
+		"menu_library":
+			start_city()
+			ui.place_menu(G.place("library"))
+		"books":
+			start_city()
+			G.save["read"] = ["peter", "hare"]
+			ui.book_list()
+		"book_page", "book_page2", "book_end":
+			start_city()
+			ui.book_page(2 if name == "book_page2" else 0, {"book_page": 4, "book_page2": 0, "book_end": 9}[name])
+		"shelf2", "shelf3":
+			start_city()
+			start_game("shelf")
+			mini.game.score = 7
+			mini.game.order = ["num"] if name == "shelf2" else ["shape"]
+			mini.game.new_round()
+			wait = 2.6
 		"menu_park":
 			start_city()
 			ui.place_menu(G.place("park"))

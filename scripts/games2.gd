@@ -287,21 +287,28 @@ class Rhythm extends Games.Game:
 				ci.draw_set_transform_matrix(Transform2D())
 
 
-# ------------------------------------------ librarian: shelve in the pattern
-# A card shows a row of books. Tap the books from the pile in the same order.
+# ------------------------------------------ librarian: what comes next?
+# A row on the shelf follows a pattern: coloured books, shapes or numbers. Tap what comes
+# next. After a few right answers two things are missing instead of one.
 
 class Shelf extends Games.Game:
 	const BOOKS := ["#ff6b6b", "#4d96ff", "#ffd93d", "#6bcb77", "#9b5de5", "#ff9f43"]
-	var pattern := []
-	var pile := []         # [{c, used}]
-	var placed := 0
+	const SHAPES := ["circle", "square", "triangle", "star", "heart", "diamond"]
+	const NAMES := {"color": "Colors", "shape": "Shapes", "num": "Numbers"}
+	var kind := "color"
+	var order := []        # the kinds still to come in this set of three
+	var row := []          # what is shown: a colour number, a shape number, or a number
+	var want := []         # the missing ones, in order
+	var choices := []
+	var tint := []         # shapes: which colour each shape has this round
+	var filled := 0
 	var lock := 0.0
 	var shake := 0.0
 	var wrong := -1
 
 	func _init() -> void:
-		title = "Book Order"
-		how = "The card at the top shows a row of books. Tap the books in the pile in the same order to fill the shelf!\nThe rows get longer. A wrong book costs a little time."
+		title = "What Comes Next?"
+		how = "The shelf shows a pattern of colors, shapes or numbers. Tap what comes next!\nAfter a few right answers, two are missing. A wrong tap costs a little time."
 		pay = 5.0
 		time = 55.0
 
@@ -309,21 +316,85 @@ class Shelf extends Games.Game:
 		new_round()
 
 	func new_round() -> void:
-		var n = min(6, 3 + score / 2)
-		var kinds = min(BOOKS.size(), 3 + score / 3)
-		pattern = []
-		for i in n:
-			pattern.append(randi() % kinds)
-		if pattern.all(func(c): return c == pattern[0]):
-			pattern[n - 1] = (pattern[0] + 1) % kinds
-		pile = []
-		for c in pattern:
-			pile.append({"c": c, "used": false})
-		for i in 2:
-			pile.append({"c": randi() % kinds, "used": false})
-		pile.shuffle()
-		placed = 0
+		if order.is_empty():
+			order = ["color", "shape", "num"]
+			order.shuffle()
+		kind = order.pop_back()
+		var blanks = 2 if score >= 4 else 1
+		filled = 0
 		wrong = -1
+		if kind == "num":
+			_numbers(blanks)
+		else:
+			_things(blanks)
+
+	## Counting patterns: by ones, then twos, then fives, tens and backwards.
+	func _numbers(blanks: int) -> void:
+		var steps = [1]
+		if score >= 3:
+			steps = [1, 2]
+		if score >= 6:
+			steps = [1, 2, 5, 10, -1, -2]
+		var st: int = steps.pick_random()
+		var n = 4 + blanks
+		var start = randi_range(1, 5)
+		if st >= 5:
+			start = st * randi_range(1, 3)
+		elif st < 0:
+			start = n * -st + randi_range(1, 4)
+		var full = []
+		for i in n:
+			full.append(start + i * st)
+		row = full.slice(0, 4)
+		want = full.slice(4)
+		choices = want.duplicate()
+		var last: int = want[want.size() - 1]
+		for c in [last + st, row[3], want[0] + 1, want[0] - 1, last + 2, last + 3, last + 4]:
+			if choices.size() < 4 and c > 0 and not choices.has(c):
+				choices.append(c)
+		choices.shuffle()
+
+	## Repeating patterns of colours or shapes, like red blue red blue.
+	func _things(blanks: int) -> void:
+		var units = [[0, 1]]
+		if score >= 3:
+			units = [[0, 1], [0, 0, 1], [0, 1, 1], [0, 1, 2]]
+		if score >= 6:
+			units = [[0, 0, 1], [0, 1, 1], [0, 1, 2], [0, 0, 1, 1], [0, 1, 1, 2]]
+		var unit: Array = units.pick_random()
+		var ids = [0, 1, 2, 3, 4, 5]
+		ids.shuffle()
+		tint = [0, 1, 2, 3, 4, 5]
+		tint.shuffle()
+		# two whole turns of the pattern are always shown, so it can be worked out
+		var shown = unit.size() * 2 + randi() % 2
+		if unit.size() == 2:
+			shown += 1
+		row = []
+		want = []
+		for i in shown + blanks:
+			var v = ids[unit[i % unit.size()]]
+			if i < shown:
+				row.append(v)
+			else:
+				want.append(v)
+		choices = ids.slice(0, 4 if score >= 6 else 3)
+		choices.shuffle()
+
+	func choice_rect(i: int) -> Dictionary:
+		var n = choices.size()
+		return {"x": cx() + (i - (n - 1) * 0.5) * 168.0 - 72.0, "y": 372.0, "w": 144.0, "h": 132.0}
+
+	## One thing of the pattern, centred on (x, y) and about s wide.
+	func thing(ci: CanvasItem, v: int, x: float, y: float, s: float) -> void:
+		match kind:
+			"color":
+				book(ci, v, x, y + s * 0.7, s * 0.82, s * 1.4)
+			"shape":
+				Art.shape(ci, SHAPES[v], x, y, s * 0.5, Color(BOOKS[tint[v]]))
+			_:
+				Art.rr(ci, x - s * 0.5, y - s * 0.6, s, s * 1.2, 10, Color.WHITE)
+				Art.txt(ci, str(v), x, y, int(s * (0.62 if v < 10 else 0.46)), Color("#444455"))
 
 	func book(ci: CanvasItem, c: int, x: float, y: float, w: float, h: float, a := 1.0) -> void:
 		var col = Color(BOOKS[c])
@@ -331,9 +402,6 @@ class Shelf extends Games.Game:
 		Art.rr(ci, x - w * 0.5 + 3, y - h + 3, w - 6, h - 6, 4, Color(col, a))
 		Art.rr(ci, x - w * 0.5 + 8, y - h + 14, w - 16, 6, 3, Color(1, 1, 1, 0.7 * a))
 		Art.rr(ci, x - w * 0.5 + 8, y - h + 26, w - 16, 6, 3, Color(1, 1, 1, 0.45 * a))
-
-	func pile_rect(i: int) -> Dictionary:
-		return {"x": cx() + (i - (pile.size() - 1) * 0.5) * 82.0 - 36.0, "y": 398.0, "w": 72.0, "h": 108.0}
 
 	func update(dt: float) -> void:
 		shake = max(0.0, shake - dt)
@@ -345,13 +413,12 @@ class Shelf extends Games.Game:
 	func down(x: float, y: float) -> void:
 		if lock > 0.0:
 			return
-		for i in pile.size():
-			if not pile[i].used and Art.hit(pile_rect(i), x, y):
-				if pile[i].c == pattern[placed]:
-					pile[i].used = true
-					placed += 1
+		for i in choices.size():
+			if Art.hit(choice_rect(i), x, y):
+				if choices[i] == want[filled]:
+					filled += 1
 					Snd.sfx("pop")
-					if placed == pattern.size():
+					if filled == want.size():
 						good(cx(), 250)
 						lock = 0.9
 				else:
@@ -363,34 +430,31 @@ class Shelf extends Games.Game:
 
 	func draw(ci: CanvasItem) -> void:
 		bg(ci, Color("#f3e4cf"))
-		var n = pattern.size()
-		# the pattern card
-		var cw = n * 50.0 + 60.0
-		Art.rr(ci, cx() - cw * 0.5, 84, cw, 112, 18, Color.WHITE)
-		Art.txt(ci, "Copy this row:", cx(), 102, 16, Color("#8a8aa0"))
+		Art.txt(ci, NAMES[kind], cx(), 100, 22, Color("#8a8aa0"))
+		var n = row.size() + want.size()
+		var gap = min(92.0, 800.0 / n)
+		var s = gap * 0.72
+		# the shelf
+		var sw = n * gap + 50.0
+		Art.rr(ci, cx() - sw * 0.5, 126, sw, 190, 12, Color("#c98f5a"))
+		Art.rr(ci, cx() - sw * 0.5 + 10, 136, sw - 20, 156, 8, Color("#8d6748"))
+		Art.rr(ci, cx() - sw * 0.5, 292, sw, 24, 8, Color("#b07a4a"))
 		for i in n:
-			book(ci, pattern[i], cx() + (i - (n - 1) * 0.5) * 50.0, 186, 40, 66)
-		# the shelf being filled
-		var sw = n * 66.0 + 40.0
-		Art.rr(ci, cx() - sw * 0.5, 212, sw, 132, 10, Color("#c98f5a"))
-		Art.rr(ci, cx() - sw * 0.5 + 10, 222, sw - 20, 104, 6, Color("#8d6748"))
-		Art.rr(ci, cx() - sw * 0.5, 326, sw, 18, 6, Color("#b07a4a"))
-		for i in n:
-			var x = cx() + (i - (n - 1) * 0.5) * 66.0
-			if i < placed:
-				book(ci, pattern[i], x, 326, 54, 92)
+			var x = cx() + (i - (n - 1) * 0.5) * gap
+			var j = i - row.size()
+			if j < filled:
+				thing(ci, row[i] if j < 0 else want[j], x, 214, s)
 			else:
-				Art.rr(ci, x - 27, 234, 54, 92, 6, Color(1, 1, 1, 0.5 if i == placed else 0.16))
-				if i == placed:
-					Art.txt(ci, "?", x, 280, 30, Color("#8d6748"))
-		Art.txt(ci, "Tap the book that comes next", cx(), 372, 18, Color("#8a8aa0"))
-		for i in pile.size():
-			var r = pile_rect(i)
-			if pile[i].used:
-				Art.rr(ci, r.x, r.y, r.w, r.h, 8, Color(0, 0, 0, 0.06))
-				continue
+				var now = j == filled
+				Art.rr(ci, x - s * 0.5, 214 - s * 0.7, s, s * 1.4, 10, Color(1, 1, 1, 0.55 if now else 0.2))
+				Art.txt(ci, "?", x, 214, int(s * 0.6), Color("#8d6748") if now else Color(1, 1, 1, 0.6))
+		Art.txt(ci, "What comes next?" if want.size() - filled < 2 else "What are the next two?", cx(), 344, 20, Color("#8a8aa0"))
+		for i in choices.size():
+			var r = choice_rect(i)
 			var sx = sin(shake * 70.0) * 7.0 if (i == wrong and shake > 0.0) else 0.0
-			book(ci, pile[i].c, r.x + r.w * 0.5 + sx, r.y + r.h, r.w, r.h)
+			r.x += sx
+			Art.button(ci, r, Color("#ff9a9a") if (i == wrong and shake > 0.0) else Color.WHITE)
+			thing(ci, choices[i], r.x + r.w * 0.5, r.y + r.h * 0.5, 70.0)
 
 
 # ------------------------------------------------ sorting: tap the right bin

@@ -14,7 +14,7 @@ var pressed := false
 
 ## How fast the clock of every timed game runs down (1.0 = real seconds). The clock never
 ## waits: it keeps running from the moment the game starts until it ends.
-const CLOCK_SPEED := 1.5
+const CLOCK_SPEED := 2.0
 
 const Preview = preload("res://scripts/draw/preview.gd")
 var badge: Control     # the player's face in their job uniform, shown while the game runs

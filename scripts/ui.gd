@@ -1100,9 +1100,6 @@ func _cr_finish() -> void:
 # ================================================================ places
 
 func place_menu(b: Dictionary) -> void:
-	if b.id == "ads":
-		ad_block()
-		return
 	var v = open("%s %s" % [b.icon, b.name])
 	if b.id == "dance" and not G.is_night():
 		v.add_child(mk_lbl("The dance floor is quiet during the day.\nCome back at night (after 8 PM) for the party! 🌙", 20, INK, 420.0))
@@ -1630,62 +1627,7 @@ func coin_shop() -> void:
 	var v = open("🪙 Coins")
 	v.add_child(mk_lbl("You have %d coins" % G.save.coins, 22))
 	v.add_child(mk_lbl("The best way to earn coins is to do jobs around town!", 17, Color("#8a8aa0"), 420.0))
-	v.add_child(mk_btn("📺 Watch an ad   +%d 🪙" % AD_COINS, GREEN, func(): ad_block(), 22, Vector2(400, 60)))
 	v.add_child(mk_btn("💳 Buy coins  (grown-ups only)", YELLOW, func(): parent_gate(buy_coins), 22, Vector2(400, 60)))
-
-## The advertisement block: the Ad Board in town, also reached from the coin button.
-## An ad is only ever shown when the player asks for one, and each one watched to the
-## end pays coins. Until an ad service is connected the ads are for places in town.
-const AD_COINS := 25
-const AD_SECS := 5.0
-const ADS := [["🍦", "Cool off at the Ice Cream Stand!", "#ffe3f1"], ["📚", "New stories at the Library. Come and read!", "#f3e4cf"],
-	["🕹️", "Eight games to play at the Mall Arcade!", "#e0c3fc"], ["🐶", "A furry friend is waiting at the Pet Shop!", "#c8f7c5"],
-	["🍔", "Hungry? The Restaurant is open!", "#fff3a3"], ["🦷", "Brush twice a day, says the Dentist!", "#c9f0f2"],
-	["🌳", "Play hide and seek at the Park!", "#b5e48c"], ["🏁", "Ready, set, go! Race at the Race Track!", "#dfe3ea"]]
-
-func ad_block(play := false) -> void:
-	var grey = Color("#8a8aa0")
-	var v = open("📺 Advertisements")
-	var ad = ADS.pick_random()
-	var pc = PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sbox(Color(ad[2]) if play else Color("#2b2b3a"), 20, 14, false))
-	pc.custom_minimum_size = Vector2(480, 190)
-	var vb = VBoxContainer.new()
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	pc.add_child(vb)
-	v.add_child(pc)
-	if not play:
-		vb.add_child(mk_lbl("📺", 64))
-		vb.add_child(mk_lbl("Watch an ad whenever you like.\nEvery ad you watch gives you %d 🪙" % AD_COINS, 20, Color.WHITE, 440.0))
-		v.add_child(mk_btn("▶ Watch an ad   +%d 🪙" % AD_COINS, GREEN, func(): ad_block(true), 22, Vector2(480, 60)))
-		v.add_child(mk_lbl("Real ads will play here once an ad service is connected.", 13, grey))
-		return
-	vb.add_child(mk_lbl(ad[0], 70))
-	vb.add_child(mk_lbl(ad[1], 24, INK, 440.0))
-	var bar = ProgressBar.new()
-	bar.max_value = AD_SECS
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(480, 18)
-	bar.add_theme_stylebox_override("background", sbox(Color("#e2e2ea"), 9, 0, false))
-	bar.add_theme_stylebox_override("fill", sbox(GREEN, 9, 0, false))
-	v.add_child(bar)
-	var note = mk_lbl("Watch to the end to get your coins…", 16, grey)
-	v.add_child(note)
-	var tm = Timer.new()
-	tm.wait_time = 0.1
-	v.add_child(tm)
-	tm.timeout.connect(func():
-		bar.value += 0.1
-		if bar.value >= AD_SECS - 0.01:
-			tm.stop()
-			G.add_coins(AD_COINS)
-			Snd.sfx("coin")
-			bar.visible = false
-			note.text = "🎁 +%d 🪙  Thanks for watching!" % AD_COINS
-			note.add_theme_font_size_override("font_size", 22)
-			note.add_theme_color_override("font_color", INK)
-			v.add_child(mk_btn("▶ Watch another ad   +%d 🪙" % AD_COINS, GREEN, func(): ad_block(true), 22, Vector2(480, 60))))
-	tm.start()
 
 func parent_gate(cb: Callable) -> void:
 	var a = randi_range(6, 9)

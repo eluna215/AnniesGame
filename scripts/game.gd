@@ -226,7 +226,6 @@ var places := [
 	{"id": "post", "name": "Post Office", "icon": "📮", "w": 260, "h": 200, "color": "#6fa8ff", "roof": "flat", "lvl": 1},
 	{"id": "cafe", "name": "Restaurant", "icon": "🍔", "w": 280, "h": 210, "color": "#ffd166", "roof": "awning", "lvl": 1},
 	{"id": "bank", "name": "Bank", "icon": "🏦", "w": 290, "h": 230, "color": "#f1e6c4", "roof": "tri", "lvl": 1},
-	{"id": "ads", "name": "Ad Board", "icon": "📺", "w": 240, "h": 200, "color": "#55607a", "roof": "none", "lvl": 1},
 	{"id": "mall", "name": "Mall", "icon": "🛍️", "w": 520, "h": 260, "color": "#ffc2e0", "roof": "awning", "lvl": 1},
 	{"id": "house2", "name": "Otto's House", "icon": "🏡", "w": 250, "h": 200, "color": "#a8d8ff", "roof": "tri", "lvl": 1, "house": "otto"},
 	{"id": "park", "name": "Park", "icon": "🌳", "w": 440, "h": 200, "color": "#7fd18b", "roof": "none", "lvl": 1},

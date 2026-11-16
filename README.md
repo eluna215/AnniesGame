@@ -127,7 +127,7 @@ The game itself needs no change for any of these: in a browser it talks to whate
 
 ## Not finished yet
 
-- **Ads and real-money purchases are placeholders.** There are no ad breaks: the Ad Board in town (also on the coin button) plays an ad only when the player asks, and pays 25 coins for each one watched to the end. For now those ads are pretend ones for places in town, and "Buy coins" is free in demo mode. Real ads and payments need store accounts, child-safety settings (COPPA / Families policy) and a parental gate review before release.
+- **There are no ads in the game.** Real-money purchases are a placeholder: "Buy coins" is free in demo mode. Real payments need store accounts, child-safety settings (COPPA / Families policy) and a parental gate review before release.
 - **Art and music are made from code** (simple shapes and a tiny synthesizer) so the game is playable now. Real artwork and music can replace them in `scripts/art.gd` and `scripts/sound.gd`.
 - "New cities" (the world beyond the town) is only a sign at the end of the street.
 

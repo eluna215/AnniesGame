@@ -1091,21 +1091,7 @@ func _flow() -> void:
 
 	c0 = G.save.coins
 	await _click("🪙 ")
-	await _click("Watch an ad")
-	await _wait(0.1)
-	_check("the ad block waits until the player asks for an ad", G.save.coins == c0 and _find_btn(ui.modal, "Watch an ad") != null)
-	await _click("Watch an ad")
-	await _wait(2.0)
-	_check("no coins until the ad has been watched to the end", G.save.coins == c0)
-	await _wait(4.0)
-	_check("watching an ad to the end gives +25 coins", G.save.coins == c0 + 25 and _find_btn(ui.modal, "Watch another") != null)
-	await _click("Watch another")
-	await _wait(6.0)
-	_check("another ad can be watched straight away", G.save.coins == c0 + 50)
-	await _click("✖")
-	open_place(G.place("ads"))
-	await _wait(0.1)
-	_check("the Ad Board in town opens the same ad block", _find_btn(ui.modal, "Watch an ad") != null)
+	_check("the coin screen has no ad button", _find_btn(ui.modal, "Watch") == null and _find_btn(ui.modal, "Buy coins") != null)
 	await _click("✖")
 
 	G.save.coins = 400
@@ -1777,11 +1763,6 @@ func _shot(name: String) -> void:
 		"mypets":
 			start_city()
 			ui.pet_shop("mine")
-		"ads", "ads_play":
-			start_city()
-			city.px = G.place("ads").x - 150.0
-			if name == "ads_play":
-				ui.ad_block(true)
 		"dent0", "dent1", "dent2":
 			start_city()
 			start_game("dentist")
@@ -1813,9 +1794,6 @@ func _shot(name: String) -> void:
 				og.phase = "treat"
 				og.ft = -2.1
 			wait = 2.6
-		"ads_menu":
-			start_city()
-			ui.ad_block()
 		"coins":
 			start_city()
 			ui.coin_shop()

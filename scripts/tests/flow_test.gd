@@ -836,7 +836,7 @@ func _flow_architect() -> void:
 	while g.phase != "cheer" and waited < 16.0:
 		await _wait(0.1)
 		waited += 0.1
-	_check("architect: a strong bridge holds all three (score %d)" % g.score, g.phase == "cheer" and g.score == 5)
+	_check("architect: a strong bridge holds all three and earns 2 more stars (score %d)" % g.score, g.phase == "cheer" and g.score == 5 + g.HOLD_STARS)
 	# no parts left
 	g.new_job()
 	g.budget = 1

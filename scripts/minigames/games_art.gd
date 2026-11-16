@@ -537,6 +537,7 @@ class Architect extends Games.Game:
 		["🚗", "The car", 5], ["🚜", "The tractor", 6], ["🚌", "The bus", 7], ["🐘", "The elephant", 8]]
 	const THEMES := [["#bfe6ff", "#79c56c", "#5aa84f", "#4d96ff"], ["#ffe2b8", "#d9966b", "#b8744c", "#6fb7d6"], ["#d8e2f0", "#a7afbd", "#878f9e", "#3f78b5"]]
 	const BRIDGES := 5
+	const HOLD_STARS := 2   # extra stars for a bridge that carries all three travellers
 	const GAP := 500.0
 	const DECK := 300.0
 	const WATER := 412.0
@@ -562,10 +563,10 @@ class Architect extends Games.Game:
 
 	func _init() -> void:
 		title = "Architect"
-		how = "Build a bridge! Pick a part at the bottom, then tap the bridge to put it in. Every piece shows how much it can carry: wood 2, stone 4, steel 6, and a pillar adds 2 to the pieces beside it.\nStrong parts use up more of your parts. Then tap Test and watch who gets across!"
+		how = "Build a bridge! Pick a part at the bottom, then tap the bridge to put it in. Every piece shows how much it can carry: wood 2, stone 4, steel 6, and a pillar adds 2 to the pieces beside it.\nStrong parts use up more of your parts. Then tap Test and watch who gets across!\nYou earn a star for everyone who crosses, and 2 more when the bridge holds for all three."
 		hat = "hardhat"
 		no_timer = true
-		pay = 4.0
+		pay = 2.4
 		max_pay = 60
 
 	func init() -> void:
@@ -748,7 +749,9 @@ class Architect extends Games.Game:
 						phase = "cheer"
 						pt = 0.0
 						Snd.sfx("win")
-						msg = "It holds! Everyone got across. 🎉"
+						score += HOLD_STARS
+						pop(cx(), DECK - 150.0, "Strong bridge! +%d ⭐" % HOLD_STARS, Color("#ffd93d"))
+						msg = "It holds! Everyone got across. 🎉  +%d ⭐" % HOLD_STARS
 					else:
 						_send()
 			"fall":

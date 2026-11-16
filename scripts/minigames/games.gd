@@ -1189,7 +1189,6 @@ class Match extends Game:
 		slide = min(1.0, slide + dt * 4.0)
 		if peek > 0.0:
 			peek -= dt
-			time += dt    # the first look does not use up the clock
 		for tl in tiles:
 			tl.up = max(0.0, tl.up - dt)
 
@@ -1616,7 +1615,6 @@ class Pairs extends Game:
 	func update(dt: float) -> void:
 		if peek > 0.0:
 			peek -= dt
-			time += dt     # the clock waits while you look
 			if peek <= 0.0:
 				for c in cards:
 					c.up = false

@@ -12,6 +12,10 @@ var done := true
 var vw := 960.0
 var pressed := false
 
+## How fast the clock of every timed game runs down (1.0 = real seconds). The clock never
+## waits: it keeps running from the moment the game starts until it ends.
+const CLOCK_SPEED := 1.5
+
 const Preview = preload("res://scripts/draw/preview.gd")
 var badge: Control     # the player's face in their job uniform, shown while the game runs
 
@@ -60,7 +64,7 @@ func _process(dt: float) -> void:
 	game.vw = vw
 	game.t += dt
 	if not game.no_timer:
-		game.time -= dt
+		game.time -= dt * CLOCK_SPEED
 	game.update(dt)
 	for f in game.fx:
 		f.t += dt

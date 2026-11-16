@@ -1057,6 +1057,20 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 		rr(ci, b.x - 4, gy - 128, 8, 128, 3, Color("#8d6748"))
 		sign_board(ci, b.x, gy - 138, "🔒 Beach" if locked else "🏖️ Beach")
 		return
+	if b.id == "ads":
+		# a big screen on two posts, where an ad can be watched for coins
+		var post = Color("#55607a")
+		rr(ci, b.x - 78, gy - 96, 10, 100, 4, post)
+		rr(ci, b.x + 68, gy - 96, 10, 100, 4, post)
+		rr(ci, b.x - 112, gy - 204, 224, 124, 14, post)
+		rr(ci, b.x - 102, gy - 194, 204, 104, 8, Color("#2b2b3a"))
+		rr(ci, b.x - 96, gy - 188, 192, 92, 6, Color("#8fd3ff"))
+		txt(ci, "📺", b.x - 52, gy - 143, 44, Color.WHITE)
+		txt(ci, "+25 🪙", b.x + 34, gy - 143, 26, Color("#2b2b3a"))
+		for k in 5:
+			circ(ci, b.x - 80 + k * 40, gy - 210, 5, Color("#ffd93d") if k % 2 == 0 else Color("#ff8ac4"))
+		sign_board(ci, b.x, gy - 232, "📺 Ad Board")
+		return
 	if b.id == "dance":
 		var steel = Color("#55607a")
 		# speakers

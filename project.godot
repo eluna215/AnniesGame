@@ -15,6 +15,10 @@ config/description="A cozy side-scrolling city life game for kids."
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 
+[audio]
+
+general/text_to_speech=true
+
 [autoload]
 
 G="*res://scripts/game.gd"

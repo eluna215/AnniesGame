@@ -29,8 +29,8 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
   - Chef: make each dish from its ingredients; the counter always has everything the dish needs
   - Librarian: find the book pairs, or work out what comes next in a row of colors, shapes or numbers
   - Bank teller: count out the money a customer needs, or sort coins into jars
-  - Doctor: give patients what they need, or sort food into "good for you" and "just a treat"
-  - Dentist: clean teeth, or find the candy hiding among the teeth
+  - Doctor: pick the right tool for each patient (thermometer, bandage, ice pack, stethoscope, medicine, ear light), or sort food into "good for you" and "just a treat"
+  - Dentist: clean teeth with the brush (stains), water sprayer (food) and polisher (germs), or find the candy hiding among the teeth
   - Police officer: patrol, or spot the one picture that is different
   - Firefighter: put out fires, or tap numbers in order to climb the ladder to a kitten
   - Farmer: pick veggies, or find the animal in the wrong group
@@ -127,7 +127,7 @@ The game itself needs no change for any of these: in a browser it talks to whate
 
 ## Not finished yet
 
-- **Ads and real-money purchases are placeholders.** "Watch a video" shows a countdown and "Buy coins" is free in demo mode. Real ads and payments need store accounts, child-safety settings (COPPA / Families policy) and a parental gate review before release.
+- **Ads and real-money purchases are placeholders.** There are no ad breaks: the Ad Board in town (also on the coin button) plays an ad only when the player asks, and pays 25 coins for each one watched to the end. For now those ads are pretend ones for places in town, and "Buy coins" is free in demo mode. Real ads and payments need store accounts, child-safety settings (COPPA / Families policy) and a parental gate review before release.
 - **Art and music are made from code** (simple shapes and a tiny synthesizer) so the game is playable now. Real artwork and music can replace them in `scripts/art.gd` and `scripts/sound.gd`.
 - "New cities" (the world beyond the town) is only a sign at the end of the street.
 
@@ -149,6 +149,7 @@ The game itself needs no change for any of these: in a browser it talks to whate
 | `scripts/net.gd` | Play together: join codes, sending positions between players, and the online server |
 | `scripts/party.gd` | Play-together games: inviting friends and passing moves between players |
 | `scripts/party_games.gd` | The play-together games: Tic Tac Toe, Four in a Row, Rock Paper Scissors, Hide and Seek |
+| `scripts/games4.gd` | The dentist and doctor jobs, each with a tray of tools |
 | `scripts/books.gd` | The library's books: twelve very old stories (Aesop, folk tales, Peter Rabbit, The Ugly Duckling) retold in short |
 | `scripts/party_games2.gd` | More play-together games: Bowling, Air Hockey, Penalty Kicks, Mini Racers |
 | `scripts/webhost.gd` | The server's front door: serves the browser version and passes game connections to the relay |

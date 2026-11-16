@@ -12,10 +12,13 @@ static func make(id: String):
 	extra = load("res://scripts/games3.gd").make(id)
 	if extra != null:
 		return extra
+	extra = load("res://scripts/games4.gd").make(id)   # dentist and doctor
+	if extra != null:
+		return extra
 	match id:
 		"math":
 			return Count.new()
-		"spell", "teacher", "doctor":
+		"spell", "teacher":
 			return Quiz.new(id)
 		"sums":
 			return Quiz.new("math")
@@ -49,8 +52,6 @@ static func make(id: String):
 			return Cop.new()
 		"fire":
 			return Fire.new()
-		"dentist":
-			return Dentist.new()
 		"treats":
 			return Treats.new()
 		"pethide":
@@ -104,15 +105,12 @@ class Game:
 
 
 # ---------------------------------------------------------------- quizzes
-# Used for class, homework, the teacher job and the doctor job.
+# Used for class and homework.
 
 class Quiz extends Game:
 	const WORDS := [["CAT", "🐱"], ["DOG", "🐶"], ["SUN", "☀️"], ["FISH", "🐟"], ["BIRD", "🐦"], ["TREE", "🌳"],
 		["CAKE", "🍰"], ["STAR", "⭐"], ["BOOK", "📖"], ["FROG", "🐸"], ["MOON", "🌙"], ["BEAR", "🐻"],
 		["DUCK", "🦆"], ["SHIP", "🚢"], ["MILK", "🥛"], ["APPLE", "🍎"], ["HOUSE", "🏠"], ["TRAIN", "🚂"]]
-	const AILS := [["I have a fever!", "🤒", "🌡️"], ["I scraped my knee!", "🤕", "🩹"], ["I bumped my head!", "😵", "🧊"],
-		["My tummy hurts!", "🤢", "🍵"], ["I keep sneezing!", "🤧", "🧻"], ["I'm so thirsty!", "🥵", "🥤"],
-		["I can't sleep!", "🥱", "🧸"]]
 	var kind := "math"
 	var q := {}
 	var lock := 0.0
@@ -135,10 +133,6 @@ class Quiz extends Game:
 				title = "Teacher"
 				how = "Check the sums. Is each one right ✔ or wrong ✖?"
 				hat = "teacher"
-			"doctor":
-				title = "Doctor"
-				how = "Give each patient what they need to feel better!"
-				hat = "doctor"
 
 	func init() -> void:
 		gen()
@@ -189,15 +183,6 @@ class Quiz extends Game:
 				var right = randf() < 0.5
 				var shown = a + b if right else a + b + [-2, -1, 1, 2].pick_random()
 				q = {"prompt": "%d + %d = %d" % [a, b, shown], "emoji": "", "choices": ["✔ Right", "✖ Wrong"], "answer": 0 if right else 1}
-			"doctor":
-				var a = AILS.pick_random()
-				var ch = [a[2]]
-				while ch.size() < 3:
-					var o = AILS.pick_random()[2]
-					if not ch.has(o):
-						ch.append(o)
-				ch.shuffle()
-				q = {"prompt": a[0], "emoji": a[1], "choices": ch, "answer": ch.find(a[2])}
 
 	func layout() -> Array:
 		var n = q.choices.size()
@@ -216,11 +201,11 @@ class Quiz extends Game:
 				gen()
 
 	func draw(ci: CanvasItem) -> void:
-		var bgc = {"math": "#bfe3c8", "spell": "#ffe9b0", "teacher": "#cfe0ff", "doctor": "#d9f4f1"}
+		var bgc = {"math": "#bfe3c8", "spell": "#ffe9b0", "teacher": "#cfe0ff"}
 		bg(ci, Color(bgc[kind]))
 		Art.rr(ci, cx() - 330, 84, 660, 256, 26, Color("#a8713f"))
-		Art.rr(ci, cx() - 314, 100, 628, 224, 14, Color("#fffaf0") if kind == "doctor" else Color("#2f6b4f"))
-		var tc = Color("#444455") if kind == "doctor" else Color.WHITE
+		Art.rr(ci, cx() - 314, 100, 628, 224, 14, Color("#2f6b4f"))
+		var tc = Color.WHITE
 		if q.emoji != "":
 			Art.txt(ci, q.emoji, cx(), 170, 84, Color.WHITE)
 			Art.txt(ci, q.prompt, cx(), 272, 40, tc)
@@ -2021,96 +2006,6 @@ class Fire extends Game:
 			var k = s.t / 0.3
 			Art.circ(ci, s.x, s.y, 20 + k * 40, Color(0.45, 0.8, 1.0, 0.7 * (1.0 - k)))
 			Art.txt(ci, "💦", s.x, s.y, 40, Color.WHITE)
-
-
-# ----------------------------------------------------------------- dentist
-
-class Dentist extends Game:
-	var teeth := []
-	var brush := Vector2(-999, -999)
-	var brushing := false
-	var wait := 0.0
-	var skin := Color("#f6c8a0")
-
-	func _init() -> void:
-		title = "Tooth Scrubber"
-		how = "Drag the toothbrush over the yucky teeth until they sparkle!"
-		hat = "doctor"
-		pay = 1.5
-		time = 45.0
-
-	func init() -> void:
-		patient()
-
-	func patient() -> void:
-		teeth = []
-		skin = Color(G.OPT.skin.pick_random())
-		var dirty = 0
-		for i in 8:
-			var d = 1.0 if randf() < 0.6 else 0.0
-			if d > 0.0:
-				dirty += 1
-			teeth.append({"d": d, "shine": 0.0})
-		if dirty < 3:
-			for i in [0, 3, 6]:
-				teeth[i].d = 1.0
-
-	func rect(i: int) -> Dictionary:
-		return {"x": cx() - 196 + (i % 4) * 99.0, "y": 190.0 if i < 4 else 338.0, "w": 90.0, "h": 78.0}
-
-	func update(dt: float) -> void:
-		if wait > 0.0:
-			wait -= dt
-			if wait <= 0.0:
-				patient()
-			return
-		var left = 0
-		for i in 8:
-			var tt = teeth[i]
-			tt.shine = max(0.0, tt.shine - dt)
-			if tt.d > 0.0:
-				var r = rect(i)
-				if brushing and brush.x > r.x - 15 and brush.x < r.x + r.w + 15 and brush.y > r.y - 15 and brush.y < r.y + r.h + 15:
-					tt.d -= dt * 1.7
-					if tt.d <= 0.0:
-						tt.d = 0.0
-						tt.shine = 0.6
-						good(r.x + r.w * 0.5, r.y)
-				if tt.d > 0.0:
-					left += 1
-		if left == 0:
-			wait = 0.8
-			pop(cx(), 140, "Sparkly clean! ✨", Color.WHITE)
-
-	func down(x: float, y: float) -> void:
-		brushing = true
-		brush = Vector2(x, y)
-	func move(x: float, y: float) -> void:
-		brush = Vector2(x, y)
-	func up() -> void:
-		brushing = false
-
-	func draw(ci: CanvasItem) -> void:
-		bg(ci, Color("#c9f0f2"))
-		Art.circ(ci, cx(), 310, 330, skin)
-		Art.rr(ci, cx() - 240, 160, 480, 290, 120, Color("#8c2f39"))
-		Art.ell(ci, cx(), 400, 130, 44, Color("#ff7b8a"))
-		for i in 8:
-			var r = rect(i)
-			var tt = teeth[i]
-			Art.rr(ci, r.x, r.y, r.w, r.h, 18, Color.WHITE.lerp(Color("#d9c25a"), tt.d * 0.8))
-			if tt.d > 0.0:
-				Art.circ(ci, r.x + 24, r.y + 26, 9 * tt.d, Color(0.35, 0.55, 0.2, 0.8))
-				Art.circ(ci, r.x + 60, r.y + 48, 11 * tt.d, Color(0.35, 0.55, 0.2, 0.8))
-				Art.circ(ci, r.x + 54, r.y + 20, 6 * tt.d, Color(0.45, 0.4, 0.15, 0.8))
-			if tt.shine > 0.0:
-				Art.star(ci, r.x + r.w * 0.5, r.y + r.h * 0.5, 26 * tt.shine / 0.6, Color("#ffe066"), 4)
-		if brush.x > -900:
-			ci.draw_set_transform_matrix(Transform2D(0.5, brush))
-			Art.rr(ci, -8, 0, 16, 150, 8, Color("#4d96ff"))
-			Art.rr(ci, -14, -34, 28, 44, 8, Color("#4d96ff"))
-			Art.rr(ci, -30, -30, 20, 36, 5, Color.WHITE)
-			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 # ------------------------------------------------------- pet: treat catch

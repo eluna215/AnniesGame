@@ -1091,10 +1091,22 @@ func _flow() -> void:
 
 	c0 = G.save.coins
 	await _click("🪙 ")
-	await _click("Watch")
-	await _wait(5.6)
-	await _click("Collect")
-	_check("video reward gave +25", G.save.coins == c0 + 25 and not G.modal)
+	await _click("Watch an ad")
+	await _wait(0.1)
+	_check("the ad block waits until the player asks for an ad", G.save.coins == c0 and _find_btn(ui.modal, "Watch an ad") != null)
+	await _click("Watch an ad")
+	await _wait(2.0)
+	_check("no coins until the ad has been watched to the end", G.save.coins == c0)
+	await _wait(4.0)
+	_check("watching an ad to the end gives +25 coins", G.save.coins == c0 + 25 and _find_btn(ui.modal, "Watch another") != null)
+	await _click("Watch another")
+	await _wait(6.0)
+	_check("another ad can be watched straight away", G.save.coins == c0 + 50)
+	await _click("✖")
+	open_place(G.place("ads"))
+	await _wait(0.1)
+	_check("the Ad Board in town opens the same ad block", _find_btn(ui.modal, "Watch an ad") != null)
+	await _click("✖")
 
 	G.save.coins = 400
 	ui.unlock_city(2)
@@ -1140,6 +1152,7 @@ func _flow() -> void:
 
 	await _flow_sports()
 	await _flow_library()
+	await _flow_clinic()
 
 	for id in ["trace_abc", "trace_shape", "shapes", "pattern", "sums", "words", "bank", "race", "spell", "teacher", "doctor", "mail", "chef", "cop", "fire", "dentist", "treats", "pethide", "dance", "balloons", "pairs", "icecream", "farm", "fish",
 			"rhythm", "shelf", "mailsort", "healthy", "coinsort", "clue", "cavity", "chick", "ladder",
@@ -1230,7 +1243,23 @@ func _flow_library() -> void:
 	G.save.needs.fun = 40.0
 	await _click("Three Little Pigs")
 	await _wait(0.1)
-	var pages = Books.find("pigs").pages.size()
+	var pg = Books.find("pigs").pages
+	ui.spoken = ""
+	await _click("Read to me")
+	await _wait(0.1)
+	_check("Read to me reads the title and the first page aloud", ui.read_aloud and ui.spoken.begins_with("The Three Little Pigs.") and ui.spoken.ends_with(pg[0][1])
+		and _find_btn(ui.modal, "Stop reading") != null)
+	await _click("Next")
+	await _wait(0.1)
+	_check("with reading on, turning the page reads the new page", ui.spoken == pg[1][1])
+	print("VOICE available=%s picked='%s' of %s" % [ui.tts_ok(), ui._pick_voice(), DisplayServer.tts_get_voices().map(func(vc): return vc.get("name", "")) if ui.tts_ok() else []])
+	ui.spoken = ""
+	await _click("Stop reading")
+	await _wait(0.1)
+	await _click("Back")
+	await _wait(0.1)
+	_check("Stop reading turns the voice off", not ui.read_aloud and ui.spoken == "" and _find_btn(ui.modal, "Read to me") != null)
+	var pages = pg.size()
 	for k in pages - 1:
 		await _click("Next")
 		await _wait(0.05)
@@ -1245,6 +1274,75 @@ func _flow_library() -> void:
 	_check("finishing a book marks it with a star and is fun", G.save.get("read", []) == ["pigs"] and G.need("fun") > 50.0
 		and _find_btn(ui.modal, "⭐") != null and "Three Little Pigs" in _find_btn(ui.modal, "⭐").text)
 	await _click("✖")
+
+## The dentist and the doctor, each with a tray of tools.
+func _flow_clinic() -> void:
+	start_game("dentist")
+	await _wait(0.1)
+	var g = mini.game
+	var oy = mini.position.y
+	var kinds = {}
+	var si = -1
+	for i in 12:
+		if g.teeth[i].d > 0.0:
+			kinds[g.teeth[i].k] = true
+			if g.teeth[i].k == "stain":
+				si = i
+	_check("dentist: a patient has stains, food and germs, so all three tools are needed", kinds.size() == 3 and g.left() >= 5)
+	var r = g.rect(si)
+	var p = Vector2(r.x + r.w * 0.5, r.y + r.h * 0.5)
+	var tr = g.tool_rect(1)
+	await _click_at(Vector2(tr.x + 80.0, tr.y + 40.0 + oy))
+	g.down(p.x, p.y)
+	await _wait(0.9)
+	g.up()
+	_check("dentist: tapping the tray picks a tool, and the wrong tool cleans nothing", g.tool == 1 and g.teeth[si].d == 1.0 and g.score == 0)
+	tr = g.tool_rect(0)
+	await _click_at(Vector2(tr.x + 80.0, tr.y + 40.0 + oy))
+	g.down(p.x, p.y)
+	await _wait(0.9)
+	g.up()
+	_check("dentist: the brush scrubs a stained tooth clean", g.tool == 0 and g.teeth[si].d == 0.0 and g.score == 1)
+	for i in 12:
+		if g.teeth[i].d > 0.0:
+			g.tool = ["stain", "food", "germ"].find(g.teeth[i].k)
+			var ri = g.rect(i)
+			g.down(ri.x + ri.w * 0.5, ri.y + ri.h * 0.5)
+			await _wait(0.8)
+			g.up()
+	var sc = g.score
+	_check("dentist: water washes food away and the polisher clears germs (%d teeth cleaned)" % sc, g.left() == 0 and sc >= 5)
+	await _wait(1.5)
+	_check("dentist: when every tooth sparkles the next patient sits down", g.left() >= 5 and g.score == sc)
+	await _end_game()
+
+	start_game("doctor")
+	await _wait(1.4)
+	g = mini.game
+	_check("doctor: a patient walks in and says what is wrong", g.phase == "wait" and g.ails.size() == 1)
+	var need: int = g.ail().tool
+	var t0 = g.time
+	tr = g.tool_rect((need + 1) % 6)
+	await _click_at(Vector2(tr.x + tr.w * 0.5, tr.y + 40.0 + oy))
+	await _wait(1.3)
+	_check("doctor: the wrong tool costs time and does not help", g.score == 0 and g.time < t0 - 3.5 and g.phase == "wait")
+	tr = g.tool_rect(need)
+	await _click_at(Vector2(tr.x + tr.w * 0.5, tr.y + 40.0 + oy))
+	await _wait(0.6)
+	var was_treating = g.phase == "treat"
+	await _wait(1.2)
+	_check("doctor: the right tool goes to work and the patient feels better", was_treating and g.score == 1 and (g.phase == "happy" or g.phase == "out"))
+	await _wait(2.8)
+	_check("doctor: then the next patient walks in", g.phase == "wait" and g.ails.size() >= 1)
+	g.ails = [1, 2]
+	for k in 2:
+		tr = g.tool_rect(g.ail().tool)
+		await _click_at(Vector2(tr.x + tr.w * 0.5, tr.y + 40.0 + oy))
+		await _wait(1.7)
+		if k == 0:
+			_check("doctor: a patient with two problems keeps the bandage and asks for the next thing", g.bandaged and g.ails == [2] and g.phase == "wait")
+	_check("doctor: fixing both sends the patient home happy", g.score == 3 and g.ails.is_empty())
+	await _end_game()
 
 func _flow_sports() -> void:
 	var oy = mini.position.y
@@ -1679,6 +1777,45 @@ func _shot(name: String) -> void:
 		"mypets":
 			start_city()
 			ui.pet_shop("mine")
+		"ads", "ads_play":
+			start_city()
+			city.px = G.place("ads").x - 150.0
+			if name == "ads_play":
+				ui.ad_block(true)
+		"dent0", "dent1", "dent2":
+			start_city()
+			start_game("dentist")
+			var dg = mini.game
+			dg.tool = int(name.substr(4))
+			for i in 12:
+				if dg.teeth[i].d > 0.0 and dg.teeth[i].k == dg.TOOLS[dg.tool][2]:
+					var dr = dg.rect(i)
+					dg.teeth[i].d = 2.2
+					dg.down(dr.x + dr.w * 0.5, dr.y + dr.h * 0.5)
+					break
+			wait = 2.6
+		"doc0", "doc1", "doc2", "doc3", "doc4", "doc5", "doc_two", "doc_happy":
+			start_city()
+			start_game("doctor")
+			var og = mini.game
+			og.px = og.home_x()
+			if name == "doc_two":
+				og.ails = [2, 1]
+				og.phase = "wait"
+			elif name == "doc_happy":
+				og.ails = []
+				og.bandaged = true
+				og.phase = "happy"
+				og.ft = -9.0
+			else:
+				og.ails = [int(name.substr(3))]
+				og.picked = og.ail().tool
+				og.phase = "treat"
+				og.ft = -2.1
+			wait = 2.6
+		"ads_menu":
+			start_city()
+			ui.ad_block()
 		"coins":
 			start_city()
 			ui.coin_shop()

@@ -817,6 +817,7 @@ func _restore_scroll(sc: ScrollContainer, v: int) -> void:
 		sc.scroll_vertical = v
 
 func close() -> void:
+	hush()
 	for c in modal.get_children():
 		c.queue_free()
 	modal.visible = false
@@ -1099,6 +1100,9 @@ func _cr_finish() -> void:
 # ================================================================ places
 
 func place_menu(b: Dictionary) -> void:
+	if b.id == "ads":
+		ad_block()
+		return
 	var v = open("%s %s" % [b.icon, b.name])
 	if b.id == "dance" and not G.is_night():
 		v.add_child(mk_lbl("The dance floor is quiet during the day.\nCome back at night (after 8 PM) for the party! 🌙", 20, INK, 420.0))
@@ -1143,6 +1147,7 @@ func place_menu(b: Dictionary) -> void:
 
 ## The shelf of books to read. A star marks the ones already read to the end.
 func book_list() -> void:
+	hush()
 	var v = open("📖 Pick a book to read")
 	var gg = GridContainer.new()
 	gg.columns = 4
@@ -1157,18 +1162,71 @@ func book_list() -> void:
 		gg.add_child(b)
 	v.add_child(mk_lbl("⭐ = you read it to the end.  These are very old stories, told again in short.", 15, Color("#8a8aa0")))
 
+## "Read to me" uses the voice built into the tablet or computer. The game asks for a
+## gentle woman's voice by name (the names differ on every kind of device) and makes it
+## a little slower and lower, like a grandma reading a bedtime story.
+const GRANNY := ["martha", "serena", "hazel", "moira", "fiona", "kate", "karen", "tessa", "samantha", "victoria",
+	"susan", "libby", "sonia", "uk english female", "female", "zira", "jenny", "aria", "allison", "ava", "google us english"]
+const NOT_GRANNY := ["david", "mark", "george", "daniel", "james", "ryan", "guy", "male", "alex", "fred", "tom", "aaron", "arthur", "oliver", "gordon", "rishi"]
+var read_aloud := false
+var spoken := ""        # the last words handed to the voice
+var _voice := ""
+
+func tts_ok() -> bool:
+	return DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
+
+func _pick_voice() -> String:
+	if _voice != "":
+		return _voice
+	var best := -100
+	for vc in DisplayServer.tts_get_voices():
+		if not str(vc.get("language", "")).to_lower().begins_with("en"):
+			continue
+		var nm = str(vc.get("name", "")).to_lower()
+		var sc := 0
+		for i in GRANNY.size():
+			if GRANNY[i] in nm:
+				sc = max(sc, GRANNY.size() - i)
+		for bad in NOT_GRANNY:
+			if bad in nm and not "female" in nm:
+				sc = -50
+		if sc > best:
+			best = sc
+			_voice = str(vc.get("id", ""))
+	return _voice
+
+func speak(text: String) -> void:
+	spoken = text
+	if not tts_ok():
+		return
+	DisplayServer.tts_stop()
+	DisplayServer.tts_speak(text, _pick_voice(), 100, 0.9, 0.82)
+
+func hush() -> void:
+	if tts_ok() and DisplayServer.tts_is_speaking():
+		DisplayServer.tts_stop()
+
+func _toggle_read(bi: int, p: int) -> void:
+	read_aloud = not read_aloud
+	if read_aloud and not tts_ok():
+		G.say("This device has no reading voice, sorry!")
+	book_page(bi, p)
+
 ## One page of a book: a picture, a few words, and buttons to turn the page.
 func book_page(bi: int, p: int) -> void:
 	var bk = Books.LIST[bi]
 	var n = bk.pages.size()
 	var v = open(bk.title)
+	if read_aloud:
+		speak(("%s. %s. " % [bk.title, bk.by] if p == 0 else "") + bk.pages[p][1])
 	var pic = PanelContainer.new()
 	pic.add_theme_stylebox_override("panel", sbox(Color(bk.col).lerp(Color.WHITE, 0.45), 20, 6, false))
 	pic.custom_minimum_size = Vector2(640, 120)
 	pic.add_child(mk_lbl(bk.pages[p][0], 62))
 	v.add_child(pic)
+	v.add_child(mk_lbl("Page %d of %d" % [p + 1, n] if p > 0 else bk.by, 15, Color("#8a8aa0")))
 	var words = mk_lbl(bk.pages[p][1], 25, INK, 640.0)
-	words.custom_minimum_size.y = 150
+	words.custom_minimum_size.y = 132
 	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	v.add_child(words)
 	var h = hbox(12)
@@ -1177,9 +1235,7 @@ func book_page(bi: int, p: int) -> void:
 		h.add_child(mk_btn("◀ Back", Color.WHITE, func(): book_page(bi, p - 1), 20, Vector2(150, 54)))
 	else:
 		h.add_child(mk_btn("📚 Books", Color.WHITE, func(): book_list(), 20, Vector2(150, 54)))
-	var mid = mk_lbl("Page %d of %d" % [p + 1, n] if p > 0 else bk.by, 16, Color("#8a8aa0"))
-	mid.custom_minimum_size.x = 250
-	h.add_child(mid)
+	h.add_child(mk_btn("🔇 Stop reading" if read_aloud else "🔊 Read to me", PURPLE if read_aloud else Color("#e0c3fc"), func(): _toggle_read(bi, p), 20, Vector2(250, 54)))
 	if p < n - 1:
 		h.add_child(mk_btn("Next ▶", GREEN, func(): book_page(bi, p + 1), 20, Vector2(150, 54)))
 	else:
@@ -1574,31 +1630,61 @@ func coin_shop() -> void:
 	var v = open("🪙 Coins")
 	v.add_child(mk_lbl("You have %d coins" % G.save.coins, 22))
 	v.add_child(mk_lbl("The best way to earn coins is to do jobs around town!", 17, Color("#8a8aa0"), 420.0))
-	v.add_child(mk_btn("📺 Watch a video   +25 🪙", GREEN, fake_ad, 22, Vector2(400, 60)))
+	v.add_child(mk_btn("📺 Watch an ad   +%d 🪙" % AD_COINS, GREEN, func(): ad_block(), 22, Vector2(400, 60)))
 	v.add_child(mk_btn("💳 Buy coins  (grown-ups only)", YELLOW, func(): parent_gate(buy_coins), 22, Vector2(400, 60)))
 
-func fake_ad() -> void:
-	var v = open("📺 Video break", false)
-	v.add_child(mk_lbl("A short, kid-safe video ad will play here\nonce an ad service is connected.", 20, INK, 440.0))
-	var st = {"n": 5}
-	var cl = mk_lbl("5", 60, BLUE)
-	v.add_child(cl)
+## The advertisement block: the Ad Board in town, also reached from the coin button.
+## An ad is only ever shown when the player asks for one, and each one watched to the
+## end pays coins. Until an ad service is connected the ads are for places in town.
+const AD_COINS := 25
+const AD_SECS := 5.0
+const ADS := [["🍦", "Cool off at the Ice Cream Stand!", "#ffe3f1"], ["📚", "New stories at the Library. Come and read!", "#f3e4cf"],
+	["🕹️", "Eight games to play at the Mall Arcade!", "#e0c3fc"], ["🐶", "A furry friend is waiting at the Pet Shop!", "#c8f7c5"],
+	["🍔", "Hungry? The Restaurant is open!", "#fff3a3"], ["🦷", "Brush twice a day, says the Dentist!", "#c9f0f2"],
+	["🌳", "Play hide and seek at the Park!", "#b5e48c"], ["🏁", "Ready, set, go! Race at the Race Track!", "#dfe3ea"]]
+
+func ad_block(play := false) -> void:
+	var grey = Color("#8a8aa0")
+	var v = open("📺 Advertisements")
+	var ad = ADS.pick_random()
+	var pc = PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sbox(Color(ad[2]) if play else Color("#2b2b3a"), 20, 14, false))
+	pc.custom_minimum_size = Vector2(480, 190)
+	var vb = VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pc.add_child(vb)
+	v.add_child(pc)
+	if not play:
+		vb.add_child(mk_lbl("📺", 64))
+		vb.add_child(mk_lbl("Watch an ad whenever you like.\nEvery ad you watch gives you %d 🪙" % AD_COINS, 20, Color.WHITE, 440.0))
+		v.add_child(mk_btn("▶ Watch an ad   +%d 🪙" % AD_COINS, GREEN, func(): ad_block(true), 22, Vector2(480, 60)))
+		v.add_child(mk_lbl("Real ads will play here once an ad service is connected.", 13, grey))
+		return
+	vb.add_child(mk_lbl(ad[0], 70))
+	vb.add_child(mk_lbl(ad[1], 24, INK, 440.0))
+	var bar = ProgressBar.new()
+	bar.max_value = AD_SECS
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(480, 18)
+	bar.add_theme_stylebox_override("background", sbox(Color("#e2e2ea"), 9, 0, false))
+	bar.add_theme_stylebox_override("fill", sbox(GREEN, 9, 0, false))
+	v.add_child(bar)
+	var note = mk_lbl("Watch to the end to get your coins…", 16, grey)
+	v.add_child(note)
 	var tm = Timer.new()
-	tm.wait_time = 1.0
+	tm.wait_time = 0.1
 	v.add_child(tm)
 	tm.timeout.connect(func():
-		st.n -= 1
-		if st.n > 0:
-			cl.text = str(st.n)
-		else:
+		bar.value += 0.1
+		if bar.value >= AD_SECS - 0.01:
 			tm.stop()
-			cl.text = "🎁"
-			var b = mk_btn("Collect +25 🪙", GREEN, func():
-				G.add_coins(25)
-				Snd.sfx("coin")
-				close(), 24, Vector2(260, 60))
-			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			v.add_child(b))
+			G.add_coins(AD_COINS)
+			Snd.sfx("coin")
+			bar.visible = false
+			note.text = "🎁 +%d 🪙  Thanks for watching!" % AD_COINS
+			note.add_theme_font_size_override("font_size", 22)
+			note.add_theme_color_override("font_color", INK)
+			v.add_child(mk_btn("▶ Watch another ad   +%d 🪙" % AD_COINS, GREEN, func(): ad_block(true), 22, Vector2(480, 60))))
 	tm.start()
 
 func parent_gate(cb: Callable) -> void:

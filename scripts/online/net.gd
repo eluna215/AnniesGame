@@ -45,6 +45,7 @@ var peers := {}        # relay only: peer id -> {room, fast, slow, bad, char}
 var rooms := {}        # relay only: room code -> [peer ids]
 var relay_t := 0.0
 
+
 func _ready() -> void:
 	multiplayer.peer_connected.connect(_peer_in)
 	multiplayer.peer_disconnected.connect(_peer_out)
@@ -53,6 +54,7 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(func(): _fail("The online server stopped." if mode == "net" else "The game was closed by the host."))
 	if FileAccess.file_exists(SERVER_FILE):
 		server = _clean_server(FileAccess.get_file_as_string(SERVER_FILE))
+
 
 static func _clean_server(s: String) -> String:
 	var out = ""
@@ -67,6 +69,7 @@ static func _clean_server(s: String) -> String:
 	while out.ends_with("/"):
 		out = out.substr(0, out.length() - 1)
 	return out.substr(0, 100)
+
 
 ## The web address of the online server, or "" if online play is not set up.
 ## In a browser the server is wherever the game page came from, so nothing needs typing.
@@ -84,12 +87,14 @@ func server_url() -> String:
 		return "ws://%s:%d" % [server, RELAY_PORT]
 	return "wss://" + server
 
+
 func set_server(s: String) -> void:
 	server = _clean_server(s)
 	var f = FileAccess.open(SERVER_FILE, FileAccess.WRITE)
 	if f != null:
 		f.store_string(server)
 	changed.emit()
+
 
 ## Letters of a code only, in capitals.
 static func letters(text: String) -> String:
@@ -98,6 +103,7 @@ static func letters(text: String) -> String:
 		if ALPHA.contains(ch):
 			s += ch
 	return s
+
 
 # ------------------------------------------------------------------ codes
 
@@ -108,6 +114,7 @@ static func _pack(n: int, length: int) -> String:
 		n >>= 5
 	return s
 
+
 static func _unpack(s: String) -> int:
 	var n = 0
 	for i in s.length():
@@ -117,6 +124,7 @@ static func _unpack(s: String) -> int:
 		n = (n << 5) | k
 	return n
 
+
 ## Home Wi-Fi addresses (192.168.x.y) make a short code; anything else makes a longer one.
 static func ip_to_code(ip: String) -> String:
 	var p = ip.split(".")
@@ -125,6 +133,7 @@ static func ip_to_code(ip: String) -> String:
 	if p[0] == "192" and p[1] == "168":
 		return _pack(int(p[2]) * 256 + int(p[3]), 4)
 	return _pack((int(p[0]) << 24) | (int(p[1]) << 16) | (int(p[2]) << 8) | int(p[3]), 7)
+
 
 ## Returns [ip, key], or [] if the code is not a real code.
 static func read_code(text: String) -> Array:
@@ -146,6 +155,7 @@ static func read_code(text: String) -> Array:
 		return []
 	return ["%d.%d.%d.%d" % [(n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255], k]
 
+
 static func local_ip() -> String:
 	var best = "127.0.0.1"
 	var rank = 0
@@ -166,6 +176,7 @@ static func local_ip() -> String:
 			best = a
 	return best
 
+
 # --------------------------------------------------------- start and stop
 
 func host() -> bool:
@@ -184,6 +195,7 @@ func host() -> bool:
 	online = true
 	changed.emit()
 	return true
+
 
 ## Connect to the online server. room = "" opens a new room, otherwise enters that room.
 func _go_online(room: String) -> bool:
@@ -204,8 +216,10 @@ func _go_online(room: String) -> bool:
 	changed.emit()
 	return true
 
+
 func host_online() -> bool:
 	return _go_online("")
+
 
 func join(text: String) -> bool:
 	# online room codes are 7 letters; same-Wi-Fi codes are 6 or 9
@@ -228,6 +242,7 @@ func join(text: String) -> bool:
 	changed.emit()
 	return true
 
+
 func leave() -> void:
 	if relay:
 		return
@@ -242,10 +257,12 @@ func leave() -> void:
 	mode = ""
 	changed.emit()
 
+
 func _fail(msg: String) -> void:
 	if online or joining:
 		leave()
 		G.say(msg)
+
 
 func _joined() -> void:
 	if mode == "net":
@@ -258,6 +275,7 @@ func _joined() -> void:
 	joining = false
 	online = true
 	changed.emit()
+
 
 func _peer_in(id: int) -> void:
 	if relay:
@@ -272,9 +290,11 @@ func _peer_in(id: int) -> void:
 	if not hosting:
 		_say_hello(id)
 
+
 ## Only the host (peer 1) is ever sent the secret key.
 func _say_hello(id: int) -> void:
 	hello.rpc_id(id, key if id == 1 else "", G.me())
+
 
 func _peer_out(id: int) -> void:
 	if relay:
@@ -283,11 +303,13 @@ func _peer_out(id: int) -> void:
 	if mode == "lan":
 		_friend_gone(id)
 
+
 func _friend_gone(id: int) -> void:
 	if friends.has(id):
 		G.say("👋 %s left the game" % friends[id].name)
 		friends.erase(id)
 		changed.emit()
+
 
 func _friend_seen(id: int, c) -> bool:
 	var ch = _clean_char(c)
@@ -302,6 +324,7 @@ func _friend_seen(id: int, c) -> bool:
 	changed.emit()
 	return is_new
 
+
 func _friend_state(id: int, x: float, f: float, w: bool, s: String) -> void:
 	if friends.has(id) and is_finite(x):
 		var fr = friends[id]
@@ -310,11 +333,13 @@ func _friend_state(id: int, x: float, f: float, w: bool, s: String) -> void:
 		fr.walking = w
 		fr.scene = s.substr(0, 8)
 
+
 func _friend_emote(id: int, e: String) -> void:
 	if friends.has(id) and EMOTES.has(e):
 		friends[id].emote = e
 		friends[id].emote_t = 2.5
 		Snd.sfx("pop")
+
 
 # --------------------------------------------------------------- messages
 
@@ -335,6 +360,8 @@ func _clean_char(c) -> Dictionary:
 	return out
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func hello(k: String, c: Dictionary) -> void:
 	var id = multiplayer.get_remote_sender_id()
 	if mode != "lan":
@@ -347,14 +374,19 @@ func hello(k: String, c: Dictionary) -> void:
 		_say_hello(id)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
+
+
 func state(x: float, f: float, w: bool, s: String) -> void:
 	if mode == "lan":
 		_friend_state(multiplayer.get_remote_sender_id(), x, f, w, s)
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func emote(e: String) -> void:
 	if mode == "lan":
 		_friend_emote(multiplayer.get_remote_sender_id(), e)
+
 
 func send_emote(e: String) -> void:
 	my_emote = e
@@ -366,14 +398,17 @@ func send_emote(e: String) -> void:
 		else:
 			emote.rpc(e)
 
+
 # ------------------------------------------------------- game messages
 # Small messages for the play-together mini games (see party.gd). They reach everyone in
 # the same game, by either route. Whatever arrives is checked again by the game using it.
 
 const GAME_MSG_MAX := 4000   # bytes
 
+
 func my_id() -> int:
 	return multiplayer.get_unique_id()
+
 
 func send_game(d: Dictionary) -> void:
 	if not online or friends.is_empty():
@@ -384,12 +419,16 @@ func send_game(d: Dictionary) -> void:
 		gmsg.rpc(d)
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func gmsg(d: Dictionary) -> void:
 	var id = multiplayer.get_remote_sender_id()
 	if mode == "lan" and friends.has(id) and var_to_bytes(d).size() <= GAME_MSG_MAX:
 		game_msg.emit(id, d)
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_gmsg(d: Dictionary) -> void:
 	var id = _ok()
 	if id == 0 or var_to_bytes(d).size() > GAME_MSG_MAX:
@@ -398,9 +437,12 @@ func r_gmsg(d: Dictionary) -> void:
 		r_gm.rpc_id(m, id, d)
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_gm(id: int, d: Dictionary) -> void:
 	if _from_server() and friends.has(id):
 		game_msg.emit(id, d)
+
 
 # ------------------------------------------------- online: player's side
 # Messages from the online server. Anything not sent by the server (peer 1) is ignored.
@@ -409,6 +451,8 @@ func _from_server() -> bool:
 	return mode == "net" and not relay and multiplayer.get_remote_sender_id() == 1
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_room(c: String) -> void:
 	if not _from_server():
 		return
@@ -419,6 +463,8 @@ func r_room(c: String) -> void:
 	changed.emit()
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_no(why: String) -> void:
 	if not _from_server():
 		return
@@ -430,24 +476,33 @@ func r_no(why: String) -> void:
 	_fail(msg)
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_hello(id: int, c: Dictionary) -> void:
 	if _from_server() and id > 1 and (friends.has(id) or friends.size() < MAX_FRIENDS):
 		_friend_seen(id, c)
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_bye(id: int) -> void:
 	if _from_server():
 		_friend_gone(id)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
+
+
 func r_st(id: int, x: float, f: float, w: bool, s: String) -> void:
 	if _from_server():
 		_friend_state(id, x, f, w, s)
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_em(id: int, e: String) -> void:
 	if _from_server():
 		_friend_emote(id, e)
+
 
 # ------------------------------------------------- online: server's side
 # The relay keeps nothing on disk and writes no addresses to its log.
@@ -464,6 +519,7 @@ func serve(port: int) -> bool:
 	relay = true
 	return true
 
+
 ## Counts a message from this player. Too many in one second and they are dropped.
 func _ok(fast: bool = false) -> int:
 	var id = multiplayer.get_remote_sender_id()
@@ -477,9 +533,11 @@ func _ok(fast: bool = false) -> int:
 		return 0
 	return id
 
+
 func _kick(id: int) -> void:
 	_relay_drop(id)
 	multiplayer.multiplayer_peer.disconnect_peer(id)
+
 
 func _relay_drop(id: int) -> void:
 	if not peers.has(id):
@@ -495,6 +553,7 @@ func _relay_drop(id: int) -> void:
 			for m in rooms[room]:
 				r_bye.rpc_id(m, id)
 
+
 func _others(id: int) -> Array:
 	var room = peers[id].room
 	if room == "" or not rooms.has(room):
@@ -502,6 +561,8 @@ func _others(id: int) -> Array:
 	return rooms[room].filter(func(m): return m != id)
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_open(c: Dictionary) -> void:
 	var id = _ok()
 	if id == 0 or peers[id].room != "":
@@ -521,6 +582,8 @@ func r_open(c: Dictionary) -> void:
 	print("relay: room opened (%d open)" % rooms.size())
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_enter(room: String, c: Dictionary) -> void:
 	var id = _ok()
 	if id == 0 or peers[id].room != "":
@@ -544,6 +607,8 @@ func r_enter(room: String, c: Dictionary) -> void:
 	rooms[room].append(id)
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_look(c: Dictionary) -> void:
 	var id = _ok()
 	if id == 0:
@@ -553,6 +618,8 @@ func r_look(c: Dictionary) -> void:
 		r_hello.rpc_id(m, id, peers[id].char)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
+
+
 func r_state(x: float, f: float, w: bool, s: String) -> void:
 	var id = _ok(true)
 	if id == 0 or not is_finite(x) or not is_finite(f):
@@ -561,12 +628,15 @@ func r_state(x: float, f: float, w: bool, s: String) -> void:
 		r_st.rpc_id(m, id, clamp(x, 0.0, 100000.0), f, w, s.substr(0, 8))
 
 @rpc("any_peer", "call_remote", "reliable")
+
+
 func r_emote(e: String) -> void:
 	var id = _ok()
 	if id == 0 or not EMOTES.has(e):
 		return
 	for m in _others(id):
 		r_em.rpc_id(m, id, e)
+
 
 func _process(dt: float) -> void:
 	if relay:

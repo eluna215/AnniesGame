@@ -21,11 +21,11 @@ general/text_to_speech=true
 
 [autoload]
 
-G="*res://scripts/game.gd"
-Snd="*res://scripts/sound.gd"
-Net="*res://scripts/net.gd"
-Prof="*res://scripts/profile.gd"
-Party="*res://scripts/party.gd"
+G="*res://scripts/core/game.gd"
+Snd="*res://scripts/core/sound.gd"
+Net="*res://scripts/online/net.gd"
+Prof="*res://scripts/online/profile.gd"
+Party="*res://scripts/online/party.gd"
 
 [display]
 

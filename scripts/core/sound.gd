@@ -15,17 +15,21 @@ var step := 0
 var acc := 0.0
 var mode := "menu"   # menu | city | mini
 
+
 func _ready() -> void:
 	for i in 10:
 		var p = AudioStreamPlayer.new()
 		add_child(p)
 		players.append(p)
 
+
 func _on() -> bool:
 	return G.save.get("sound", true)
 
+
 func midi(n: int) -> float:
 	return 440.0 * pow(2.0, (n - 69) / 12.0)
+
 
 func _make(freq: float, dur: float, kind: String, vol: float) -> AudioStreamWAV:
 	var n = int(RATE * dur)
@@ -51,6 +55,7 @@ func _make(freq: float, dur: float, kind: String, vol: float) -> AudioStreamWAV:
 	w.data = data
 	return w
 
+
 func tone(freq: float, dur := 0.2, kind := "sine", vol := 0.3) -> void:
 	if not _on():
 		return
@@ -62,8 +67,10 @@ func tone(freq: float, dur := 0.2, kind := "sine", vol := 0.3) -> void:
 	p.stream = cache[key]
 	p.play()
 
+
 func _later(delay: float, freq: float, dur: float, kind: String, vol: float) -> void:
 	get_tree().create_timer(delay).timeout.connect(func(): tone(freq, dur, kind, vol))
+
 
 func sfx(n: String) -> void:
 	match n:
@@ -84,6 +91,7 @@ func sfx(n: String) -> void:
 			_later(0.36, 1047, 0.4, "tri", 0.3)
 		"pop":
 			tone(440, 0.06, "sine", 0.25)
+
 
 func _process(dt: float) -> void:
 	if not _on():

@@ -1,9 +1,9 @@
 extends Node2D
 ## Inside the player's home: walk around, decorate, play with the pet, sleep.
 
-const Art = preload("res://scripts/art.gd")
-const Canvas = preload("res://scripts/canvas.gd")
-const Actor = preload("res://scripts/actor.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Canvas = preload("res://scripts/draw/canvas.gd")
+const Actor = preload("res://scripts/draw/actor.gd")
 
 const FY := 430.0   # floor line
 
@@ -38,6 +38,7 @@ var host_x := 0.0
 var host_say := ""
 var host_say_t := 0.0
 
+
 func _ready() -> void:
 	world = Node2D.new()
 	add_child(world)
@@ -56,16 +57,19 @@ func _ready() -> void:
 	over.fn = _draw_over
 	world.add_child(over)
 
+
 func room_w() -> float:
 	if visit != null:
 		return float(visit.room)
 	return float(G.HOMES[G.save.home.type].room)
+
 
 ## The room being shown: the player's own home, or a neighbor's when visiting.
 func _hm() -> Dictionary:
 	if visit != null:
 		return {"wall": visit.wall, "floor": visit.floor, "items": vitems}
 	return G.save.home
+
 
 ## Pass a neighbor (from G.NEIGHBORS) to visit their house instead of going home.
 func enter(neighbor = null, from_place := "home") -> void:
@@ -101,6 +105,7 @@ func enter(neighbor = null, from_place := "home") -> void:
 	room.queue_redraw()
 	_actions()
 
+
 func _actions() -> void:
 	if visit != null:
 		main.ui.set_actions("visit", [
@@ -114,6 +119,7 @@ func _actions() -> void:
 		["🛏️ Sleep", func(): main.sleep()],
 		["🚪 Town", func(): main.leave_home()],
 	])
+
 
 func talk_host() -> void:
 	if visit == null:
@@ -131,6 +137,7 @@ func talk_host() -> void:
 		G.say("+10 🪙 from %s" % visit.name)
 		Snd.sfx("coin")
 
+
 func set_edit(on: bool) -> void:
 	edit = on
 	drag = null
@@ -143,11 +150,13 @@ func set_edit(on: bool) -> void:
 	elif visible:
 		_actions()
 
+
 func is_placed(id: String) -> bool:
 	for it in G.save.home.items:
 		if it.id == id:
 			return true
 	return false
+
 
 func toggle_item(id: String) -> void:
 	var items = G.save.home.items
@@ -160,9 +169,11 @@ func toggle_item(id: String) -> void:
 	items.append({"id": id, "x": clamp(cam + vw * 0.5, 150.0 + hw, room_w() - 20.0 - hw)})
 	_changed()
 
+
 func _changed() -> void:
 	G.save_game()
 	room.queue_redraw()
+
 
 func _process(dt: float) -> void:
 	t += dt
@@ -230,6 +241,7 @@ func _process(dt: float) -> void:
 		room.queue_redraw()
 	over.queue_redraw()
 
+
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or G.modal:
 		return
@@ -253,6 +265,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		drag.x = clamp(m.x, 150.0 + hw, room_w() - 20.0 - hw)
 		room.queue_redraw()
 
+
 func tap(wx: float, y: float) -> void:
 	if wx < 140.0:
 		target = 90.0
@@ -275,6 +288,7 @@ func tap(wx: float, y: float) -> void:
 		return
 	target = clamp(wx, 70.0, room_w() - 50.0)
 	leaving = false
+
 
 # --------------------------------------------------------------- drawing
 
@@ -322,6 +336,7 @@ func _draw_room(ci: CanvasItem) -> void:
 		for it in hm.items:
 			if G.FURN[it.id].layer == layer:
 				Art.draw_furn(ci, it.id, Art.xf(it.x, FY + (10 if layer == 0 else 0)))
+
 
 func _draw_over(ci: CanvasItem) -> void:
 	if edit:

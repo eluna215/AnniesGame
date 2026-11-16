@@ -132,38 +132,78 @@ The game itself needs no change for any of these: in a browser it talks to whate
 ## Not finished yet
 
 - **There are no ads in the game.** Real-money purchases are a placeholder: "Buy coins" is free in demo mode. Real payments need store accounts, child-safety settings (COPPA / Families policy) and a parental gate review before release.
-- **Art and music are made from code** (simple shapes and a tiny synthesizer) so the game is playable now. Real artwork and music can replace them in `scripts/art.gd` and `scripts/sound.gd`.
+- **Art and music are made from code** (simple shapes and a tiny synthesizer) so the game is playable now. Real artwork and music can replace them in `scripts/draw/art.gd` and `scripts/core/sound.gd`.
 - "New cities" (the world beyond the town) is only a sign at the end of the street.
 
-## Where things are
+## Code guide
 
-| File | What it does |
+Everything is GDScript for Godot 4. There is one scene (`main.tscn`) and all the pictures are drawn in code, so the whole game is in `scripts/`.
+
+### Where things are
+
+| Folder / file | What it does |
 |---|---|
-| `scripts/game.gd` | Save data, prices, item lists, the list of places |
-| `scripts/art.gd` | All the drawings (people, pets, furniture, buildings) |
-| `scripts/city.gd` | The street, day/night, people, cars |
-| `scripts/home.gd` | Inside the home and decorate mode |
-| `scripts/mall.gd` | Inside the mall: shops, vending machines, arcade |
-| `scripts/games.gd` | The mini games |
-| `scripts/games2.gd` | The newer mini games: teacher, dance beat, book order, sorting, spot the difference, ladder |
-| `scripts/games3.gd` | The arcade's sports games (mole, bowling, billiards, basketball, soccer, air hockey, racing) and the park games |
-| `scripts/ui.gd` | Buttons, menus, shops, character creator |
-| `scripts/main.gd` | Switches between screens; test helpers at the bottom |
-| `scripts/sound.gd` | Sound effects and music |
-| `scripts/net.gd` | Play together: join codes, sending positions between players, and the online server |
-| `scripts/party.gd` | Play-together games: inviting friends and passing moves between players |
-| `scripts/party_games.gd` | The play-together games: Tic Tac Toe, Four in a Row, Rock Paper Scissors, Hide and Seek |
-| `scripts/games4.gd` | The dentist and doctor jobs, each with a tray of tools |
-| `scripts/games5.gd` | Art class (painting, tracing, dot to dot, and how a kept picture is stored) and the architect's bridge job |
-| `scripts/books.gd` | The library's books: twelve very old stories (Aesop, folk tales, Peter Rabbit, The Ugly Duckling) retold in short |
-| `scripts/party_games2.gd` | More play-together games: Bowling, Air Hockey, Penalty Kicks, Mini Racers |
-| `scripts/webhost.gd` | The server's front door: serves the browser version and passes game connections to the relay |
-| `scripts/profile.gd` | The player's side of profiles: signing in and sending the saved game to the server |
-| `scripts/profiles.gd` | The server's side of profiles: checks the secret number and keeps each game as a file |
+| **`scripts/core/`** | **The parts every screen uses** |
+| `core/main.gd` | The root of the game. Owns the city, home, mall, mini-game runner and menus, and switches between them |
+| `core/game.gd` | Autoload `G`: the saved game, prices, item lists, the list of places and jobs |
+| `core/sound.gd` | Autoload `Snd`: sound effects and music, made by a tiny synthesizer |
+| **`scripts/draw/`** | **Drawing** |
+| `draw/art.gd` | All the drawings (people, pets, furniture, buildings) and the small drawing helpers |
+| `draw/actor.gd` | A character, pet or car standing in the world |
+| `draw/canvas.gd`, `draw/preview.gd` | Blank nodes that draw whatever function they are given (in the world, and in menus) |
+| **`scripts/world/`** | **The places you walk around in** |
+| `world/city.gd` | The street: day and night, townspeople, cars, gates and the ribbon cutting |
+| `world/home.gd` | Inside the home (and neighbors' homes), decorate mode |
+| `world/mall.gd` | Inside the mall: shops, vending machines, arcade |
+| **`scripts/ui/`** | **Menus** |
+| `ui/ui.gd` | Every button, menu and shop, the map, the character creator, the books and the scrapbook |
+| `ui/books.gd` | The library's twelve stories |
+| **`scripts/minigames/`** | **Jobs, classes and arcade games** |
+| `minigames/mini.gd` | Runs one mini game: clock, score bar, input, paying out coins |
+| `minigames/games.gd` | The base class `Game`, the shuffle `Bag`, `make(id)`, and the school, town-job and pet games |
+| `minigames/games_jobs.gd` | Second tasks for jobs: teacher, dance beat, what comes next, sorting, odd one out, ladder |
+| `minigames/games_arcade.gd` | The arcade's sports games and the park games |
+| `minigames/games_clinic.gd` | The dentist and the doctor |
+| `minigames/games_art.gd` | Art class (paint, trace, dot to dot, how a kept picture is stored) and the architect |
+| **`scripts/online/`** | **Playing together and profiles** |
+| `online/net.gd` | Autoload `Net`: join codes, sending positions between players, the relay server |
+| `online/party.gd` | Autoload `Party`: inviting friends to a game and passing moves between players |
+| `online/party_games.gd` | Tic Tac Toe, Four in a Row, Rock Paper Scissors, Hide and Seek |
+| `online/party_sports.gd` | Bowling, Air Hockey, Penalty Kicks, Mini Racers for two or more |
+| `online/profile.gd` | Autoload `Prof`: the player's side of profiles (signing in, sending the saved game) |
+| `online/profiles.gd` | The server's side of profiles |
+| `online/webhost.gd` | The server's front door: serves the browser version and passes connections to the relay |
+| **`scripts/tests/`** | **Only loaded when a test switch is given** |
+| `tests/test_base.gd` | What the tests share: waiting, tapping buttons, printing checks, a made-up save |
+| `tests/flow_test.gd` | Plays through the whole game by itself (`--flow`) |
+| `tests/shots.gd` | Saves a picture of one screen (`--shot=name`) |
+| `tests/online_test.gd` | Tests that need two copies of the game or a test server |
 | `export_web.bat` | Builds the browser version into `build/web` |
 | `start_online_server.bat` | Starts the online play server on this PC and the secure link to it |
 | `fonts/` | Emoji font used by the browser version |
 
+### How it fits together
+
+- `main.gd` creates one each of the city, home, mall, mini-game runner and UI, and `go("city")`, `go("home")` and so on shows one of them. They reach each other through `main` (for example `main.ui.place_menu(b)`).
+- Game data lives in `G.save`, a plain dictionary. `G.save_game()` writes it; `G.new_save()` shows every field a new game starts with.
+- A menu is a function in `ui.gd` that calls `open("Title")` and adds buttons to what it gets back.
+- A mini game is a small class in one of the `minigames/` files with `init`, `update`, `draw`, `down`, `move` and `up`. `mini.gd` calls those and handles the clock and the pay.
+
+### Adding a mini game
+
+1. Write a class that `extends Games.Game` in the `minigames/` file it fits best. Set `title`, `how`, `pay` and `time` in `_init()`.
+2. Add its id to that file's `make()`.
+3. Put it on a menu: add it to `PLACE_GAMES`, `JOBS`, `SCHOOL` or `ARCADE` in `core/game.gd`.
+4. For anything picked from a list, use `Games.Bag.next("a_key", list.size())` so it does not repeat.
+5. Add the id to the list of games in `tests/flow_test.gd`, and a few checks of its own if it has rules worth checking.
+
+### Style
+
+- Tabs for indents, LF line ends, no spaces at the end of a line (`.editorconfig` sets this up in most editors).
+- Two blank lines before a top-level function, class or `# ----- section` heading; one between functions inside a class.
+- `##` above a function or class says what it is for; `#` comments explain a line. Comments say why, in plain words.
+- Constants are `UPPER_CASE`, everything else `snake_case`, classes `PascalCase`. Names starting with `_` are private to the file.
+- Run `--flow` before committing. Every line should say `FLOW ok`.
 ## Testing from the command line
 
 ```

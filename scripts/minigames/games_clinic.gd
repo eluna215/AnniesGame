@@ -2,8 +2,9 @@ extends RefCounted
 ## The clinic jobs: the dentist's tooth cleaning and the doctor's patients. Both give the
 ## player a tray of tools and show what each tool does. Same rules as games.gd.
 
-const Art = preload("res://scripts/art.gd")
-const Games = preload("res://scripts/games.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Games = preload("res://scripts/minigames/games.gd")
+
 
 static func make(id: String):
 	match id:
@@ -12,6 +13,7 @@ static func make(id: String):
 		"doctor":
 			return Doctor.new()
 	return null
+
 
 class Kit:
 	static func reset(ci: CanvasItem) -> void:

@@ -2,8 +2,9 @@ extends RefCounted
 ## Art class (free painting, tracing a picture, dot-to-dot) and the architect's bridge job.
 ## Same rules as games.gd: each game is a small class with init / update / draw / down / move / up.
 
-const Art = preload("res://scripts/art.gd")
-const Games = preload("res://scripts/games.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Games = preload("res://scripts/minigames/games.gd")
+
 
 static func make(id: String):
 	match id:

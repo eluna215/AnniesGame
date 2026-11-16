@@ -12,9 +12,11 @@ const LOCK_SECONDS := 300
 var folder := ""
 var made := []               # times of recent "new profile" requests
 
+
 func _init(dir: String) -> void:
 	folder = dir
 	DirAccess.make_dir_recursive_absolute(folder)
+
 
 ## Names are 2 to 12 capital letters. Anything else is thrown away.
 static func clean_name(s) -> String:
@@ -25,10 +27,12 @@ static func clean_name(s) -> String:
 				out += ch
 	return out.substr(0, 12)
 
+
 static func clean_pin(s) -> String:
 	if typeof(s) != TYPE_STRING or s.length() != 4 or not s.is_valid_int() or s.begins_with("-") or s.begins_with("+"):
 		return ""
 	return s
+
 
 static func _clean_save(s) -> String:
 	if typeof(s) != TYPE_STRING or s.length() > MAX_SAVE:
@@ -38,11 +42,14 @@ static func _clean_save(s) -> String:
 			return ""
 	return s
 
+
 func _path(n: String) -> String:
 	return folder.path_join("p_" + n.to_lower() + ".json")
 
+
 func _hash(n: String, salt: String, pin: String) -> String:
 	return (n + ":" + salt + ":" + pin).sha256_text()
+
 
 func _read(n: String) -> Dictionary:
 	if not FileAccess.file_exists(_path(n)):
@@ -50,10 +57,12 @@ func _read(n: String) -> Dictionary:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(_path(n)))
 	return d if typeof(d) == TYPE_DICTIONARY else {}
 
+
 func _write(n: String, d: Dictionary) -> void:
 	var f = FileAccess.open(_path(n), FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(d))
+
 
 func count() -> int:
 	var n = 0
@@ -61,6 +70,7 @@ func count() -> int:
 		if f.ends_with(".json"):
 			n += 1
 	return n
+
 
 ## Checks the name and secret number. Returns the profile, or {} with `why` filled in.
 func _open(n: String, pin: String, why: Array) -> Dictionary:
@@ -84,6 +94,7 @@ func _open(n: String, pin: String, why: Array) -> Dictionary:
 		d["fails"] = 0
 		_write(n, d)
 	return d
+
 
 ## what = "new" | "load" | "save". Returns the reply to send back.
 func handle(what: String, body) -> Dictionary:

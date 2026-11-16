@@ -29,6 +29,7 @@ var _auto := false     # the request in flight is the quiet sign-in at start-up
 var _edits := 0        # counts changes, to notice one made while a save was on its way
 var _sent := 0
 
+
 func _ready() -> void:
 	http = HTTPRequest.new()
 	http.timeout = 15.0
@@ -36,14 +37,17 @@ func _ready() -> void:
 	http.request_completed.connect(_done)
 	_remembered.call_deferred()
 
+
 func available() -> bool:
 	return not Net.relay and Net.server_url() != ""
+
 
 func _base() -> String:
 	var u = Net.server_url()
 	if u.begins_with("wss://"):
 		return "https://" + u.substr(6)
 	return "http://" + u.trim_prefix("ws://")
+
 
 ## This device remembers the last profile, so the player is signed in again next time.
 func _remembered() -> void:
@@ -58,6 +62,7 @@ func _remembered() -> void:
 		_auto = true
 		_send("load", {"name": n, "pin": p})
 
+
 func _remember() -> void:
 	if G.no_save:
 		return   # test runs never touch what this device remembers
@@ -67,8 +72,10 @@ func _remember() -> void:
 		cfg.set_value("profile", "pin", pin)
 	cfg.save(FILE)
 
+
 func _pack() -> String:
 	return Marshalls.raw_to_base64(var_to_bytes(G.save))
+
 
 func _send(what: String, body: Dictionary) -> void:
 	if busy:
@@ -83,12 +90,15 @@ func _send(what: String, body: Dictionary) -> void:
 		msg = "Could not reach the server."
 	changed.emit()
 
+
 ## Makes a new profile that starts with the game as it is on this device right now.
 func create(n: String, p: String) -> void:
 	_send("new", {"name": n, "pin": p, "save": _pack()})
 
+
 func sign_in(n: String, p: String) -> void:
 	_send("load", {"name": n, "pin": p})
+
 
 func sign_out() -> void:
 	if who != "" and dirty and not busy:
@@ -104,16 +114,19 @@ func sign_out() -> void:
 		G.save_game()
 	changed.emit()
 
+
 ## Called whenever the game saves.
 func mark() -> void:
 	_edits += 1
 	if who != "":
 		dirty = true
 
+
 func push() -> void:
 	if who != "" and not busy:
 		wait = 0.0
 		_send("save", {"name": who, "pin": pin, "save": _pack()})
+
 
 func _process(dt: float) -> void:
 	if who == "" or not dirty or busy:
@@ -121,6 +134,7 @@ func _process(dt: float) -> void:
 	wait += dt
 	if wait >= SAVE_EVERY:
 		push()
+
 
 func _done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	busy = false

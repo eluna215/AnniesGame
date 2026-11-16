@@ -5,6 +5,7 @@ extends RefCounted
 
 static var _font: Font
 
+
 static func font() -> Font:
 	if _font == null:
 		var f = SystemFont.new()
@@ -16,8 +17,10 @@ static func font() -> Font:
 		_font = f
 	return _font
 
+
 static func xf(x: float, y: float, s := 1.0, flip := 1.0) -> Transform2D:
 	return Transform2D(Vector2(s * flip, 0), Vector2(0, s), Vector2(x, y))
+
 
 # ------------------------------------------------------------ primitives
 
@@ -30,10 +33,12 @@ static func _clean(pts: PackedVector2Array) -> PackedVector2Array:
 		out.remove_at(out.size() - 1)
 	return out
 
+
 static func poly(ci: CanvasItem, pts: PackedVector2Array, col: Color) -> void:
 	pts = _clean(pts)
 	if pts.size() >= 3:
 		ci.draw_colored_polygon(pts, col)
+
 
 ## Polygon from a flat list: [x1, y1, x2, y2, ...]
 static func polyf(ci: CanvasItem, a: Array, col: Color) -> void:
@@ -42,6 +47,7 @@ static func polyf(ci: CanvasItem, a: Array, col: Color) -> void:
 		pts.append(Vector2(a[i], a[i + 1]))
 	poly(ci, pts, col)
 
+
 static func arc_pts(cx: float, cy: float, r: float, a0: float, a1: float, n := 14) -> PackedVector2Array:
 	var pts = PackedVector2Array()
 	for i in n + 1:
@@ -49,12 +55,14 @@ static func arc_pts(cx: float, cy: float, r: float, a0: float, a1: float, n := 1
 		pts.append(Vector2(cx + cos(a) * r, cy + sin(a) * r))
 	return pts
 
+
 static func quad_pts(p0: Vector2, p1: Vector2, p2: Vector2, n := 8) -> PackedVector2Array:
 	var pts = PackedVector2Array()
 	for i in n + 1:
 		var t = i / float(n)
 		pts.append(p0.lerp(p1, t).lerp(p1.lerp(p2, t), t))
 	return pts
+
 
 static func rr(ci: CanvasItem, x: float, y: float, w: float, h: float, r: float, col: Color) -> void:
 	r = min(r, min(w, h) * 0.5)
@@ -70,8 +78,10 @@ static func rr(ci: CanvasItem, x: float, y: float, w: float, h: float, r: float,
 			pts.append(Vector2(c[0] + cos(a) * r, c[1] + sin(a) * r))
 	poly(ci, pts, col)
 
+
 static func circ(ci: CanvasItem, x: float, y: float, r: float, col: Color) -> void:
 	ci.draw_circle(Vector2(x, y), r, col)
+
 
 static func ell(ci: CanvasItem, x: float, y: float, rx: float, ry: float, col: Color) -> void:
 	var pts = PackedVector2Array()
@@ -80,8 +90,10 @@ static func ell(ci: CanvasItem, x: float, y: float, rx: float, ry: float, col: C
 		pts.append(Vector2(x + cos(a) * rx, y + sin(a) * ry))
 	ci.draw_colored_polygon(pts, col)
 
+
 static func dome(ci: CanvasItem, cx: float, cy: float, r: float, col: Color) -> void:
 	poly(ci, arc_pts(cx, cy, r, PI, TAU, 16), col)
+
 
 static func star(ci: CanvasItem, x: float, y: float, r: float, col: Color, n := 5) -> void:
 	var pts = PackedVector2Array()
@@ -91,13 +103,16 @@ static func star(ci: CanvasItem, x: float, y: float, r: float, col: Color, n := 
 		pts.append(Vector2(x + cos(a) * rad, y + sin(a) * rad))
 	poly(ci, pts, col)
 
+
 static func line(ci: CanvasItem, x1: float, y1: float, x2: float, y2: float, col: Color, w: float) -> void:
 	ci.draw_line(Vector2(x1, y1), Vector2(x2, y2), col, w, true)
 	circ(ci, x1, y1, w * 0.5, col)
 	circ(ci, x2, y2, w * 0.5, col)
 
+
 static func txt_w(s: String, size: int) -> float:
 	return font().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
 
 ## align: 0 = centered on x, -1 = starts at x, 1 = ends at x. y is the middle of the text.
 static func txt(ci: CanvasItem, s: String, x: float, y: float, size: int, col: Color, align := 0) -> void:
@@ -108,11 +123,13 @@ static func txt(ci: CanvasItem, s: String, x: float, y: float, size: int, col: C
 		px = x - txt_w(s, size)
 	ci.draw_string(font(), Vector2(px, y + size * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
+
 static func button(ci: CanvasItem, b: Dictionary, col: Color, label := "", size := 26, tcol := Color("#444455")) -> void:
 	rr(ci, b.x, b.y + 5, b.w, b.h, 20, col.darkened(0.2))
 	rr(ci, b.x, b.y, b.w, b.h, 20, col)
 	if label != "":
 		txt(ci, label, b.x + b.w * 0.5, b.y + b.h * 0.5, size, tcol)
+
 
 ## A speech bubble whose tail points down at (x, y).
 static func bubble(ci: CanvasItem, x: float, y: float, s: String) -> void:
@@ -121,12 +138,15 @@ static func bubble(ci: CanvasItem, x: float, y: float, s: String) -> void:
 	polyf(ci, [x - 8, y - 6, x + 8, y - 6, x, y + 6], Color.WHITE)
 	txt(ci, s, x, y - 22, 16, Color("#444455"))
 
+
 static func hit(b: Dictionary, x: float, y: float) -> bool:
 	return x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h
+
 
 # ------------------------------------------------------------ characters
 
 const DARK := Color("#2b2b3a")
+
 
 ## Draws a person with their feet at the origin of `base`. About 150 px tall.
 static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dictionary = {}) -> void:
@@ -439,11 +459,13 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 	_draw_hat(ci, hat, hy)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
+
 ## A little heart centred on (x, y). s = 1 is about 22 px wide.
 static func heart(ci: CanvasItem, x: float, y: float, s: float, col: Color) -> void:
 	circ(ci, x - 5.5 * s, y - 3 * s, 6.2 * s, col)
 	circ(ci, x + 5.5 * s, y - 3 * s, 6.2 * s, col)
 	polyf(ci, [x - 11.2 * s, y - 0.5 * s, x + 11.2 * s, y - 0.5 * s, x, y + 11 * s], col)
+
 
 static func _draw_hat(ci: CanvasItem, hat: String, hy: float) -> void:
 	match hat:
@@ -561,9 +583,11 @@ static func _draw_hat(ci: CanvasItem, hat: String, hy: float) -> void:
 			rr(ci, -7, hy - 50, 14, 44, 4, Color.WHITE)
 			rr(ci, 6, hy - 22, 40, 16, 7, Color("#bfeaff"))
 
+
 # ------------------------------------------- shapes, caterpillar, race kart
 
 const SHAPE_NAMES := {"circle": "Circle", "square": "Square", "triangle": "Triangle", "star": "Star", "heart": "Heart", "diamond": "Diamond"}
+
 
 ## Draws a simple shape centred on (x, y), about 2r across.
 static func shape(ci: CanvasItem, id: String, x: float, y: float, r: float, col: Color) -> void:
@@ -580,6 +604,7 @@ static func shape(ci: CanvasItem, id: String, x: float, y: float, r: float, col:
 			heart(ci, x, y - r * 0.2, r / 11.0, col)
 		"diamond":
 			polyf(ci, [x, y - r * 1.1, x + r * 0.8, y, x, y + r * 1.1, x - r * 0.8, y], col)
+
 
 ## A little green caterpillar, about 44 px long, sitting on (x, y).
 static func caterpillar(ci: CanvasItem, x: float, y: float, t: float, s := 1.0) -> void:
@@ -599,6 +624,7 @@ static func caterpillar(ci: CanvasItem, x: float, y: float, t: float, s := 1.0) 
 	circ(ci, hx - 3 * s, hy - 1.5 * s, 1.8 * s, DARK)
 	circ(ci, hx + 3.5 * s, hy - 1.5 * s, 1.8 * s, DARK)
 
+
 ## A racing kart with its driver, wheels on (x, y), driving right.
 static func kart(ci: CanvasItem, driver: Dictionary, x: float, y: float, col: Color, t: float) -> void:
 	ell(ci, x, y + 2, 62, 7, Color(0, 0, 0, 0.2))
@@ -613,6 +639,7 @@ static func kart(ci: CanvasItem, driver: Dictionary, x: float, y: float, col: Co
 		circ(ci, x + wx, y - 8, 13, Color("#33364a"))
 		circ(ci, x + wx, y - 8, 5.5, Color("#c8ccd8"))
 		line(ci, x + wx, y - 8, x + wx + cos(t * 14.0) * 5.0, y - 8 + sin(t * 14.0) * 5.0, Color("#33364a"), 2)
+
 
 # ------------------------------------------------------------------ pets
 
@@ -745,6 +772,7 @@ static func draw_pet(ci: CanvasItem, p: Dictionary, base: Transform2D, o: Dictio
 			circ(ci, hx, hy - 23, 2.5, Color("#ff5a5a"))
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
+
 static func draw_car(ci: CanvasItem, d: Dictionary, base: Transform2D) -> void:
 	var col = Color(d.color)
 	ci.draw_set_transform_matrix(base)
@@ -760,10 +788,12 @@ static func draw_car(ci: CanvasItem, d: Dictionary, base: Transform2D) -> void:
 	circ(ci, 32, -8, 4.5, Color("#c8ccd8"))
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
+
 # ---------------------------------------------------------- food, ghosts
 
 const FOOD_NAMES := {"burger": "Burger", "pizza": "Pizza", "hotdog": "Hot dog", "fries": "Fries",
 	"salad": "Salad", "icecream": "Ice cream", "juice": "Juice", "donut": "Donut"}
+
 
 ## Draws a food item centred on (x, y). About 60 px across at s = 1.
 static func draw_food(ci: CanvasItem, id: String, x: float, y: float, s := 1.0) -> void:
@@ -831,6 +861,7 @@ static func draw_food(ci: CanvasItem, id: String, x: float, y: float, s := 1.0) 
 				line(ci, cos(a) * 17, sin(a) * 17, cos(a + 0.25) * 21, sin(a + 0.25) * 21, Color(sp[k % 4]), 2.5)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
+
 ## A friendly ghost centred on (x, y). `a` is how see-through it is (0..1).
 static func draw_ghost(ci: CanvasItem, x: float, y: float, s: float, a: float, face := 1.0) -> void:
 	var pts = arc_pts(x, y, 26 * s, PI, TAU, 16)
@@ -844,6 +875,7 @@ static func draw_ghost(ci: CanvasItem, x: float, y: float, s: float, a: float, f
 	ci.draw_arc(Vector2(fx, y + 7 * s), 6 * s, PI * 0.15, PI * 0.85, 8, Color(0.2, 0.2, 0.35, a), 2.2 * s, true)
 	circ(ci, fx - 17 * s, y + 6 * s, 4.5 * s, Color(1, 0.55, 0.7, 0.45 * a))
 	circ(ci, fx + 17 * s, y + 6 * s, 4.5 * s, Color(1, 0.55, 0.7, 0.45 * a))
+
 
 # ------------------------------------------------------------- furniture
 
@@ -988,6 +1020,7 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 				star(ci, sx, sy + 9, 9, Color(sc[k % 3]))
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
+
 # ------------------------------------------------------------- buildings
 
 static func place_windows(b: Dictionary) -> Array:
@@ -1005,17 +1038,20 @@ static func place_windows(b: Dictionary) -> Array:
 			out.append({"x": wx - 24, "y": wy, "w": 48, "h": 52, "lit": (c * 7 + r * 13 + int(b.x)) % 3 != 0})
 	return out
 
+
 static func tree(ci: CanvasItem, x: float, y: float, s := 1.0) -> void:
 	rr(ci, x - 9 * s, y - 80 * s, 18 * s, 84 * s, 6 * s, Color("#9a6a42"))
 	circ(ci, x - 30 * s, y - 100 * s, 38 * s, Color("#5fbf74"))
 	circ(ci, x + 30 * s, y - 100 * s, 38 * s, Color("#5fbf74"))
 	circ(ci, x, y - 138 * s, 46 * s, Color("#74d089"))
 
+
 static func sign_board(ci: CanvasItem, x: float, y: float, label: String, size := 17) -> void:
 	var tw = txt_w(label, size) + 28
 	rr(ci, x - tw * 0.5, y - 18 + 3, tw, 36, 12, Color(0, 0, 0, 0.15))
 	rr(ci, x - tw * 0.5, y - 18, tw, 36, 12, Color.WHITE)
 	txt(ci, label, x, y, size, Color("#444455"))
+
 
 static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	var gy = G.GY
@@ -1127,6 +1163,7 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	rr(ci, b.x - 32, gy - 76, 64, 76, 4, dc)
 	circ(ci, b.x + 18, gy - 38, 4.5, Color("#ffd93d"))
 	sign_board(ci, b.x, y - (16 if d.roof == "tri" else 1), ("🔒 " if locked else b.icon + " ") + b.name)
+
 
 static func draw_place_lights(ci: CanvasItem, b: Dictionary) -> void:
 	if b.roof == "none":

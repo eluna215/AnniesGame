@@ -1,0 +1,330 @@
+extends "res://scripts/tests/test_base.gd"
+## Tests that need more than one copy of the game: playing together, play-together games
+## and profiles. Each note below says which copies to start, and with which switch.
+
+func run(a: String) -> void:
+	if a == "--proftest":
+		_prof_test()
+	elif a.begins_with("--partyhost="):
+		_party_test(true, a.substr(12))
+	elif a.begins_with("--partyjoin"):
+		_party_test(false, a.substr(12))
+	elif a.begins_with("--mphost"):
+		_mp_host(a.ends_with("=net"))
+	elif a.begins_with("--mpjoin"):
+		_mp_join(a.ends_with("bad"), a.contains("=net"))
+
+# Play-together test: run one copy with --mphost and, while it waits, another with --mpjoin.
+# Online version: start a server with --relay=24899 first, then --mphost=net and --mpjoin=net.
+
+## The test server, or another one given with --server=address ("page" = where the web page came from).
+func _test_server() -> String:
+	for a in main._args():
+		if a.begins_with("--server="):
+			return "" if a == "--server=page" else Net._clean_server(a.substr(9))
+	return "127.0.0.1:24899"
+
+# Play-together games test. Host: --partyhost=ttt (or c4, rps, hide; add ",net" to go through
+# a test server). Friends: --partyjoin (or --partyjoin=net). Hide and seek waits for two friends.
+# Each copy plays by itself: it makes the first move it is allowed to make.
+
+var _party_idle := false   # test: the seeker never taps, so the hiders win when time runs out
+
+
+func _party_bot(g) -> void:
+	if g.s.is_empty() or g.end_t >= 0.0:
+		return
+	var i = g.idx(g.me)
+	match main.mini.gid:
+		"p_ttt":
+			if g.my_turn():
+				g.act({"c": g.s.b.find(0)})
+		"p_c4":
+			if g.my_turn():
+				for c in 7:
+					if g.s.b[c] == 0:
+						g.act({"c": c})
+						break
+		"p_rps":
+			if g.s.ph == "pick" and g.s.picked[i] == 0:
+				g.act({"p": (g.s.round + i) % 3})
+		"p_hide":
+			if g.s.ph == "hide" and not g.seeking():
+				var at = g.my_slot()
+				if at < 0:
+					for k in g.SLOTS:
+						if g.s.slots[k].k == "":
+							g.act({"slot": k})
+							break
+				elif g.s.t < 8.0 and g.s.t > 7.5:
+					g.act({"slot": at})   # change what I am
+			elif g.s.ph == "seek" and g.seeking() and g.s.t < g.SEEK_T - 13.0 and not _party_idle:
+				for k in g.SLOTS:
+					var sl = g.s.slots[k]
+					if sl.k != "" and not sl.f and not sl.c:
+						g.act({"tap": k})
+						break
+		_:
+			g.bot()   # the sports games play themselves (party_sports.gd)
+
+
+func _party_test(is_host: bool, arg: String) -> void:
+	_demo_save()
+	var net = arg.contains("net")
+	var quit = arg.contains("quit")   # the friend closes the game early; the host must cope
+	var g = "p_" + arg.split(",")[0]
+	var who = "host" if is_host else "friend"
+	if not is_host:
+		G.save.active = 1
+		Party.auto_yes = true
+	main.start_city()
+	if net:
+		Net.server = _test_server()
+	if is_host:
+		if net:
+			Net.host_online()
+		else:
+			Net.host()
+		var w = 0.0
+		while (not Net.online or Net.code == "") and w < 10.0:
+			await _wait(0.25)
+			w += 0.25
+		var f = FileAccess.open("user://mp_code.txt", FileAccess.WRITE)
+		f.store_string(Net.code)
+		f.close()
+		var need = 2 if g == "p_hide" else 1
+		if arg.contains("four"):
+			need = 3    # wait for three friends, for the games that take four players
+		elif arg.contains("three"):
+			need = 2
+		w = 0.0
+		while Net.friends.size() < need and w < 40.0:
+			await _wait(0.25)
+			w += 0.25
+		_check("%s: %d friend(s) are in the game" % [who, need], Net.friends.size() == need)
+		await _wait(1.0)
+		Party.invite(g)
+		_check("%s: asked the friends to play" % who, Party.phase == "inviting" and main.ui._screen == "party")
+	else:
+		var code = FileAccess.get_file_as_string("user://mp_code.txt")
+		for a in main._args():
+			if a.begins_with("--code="):
+				code = a.substr(7)
+		Net.join(code)
+	var waited = 0.0
+	while Party.phase != "playing" and waited < 60.0:
+		await _wait(0.2)
+		waited += 0.2
+	if not is_host:
+		g = main.mini.gid
+	_check("%s: the game started for everyone who said yes (%d players)" % [who, Party.sess.get("players", []).size()], Party.phase == "playing" and main.scene == "mini" and main.mini.gid == g)
+	var game = main.mini.game
+	var coins = G.save.coins
+	waited = 0.0
+	_party_idle = arg.contains("idle")
+	if is_host and g == "p_hockey":
+		game.s.t = 40.0   # a short match is enough for the test
+	if is_host and arg.contains("swap") and g == "p_hide":
+		# make a friend the seeker, so the host is one of the hiders
+		game.s.seeker = game.players[1]
+		for sl in game.s.slots:
+			if sl.p == game.s.seeker:
+				sl.p = 0
+				sl.k = ""
+		game.push()
+	if quit:
+		if not is_host:
+			await _wait(1.5)
+			main.mini.finish()
+		while not main.mini.done and waited < 20.0:
+			await _wait(0.3)
+			waited += 0.3
+		_check("%s: the game closed cleanly when the friend left (\"%s\")" % [who, game.end_text], main.mini.done and Party.phase == "" and G.modal and (not is_host or game.end_text.contains("left")))
+		print("FLOW DONE")
+		await _wait(1.0)
+		get_tree().quit()
+		return
+	while not main.mini.done and waited < 110.0:
+		_party_bot(game)
+		await _wait(0.3)
+		waited += 0.3
+	_check("%s: the game finished: \"%s\"" % [who, game.end_text], main.mini.done and game.end_text != "" and not game.end_text.contains("left"))
+	_check("%s: playing paid some coins (+%d)" % [who, G.save.coins - coins], G.save.coins > coins)
+	_check("%s: the result screen is showing and the game is closed" % who, G.modal and Party.phase == "")
+	match g:
+		"p_ttt", "p_c4":
+			_check("%s: the first player made a line and won" % who, game.s.win == 0 and game.s.line.size() >= 3 and (game.end_text.begins_with("You win") == is_host))
+		"p_rps":
+			_check("%s: someone reached 2 round wins (%s)" % [who, str(game.s.score)], game.s.win in [0, 1] and max(game.s.score[0], game.s.score[1]) == 2)
+		"p_hide":
+			if game.s.win == "hiders":
+				_check("%s: time ran out and the hiders won" % who, game.hiders_left() == 2 and game.s.t <= 0.0 and (game.seeking() or game.end_text.begins_with("You stayed hidden")))
+			else:
+				_check("%s: the seeker found both hiders" % who, game.s.win == "seeker" and game.hiders_left() == 0)
+			_check("%s: hiding furniture gave itself away by shaking (%d shakes)" % [who, game.shakes_seen], game.shakes_seen >= 1)
+		"p_bowl":
+			_check("%s: everyone bowled 3 turns and pins fell (scores %s)" % [who, str(game.s.sc)], game.s.win != -1 and game.s.frame == 4 and game.s.sc.max() > 0)
+		"p_hockey":
+			_check("%s: goals were scored (%s), and both copies agree where the pads are" % [who, str(game.s.sc)], game.s.win != -1 and game.s.sc[0] + game.s.sc[1] >= 1
+				and game.rink.pads[0].distance_to(Vector2(game.s.pads[0][0], game.s.pads[0][1])) < 60.0 and game.rink.pads[1].distance_to(Vector2(game.s.pads[1][0], game.s.pads[1][1])) < 60.0)
+		"p_goal":
+			_check("%s: six kicks were taken (goals %s)" % [who, str(game.s.goals)], game.s.win != -1 and game.s.round == 6)
+		"p_kart":
+			_check("%s: a car finished 3 laps and won (finish order %s)" % [who, str(game.s.fin)], game.s.win in [0, 1] and game.s.fin.size() >= 1 and game.s.cars[game.s.win][3] >= 3.0 * TAU)
+	print("FLOW DONE")
+	await _wait(1.0)
+	get_tree().quit()
+
+
+func _prof_wait() -> void:
+	var w = 0.0
+	await _wait(0.1)
+	while Prof.busy and w < 20.0:
+		await _wait(0.1)
+		w += 0.1
+
+
+# Profile test: start a test server with --relay=24899 first, then run with --proftest.
+func _prof_test() -> void:
+	_demo_save()
+	Net.server = _test_server()
+	# a name nobody has used before, so the test can be run again and again
+	var nm = "T"
+	var seed_n = int(Time.get_unix_time_from_system() * 1000.0)
+	for i in 9:
+		nm += "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[seed_n % 26]
+		seed_n /= 26
+	_check("profile: the title screen offers profiles", Prof.available())
+	G.save.coins = 777
+	main.ui.prof_new = true
+	main.ui.profile_screen()
+	main.ui._prof_key("A")
+	main.ui._prof_go()
+	_check("profile: a name that is too short is not sent", not Prof.busy and Prof.msg != "")
+	main.ui._prof_key("<name")
+	for ch in nm + "12345":
+		main.ui._prof_key(ch)
+	_check("profile: the keypad types the name and 4 numbers", main.ui.prof_name.text == nm and main.ui.prof_pin.text == "1234")
+	main.ui._prof_go()
+	await _prof_wait()
+	_check("profile: made a new profile (%s)" % nm, Prof.who == nm and main.ui._screen == "title")
+	G.save.coins = 888
+	Prof.mark()
+	Prof.push()
+	await _prof_wait()
+	_check("profile: the game is saved on the server", not Prof.dirty)
+	# a much bigger game (lots of furniture and clothes) must still fit
+	G.save["pad"] = "x".repeat(150000)
+	Prof.mark()
+	Prof.push()
+	await _prof_wait()
+	_check("profile: a very big saved game is saved too", not Prof.dirty)
+	G.save.erase("pad")
+	Prof.mark()
+	Prof.push()
+	await _prof_wait()
+	Prof.sign_out()
+	await _prof_wait()
+	_check("profile: closing a profile leaves a fresh game for the next player", G.save.chars.is_empty())
+	G.save.coins = 5
+	Prof.sign_in(nm, "9999")
+	await _prof_wait()
+	_check("profile: a wrong secret number is refused", Prof.who == "" and Prof.msg != "" and G.save.coins == 5)
+	Prof.create(nm, "4321")
+	await _prof_wait()
+	_check("profile: a name that is taken cannot be made again", Prof.who == "" and Prof.msg == Prof.WHY["taken"])
+	Prof.sign_in("ZZNOBODYZZ", "1234")
+	await _prof_wait()
+	_check("profile: a profile that does not exist is refused", Prof.who == "")
+	Prof.sign_in(nm, "1234")
+	await _prof_wait()
+	_check("profile: opening it brings the saved game back (%d coins)" % G.save.coins, Prof.who == nm and G.save.coins == 888 and G.save.chars.size() == 2)
+	# five wrong tries lock the profile, even for the right number
+	Prof.sign_out()
+	for i in 5:
+		Prof.sign_in(nm, "0000")
+		await _prof_wait()
+	Prof.sign_in(nm, "1234")
+	await _prof_wait()
+	_check("profile: five wrong tries lock the profile for a while", Prof.who == "" and Prof.msg == Prof.WHY["locked"])
+	print("FLOW DONE")
+	get_tree().quit()
+
+
+func _mp_host(net: bool = false) -> void:
+	_demo_save()
+	main.start_city()
+	main.city.px = 500.0
+	if net:
+		Net.server = _test_server()
+		_check("host: reached the online server", Net.host_online())
+		var w = 0.0
+		while Net.joining and w < 8.0:
+			await _wait(0.25)
+			w += 0.25
+		_check("host: the server gave a 7-letter room code", Net.online and Net.hosting and Net.code.length() == 7)
+	else:
+		_check("host: started a game and got a code (%d letters)" % Net.code.length(), Net.host() and Net.code.length() >= 6)
+	var f = FileAccess.open("user://mp_code.txt", FileAccess.WRITE)
+	f.store_string(Net.code)
+	f.close()
+	var waited = 0.0
+	while Net.friends.is_empty() and waited < 40.0:
+		await _wait(0.25)
+		waited += 0.25
+	_check("host: a friend joined with the code", Net.friends.size() == 1)
+	if Net.friends.size() == 1:
+		var fr = Net.friends.values()[0]
+		await _wait(2.0)
+		_check("host: sees the friend's name and look (%s)" % fr.name, fr.name == "Max" and fr.char.hair == G.save.chars[1].hair)
+		_check("host: sees where the friend is standing (%d)" % int(fr.x), abs(fr.x - 900.0) < 1.0 and fr.scene == "city")
+		_check("host: the friend is drawn in the street", main.city.pals.size() == 1 and main.city.pals.values()[0].a.visible)
+		_check("host: got the friend's wave", fr.emote == "👋")
+		await _wait(3.0)
+		_check("host: notices when the friend leaves", Net.friends.is_empty() and main.city.pals.is_empty())
+	# a second visitor with the wrong secret letters must be turned away
+	waited = 0.0
+	while waited < 12.0:
+		await _wait(0.25)
+		waited += 0.25
+		if not Net.friends.is_empty():
+			break
+	_check("host: a wrong code is not let in", Net.friends.is_empty())
+	print("FLOW DONE")
+	get_tree().quit()
+
+
+func _mp_join(bad: bool, net: bool = false) -> void:
+	_demo_save()
+	G.save.active = 1
+	main.start_city()
+	main.city.px = 900.0
+	if net:
+		Net.server = _test_server()
+	var code =FileAccess.get_file_as_string("user://mp_code.txt")
+	for a in main._args():
+		if a.begins_with("--code="):
+			code = a.substr(7)
+	if bad:
+		var last = code[code.length() - 1]
+		code = code.substr(0, code.length() - 1) + ("B" if last == "A" else "A")
+	_check("join: the code was accepted", Net.join(code))
+	var waited = 0.0
+	while not Net.online and Net.joining and waited < 8.0:
+		await _wait(0.25)
+		waited += 0.25
+	if bad:
+		await _wait(2.5)
+		_check("join: a wrong code never gets to see anyone", Net.friends.is_empty() and (not net or not Net.online))
+	else:
+		_check("join: connected", Net.online)
+		await _wait(1.5)
+		_check("join: sees the host (%s)" % ", ".join(Net.friends.values().map(func(x): return x.name)), Net.friends.size() == 1 and Net.friends.values()[0].name == "Annie")
+		if Net.friends.size() == 1:
+			_check("join: sees where the host is standing", abs(Net.friends.values()[0].x - 500.0) < 1.0)
+		Net.send_emote("👋")
+		await _wait(1.5)
+		Net.leave()
+		await _wait(0.5)
+	print("FLOW DONE")
+	get_tree().quit()

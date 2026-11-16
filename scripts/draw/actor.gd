@@ -1,7 +1,7 @@
 extends Node2D
 ## A character, pet or car standing in the world. Only redraws when its pose changes.
 
-const Art = preload("res://scripts/art.gd")
+const Art = preload("res://scripts/draw/art.gd")
 
 var kind := "char"   # char | pet | car
 var data := {}
@@ -10,14 +10,17 @@ var face := 1.0
 var hat := ""
 var size := 1.0
 
+
 func pose(w: float, f: float) -> void:
 	if w != walk or f != face:
 		walk = w
 		face = f
 		queue_redraw()
 
+
 func refresh() -> void:
 	queue_redraw()
+
 
 func _draw() -> void:
 	if data.is_empty():

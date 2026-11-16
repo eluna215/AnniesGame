@@ -169,6 +169,7 @@ const ARCADE := [["🎈 Balloon Pop", "balloons", ""], ["🔨 Whack the Mole", "
 ## Extra park games for players who have a pet.
 const PET_GAMES := [["🦴 Treat catch", "treats"], ["🐾 Pet hide and seek", "pethide"]]
 
+
 func is_arcade(gid: String) -> bool:
 	return ARCADE.any(func(a): return a[1] == gid)
 const LEVEL_NAMES := ["🌱 Easy", "🌟 Medium", "🚀 Hard"]
@@ -215,11 +216,13 @@ const ART := [["🖌️ Paint", "Paint anything you like", "art_paint"], ["✏�
 	["🔢 Dot to dot", "Join the numbered dots", "art_dots"]]
 const SCRAP_MAX := 50             # pages in the scrapbook at home
 
+
 ## The scrapbook: the pictures from art class that the player chose to keep, oldest first.
 func scrap() -> Array:
 	if not save.has("scrap"):
 		save["scrap"] = []
 	return save.scrap
+
 
 ## Puts a picture in the scrapbook. When all the pages are used, the oldest one makes room.
 func scrap_add(page: Dictionary) -> void:
@@ -229,6 +232,7 @@ func scrap_add(page: Dictionary) -> void:
 	page["day"] = save.day
 	s.append(page)
 	save_game()
+
 
 func scrap_remove(i: int) -> void:
 	var s = scrap()
@@ -281,9 +285,11 @@ var no_save := false # used by test runs so they never touch the real save
 var modal := false   # a menu is open
 var move := 0        # -1 / 0 / 1 from the on-screen arrows
 
+
 func _ready() -> void:
 	_layout()
 	load_game()
+
 
 func _layout() -> void:
 	var x := 140.0
@@ -305,11 +311,13 @@ func _layout() -> void:
 	sign_x = x + 260.0
 	world_w = x + 560.0
 
+
 func place(id: String) -> Dictionary:
 	for b in places:
 		if b.id == id:
 			return b
 	return {}
+
 
 func place_dims(b: Dictionary) -> Dictionary:
 	if b.id == "home":
@@ -317,14 +325,17 @@ func place_dims(b: Dictionary) -> Dictionary:
 		return {"w": h.w, "h": h.h, "color": h.color, "roof": h.roof}
 	return {"w": b.w, "h": b.h, "color": b.color, "roof": b.roof}
 
+
 func place_locked(b: Dictionary) -> bool:
 	return b.lvl > save.cityLevel
+
 
 func max_x() -> float:
 	for g in gates:
 		if g.lvl > save.cityLevel:
 			return g.x - 70.0
 	return world_w - 80.0
+
 
 # ------------------------------------------------------------ daily goals
 
@@ -340,6 +351,7 @@ func ensure_goals() -> void:
 		list.append({"id": ids[i], "need": GOAL_DEFS[ids[i]][1], "have": 0, "done": false})
 	save["goals"] = {"day": save.day, "list": list}
 
+
 ## Tell the goals that something happened ("job", "talk", "eat", ...).
 func event(id: String) -> void:
 	ensure_goals()
@@ -353,6 +365,7 @@ func event(id: String) -> void:
 				say("⭐ Goal done: %s  +%d 🪙" % [GOAL_DEFS[id][0], GOAL_REWARD])
 			changed.emit()
 
+
 func goals_left() -> int:
 	ensure_goals()
 	var n = 0
@@ -361,10 +374,12 @@ func goals_left() -> int:
 			n += 1
 	return n
 
+
 # ------------------------------------------- school and job helper lookups
 
 func school_level() -> String:
 	return save.get("schoolLevel", "")
+
 
 func is_school_game(id: String) -> bool:
 	for lv in SCHOOL:
@@ -372,6 +387,7 @@ func is_school_game(id: String) -> bool:
 			if s[2] == id:
 				return true
 	return false
+
 
 ## The active character dressed for a job. Outside a job this is just the character.
 func in_uniform(gid: String) -> Dictionary:
@@ -381,18 +397,22 @@ func in_uniform(gid: String) -> Dictionary:
 		c[k] = look[k]
 	return c
 
+
 func has_uniform(gid: String) -> bool:
 	return JOB_LOOK.has(JOB_OF.get(gid, gid))
+
 
 ## How hard a mini game is set to: 0 easy, 1 medium, 2 hard.
 func level(gid: String) -> int:
 	return clamp(int(save.get("levels", {}).get(gid, 0)), 0, 2)
+
 
 func set_level(gid: String, lv: int) -> void:
 	if not save.has("levels"):
 		save["levels"] = {}
 	save.levels[gid] = clamp(lv, 0, 2)
 	save_game()
+
 
 # --------------------------------------------- the daily hidden caterpillar
 
@@ -405,6 +425,7 @@ func ensure_bug() -> bool:
 	var s: Vector2 = spots.pick_random()
 	save["bug"] = {"day": save.day, "x": s.x, "y": s.y, "found": false}
 	return true
+
 
 func bug_spots() -> Array:
 	var out = []
@@ -432,8 +453,10 @@ func bug_spots() -> Array:
 			out.append(Vector2(b.x + (b.w * 0.5 - 16.0) * (1.0 if randf() < 0.5 else -1.0), GY + 2.0))
 	return out
 
+
 func bug_hiding() -> bool:
 	return save.has("bug") and save.bug.day == save.day and not save.bug.found
+
 
 func find_bug() -> void:
 	save.bug.found = true
@@ -441,6 +464,7 @@ func find_bug() -> void:
 	add_coins(BUG_REWARD)
 	Snd.sfx("win")
 	say("🐛 You found the caterpillar!  +%d 🪙" % BUG_REWARD)
+
 
 # ---------------------------------------------------------------- saving
 
@@ -456,6 +480,7 @@ func new_save() -> Dictionary:
 		"needs": {"food": 80.0, "sleep": 80.0, "fun": 80.0},
 	}
 
+
 func load_game() -> void:
 	save = new_save()
 	if FileAccess.file_exists(save_path):
@@ -466,6 +491,7 @@ func load_game() -> void:
 				for k in data:
 					save[k] = data[k]
 
+
 func save_game() -> void:
 	if no_save:
 		return
@@ -473,6 +499,7 @@ func save_game() -> void:
 	if f != null:
 		f.store_var(save)
 	Prof.mark()   # a signed-in profile also keeps a copy on the server
+
 
 ## Replaces the whole save (used when a profile is opened). False if it is not a real save.
 func use_save(data) -> bool:
@@ -484,10 +511,12 @@ func use_save(data) -> bool:
 	changed.emit()
 	return true
 
+
 func add_coins(n: int) -> void:
 	save.coins = max(0, save.coins + n)
 	save_game()
 	changed.emit()
+
 
 func spend(n: int) -> bool:
 	if save.coins < n:
@@ -500,8 +529,10 @@ func spend(n: int) -> bool:
 	changed.emit()
 	return true
 
+
 func say(msg: String) -> void:
 	toast.emit(msg)
+
 
 # ---------------------------------------------------------------- helpers
 
@@ -510,16 +541,20 @@ func me() -> Dictionary:
 		return {}
 	return save.chars[clampi(save.active, 0, save.chars.size() - 1)]
 
+
 func my_pet() -> Dictionary:
 	if save.pets.is_empty():
 		return {}
 	return save.pets[clampi(save.activePet, 0, save.pets.size() - 1)]
 
+
 func owns(slot: String, id: String) -> bool:
 	return WEAR[slot][id] == 0 or save.owned.has(slot + ":" + id)
 
+
 func wear_name(id: String) -> String:
 	return WEAR_NAMES.get(id, id.capitalize())
+
 
 ## 1 in full daylight, 0 in the middle of the night.
 func daylight() -> float:
@@ -532,18 +567,22 @@ func daylight() -> float:
 		return (h - 5.0) / 2.0
 	return 1.0 - (h - 18.0) / 2.5
 
+
 func is_night() -> bool:
 	var h = save.clock / 60.0
 	return h >= 20.0 or h < 5.0
+
 
 # ----------------------------------------------- needs: food, sleep, fun
 
 func need(k: String) -> float:
 	return save.needs.get(k, 80.0)
 
+
 func need_add(k: String, v: float) -> void:
 	save.needs[k] = clamp(need(k) + v, 0.0, 100.0)
 	changed.emit()
+
 
 ## The need that most wants attention right now ("" if all are fine).
 func low_need() -> String:
@@ -555,12 +594,15 @@ func low_need() -> String:
 			worst = k
 	return worst
 
+
 ## Everyone works better when they are fed, rested and happy.
 func is_happy() -> bool:
 	return need("food") >= 50.0 and need("sleep") >= 50.0 and need("fun") >= 50.0
 
+
 func is_worn_out() -> bool:
 	return need("food") < 8.0 or need("sleep") < 8.0 or need("fun") < 8.0
+
 
 func clock_text() -> String:
 	var m = int(save.clock)
@@ -571,6 +613,7 @@ func clock_text() -> String:
 		h12 = 12
 	var icon = "🌞" if (h >= 6 and h < 19) else "🌙"
 	return "%s %d:%02d %s" % [icon, h12, mm, "AM" if h < 12 else "PM"]
+
 
 func random_char() -> Dictionary:
 	return {

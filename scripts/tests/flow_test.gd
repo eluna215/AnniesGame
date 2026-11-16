@@ -1,0 +1,1205 @@
+extends "res://scripts/tests/test_base.gd"
+## Plays through the whole game by itself and prints a line for every check:
+##   godot --path . -- --flow
+## "FLOW ok" lines are checks that passed, "FLOW FAIL" lines need looking at.
+
+func run(_arg: String) -> void:
+	_flow()
+
+
+## The whole play-through, from making a character to the last mini game.
+func _flow() -> void:
+	_demo_save()
+	G.save.pets.clear()
+	G.save.coins = 100
+	G.save.furn = {"bed": true, "lamp": true}
+	G.save.home.items = [{"id": "bed", "x": 360.0}]
+	G.save["goals"] = {"day": G.save.day, "list": []}   # no surprise goal rewards while counting coins
+	G.save["bug"] = {"day": 99999, "x": -9999.0, "y": 0.0, "found": true}   # no caterpillar until we test it
+	await _wait(0.3)
+	_check("title is showing", G.modal and main.scene == "title")
+	await _click("Play")
+	_check("character list opened", G.modal and main.ui._screen == "chars")
+	G.save["seenHelp"] = false
+	await _click("▶ Play")
+	_check("first time: the how-to-play screen appears", main.scene == "city" and G.modal and main.ui._screen == "help")
+	await _click("✖")
+	_check("in the city", main.scene == "city" and not G.modal)
+
+	var x0 = main.city.px
+	var pr = InputEventMouseButton.new()
+	pr.button_index = MOUSE_BUTTON_LEFT
+	pr.pressed = true
+	pr.position = main.ui.btn_r.get_global_rect().get_center()
+	get_viewport().push_input(pr, true)
+	await _wait(0.5)
+	var rl = pr.duplicate()
+	rl.pressed = false
+	get_viewport().push_input(rl, true)
+	await _wait(0.1)
+	_check("holding the arrow walks right (%d px)" % int(main.city.px - x0), main.city.px > x0 + 60.0 and G.move == 0)
+
+	var b = G.place("school")
+	main.city.px = b.x - 380.0
+	await _wait(0.1)
+	await _click_at(Vector2(b.x - main.city.cam, 250.0 + main.city.position.y))   # above head height, so no passer-by is in the way
+	await _wait(2.5)
+	_check("tapping the school walks there and opens it", G.modal and abs(main.city.px - b.x) < 8.0)
+	_check("school first asks how hard class should be", _find_btn(main.ui.modal, "Easy") != null and _find_btn(main.ui.modal, "Numbers") == null)
+	await _click("Medium")
+	_check("picking Medium shows the three subjects", G.school_level() == "medium" and _find_btn(main.ui.modal, "Count the dots") != null)
+	await _click("Hard")
+	_check("Hard gives different questions", _find_btn(main.ui.modal, "Add and take away") != null and _find_btn(main.ui.modal, "Spell the whole word") != null)
+	await _click("Easy")
+	_check("Easy offers learning and tracing", _find_btn(main.ui.modal, "Learn and trace 1 to 9") != null)
+	await _click("Numbers")
+	await _click("Start")
+	_check("easy numbers is a tracing lesson with no clock", main.scene == "mini" and main.mini.gid == "trace_num" and main.mini.game.no_timer)
+	await _wait(0.2)
+	var tg = main.mini.game
+	for item in 5:
+		for s in tg.strokes.size():
+			var pts: Array = tg.strokes[s]
+			var dn0 = InputEventMouseButton.new()
+			dn0.button_index = MOUSE_BUTTON_LEFT
+			dn0.pressed = true
+			dn0.position = tg.sp(pts[0]) + Vector2(0, main.mini.position.y)
+			get_viewport().push_input(dn0, true)
+			for k in range(0, pts.size(), 2):
+				var mm = InputEventMouseMotion.new()
+				mm.position = tg.sp(pts[k]) + Vector2(0, main.mini.position.y)
+				get_viewport().push_input(mm, true)
+			var last = InputEventMouseMotion.new()
+			last.position = tg.sp(pts[pts.size() - 1]) + Vector2(0, main.mini.position.y)
+			get_viewport().push_input(last, true)
+			var up0 = dn0.duplicate()
+			up0.pressed = false
+			get_viewport().push_input(up0, true)
+			await get_tree().process_frame
+		if item == 0:
+			_check("tracing every stroke of a number earns a star", tg.score == 1)
+		await _wait(1.5)
+	_check("the lesson ends after 5 numbers (score %d)" % tg.score, main.mini.done and tg.score == 7)
+	await _click("Done")
+	main.ui.place_menu(G.place("school"))
+	await _wait(0.1)
+	await _click("Medium")
+	await _click("Numbers")
+	await _click("Start")
+	_check("mini game started", main.scene == "mini" and not G.modal)
+	await _wait(0.2)
+	for i in 4:
+		var r = main.mini.game.cards()[main.mini.game.answer]
+		await _click_at(Vector2(r.x + r.w * 0.5, r.y + r.h * 0.5 + main.mini.position.y))
+		await _wait(0.6)
+	_check("counting: 4 right cards scored 4", main.mini.game.score == 4)
+	var t0 = main.mini.game.time
+	var wr = main.mini.game.cards()[(main.mini.game.answer + 1) % 3]
+	await _click_at(Vector2(wr.x + wr.w * 0.5, wr.y + wr.h * 0.5 + main.mini.position.y))
+	_check("counting: a wrong card costs time", main.mini.game.time < t0 - 3.5 and main.mini.game.score == 4)
+	var c0 = G.save.coins
+	main.mini.finish()
+	await _wait(0.2)
+	_check("coins paid out (+%d)" % (G.save.coins - c0), G.save.coins == c0 + 16)
+	await _click("Done")
+	_check("back in the city", main.scene == "city" and not G.modal)
+	_check("needs go down over time", G.need("fun") < 80.0 and G.need("food") < 80.0)
+
+	main.ui.place_menu(G.place("school"))
+	await _wait(0.1)
+	_check("school has no jobs, only class and homework", _find_btn(main.ui.modal, "teacher") == null and _find_btn(main.ui.modal, "homework") != null)
+	main.ui.place_menu(G.place("dance"))
+	await _wait(0.1)
+	_check("dance floor is closed in the daytime", _find_btn(main.ui.modal, "Dance party") == null)
+	main.open_place(G.place("jobs"))
+	await _wait(0.1)
+	_check("Job Center locks Uptown jobs", _find_btn(main.ui.modal, "🔒 Doctor") != null)
+	await _click("Teacher")
+	await _click("Start")
+	_check("Job Center starts the teacher job", main.scene == "mini" and main.mini.gid == "teacher")
+	_check("the job uniform is worn during the job", main.mini.badge.visible and G.in_uniform("teacher").hat == "teacher" and G.in_uniform("teacher").top == "jacket")
+	main.mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	_check("normal clothes come back after the job", G.me().hat == "bow" and G.in_uniform("balloons") == G.me())
+
+	# bank teller: count out the right number of coins
+	main.open_place(G.place("jobs"))
+	await _wait(0.1)
+	await _click("Bank teller")
+	_check("a job with two tasks asks which one to do", _find_btn(main.ui.modal, "Coin Sorting") != null)
+	await _click("Bank Teller")
+	await _click("Start")
+	_check("Job Center starts the bank teller job", main.scene == "mini" and main.mini.gid == "bank")
+	await _wait(0.6)
+	var bw: int = main.mini.game.want
+	var cb = main.mini.game.buttons()[0]
+	for i in bw:
+		await _click_at(Vector2(cb.x + 50.0, cb.y + 50.0 + main.mini.position.y))
+	_check("bank: counting out %d coins serves the customer" % bw, main.mini.game.score == 1 and main.mini.game.state == "happy")
+	await _wait(1.6)
+	t0 = main.mini.game.time
+	cb = main.mini.game.buttons()[3]
+	for i in 3:
+		await _click_at(Vector2(cb.x + 50.0, cb.y + 50.0 + main.mini.position.y))
+	_check("bank: giving too many coins costs time", main.mini.game.time < t0 - 2.5 and main.mini.game.score == 1)
+	main.mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+
+	# race track
+	main.open_place(G.place("track"))
+	await _wait(0.1)
+	await _click("Start a race")
+	await _click("Start")
+	_check("race started at the race track", main.scene == "mini" and main.mini.gid == "race")
+	await _wait(2.8)
+	await _click_at(Vector2(500.0, main.mini.game.LANE_Y[0] + main.mini.position.y))
+	await _wait(0.5)
+	_check("race: tapping a lane steers the kart and it drives", main.mini.game.lane == 0 and abs(main.mini.game.y - main.mini.game.LANE_Y[0]) < 2.0 and main.mini.game.dist > 20.0)
+	main.mini.game.objs.clear()
+	main.mini.game.dist = main.mini.game.LEN - 60.0
+	await _wait(2.6)
+	_check("race: crossing the line first wins the bonus (score %d)" % main.mini.game.score, main.mini.done and main.mini.game.place == 1 and main.mini.game.score >= 10)
+	await _click("Done")
+
+	# the daily caterpillar
+	G.save.erase("bug")
+	await _wait(0.7)
+	_check("a caterpillar comes out and hides in the open part of town", G.bug_hiding() and G.save.bug.x < G.max_x())
+	c0 = G.save.coins
+	main.city.px = clamp(G.save.bug.x, 60.0, G.max_x())
+	await _wait(0.2)
+	await _click_at(Vector2(G.save.bug.x - main.city.cam, G.save.bug.y - 8.0 + main.city.position.y))
+	_check("tapping the caterpillar pays coins", G.save.bug.found and G.save.coins == c0 + G.BUG_REWARD)
+	G.save.day += 1
+	await _wait(0.7)
+	_check("a new caterpillar comes out the next day", G.bug_hiding() and G.save.bug.day == G.save.day)
+	G.save["bug"] = {"day": 99999, "x": -9999.0, "y": 0.0, "found": true}
+	G.save["goals"] = {"day": G.save.day, "list": []}
+
+	# mail match: the stamps are hidden after a first look; clear all 8 tiles
+	main.start_game("mail")
+	await _wait(0.2)
+	_check("mail match: every stamp shows for a first look", main.mini.game.face_up(0) and main.mini.game.face_up(7))
+	t0 = main.mini.game.time
+	var wrong_i = (main.mini.game.target + 1) % 8
+	var wt = main.mini.game.rect(wrong_i)
+	await _click_at(Vector2(wt.x + 50.0, wt.y + 50.0 + main.mini.position.y))
+	_check("mail match: a wrong tile costs time and shows what it hides", main.mini.game.time < t0 - 2.5 and main.mini.game.face_up(wrong_i))
+	await _wait(1.5)
+	_check("mail match: then the stamps are hidden", not main.mini.game.face_up(wrong_i) and not main.mini.game.face_up(main.mini.game.target))
+	for i in 8:
+		if main.mini.done:
+			break
+		var mr = main.mini.game.rect(main.mini.game.target)
+		await _click_at(Vector2(mr.x + 50.0, mr.y + 50.0 + main.mini.position.y))
+	await _wait(0.2)
+	_check("mail match: ends when no tiles are left (score %d)" % main.mini.game.score, main.mini.done and main.mini.game.score == 11)
+	await _click("Done")
+
+	# diner: make one dish from its ingredients, then let the next customer leave angry
+	main.start_game("chef")
+	await _wait(0.6)
+	var all_there = true
+	for f in main.mini.game.want:
+		all_there = all_there and main.mini.game.tray.has(f)
+	_check("diner: everything the dish needs is on the counter (%s)" % main.mini.game.dish.name, all_there and main.mini.game.tray.size() == 6)
+	var pat0 = main.mini.game.patience
+	var extra_i = 0
+	while main.mini.game.want.has(main.mini.game.tray[extra_i]):
+		extra_i += 1
+	var xb = main.mini.game.buttons()[extra_i]
+	await _click_at(Vector2(xb.x + 50.0, xb.y + 50.0 + main.mini.position.y))
+	_check("diner: a wrong ingredient upsets the customer a little", main.mini.game.patience < pat0 - 0.15 and main.mini.game.served.is_empty())
+	for f in main.mini.game.want.duplicate():
+		var fb = main.mini.game.buttons()[main.mini.game.tray.find(f)]
+		await _click_at(Vector2(fb.x + 50.0, fb.y + 50.0 + main.mini.position.y))
+	_check("diner: serving the order makes the customer happy", main.mini.game.score == 1 and main.mini.game.state == "happy")
+	await _wait(1.5)
+	main.mini.game.patience = 0.02
+	await _wait(2.2)
+	_check("diner: an angry customer ends the shift", main.mini.done and G.modal)
+	await _click("Done")
+
+	main.ui.place_menu(G.place("cafe"))
+	await _wait(0.1)
+	G.save.needs.food = 30.0
+	c0 = G.save.coins
+	await _click("Eat a meal")
+	_check("eating a meal fills the food meter", G.need("food") > 99.0 and G.save.coins == c0 - G.MEAL_COST)
+
+	var n = main.city.npcs[0]
+	c0 = G.save.coins
+	main.city.px = n.x + 300.0
+	await _wait(0.1)
+	await _click_at(Vector2(n.x - main.city.cam, G.GY - 60.0 + main.city.position.y))
+	_check("tapping an NPC makes them talk and gift a coin", n.say_t > 0.0 and G.save.coins == c0 + 5)
+
+	main.open_place(G.place("mall"))
+	await _wait(0.8)
+	_check("went inside the mall", main.scene == "mall")
+	await _click_at(Vector2(main.mall.SPOTS[3].x - main.mall.cam, 300.0 + main.mall.position.y))
+	await _wait(4.5)
+	_check("tapping the pet shop walks there and opens it", G.modal and abs(main.mall.px - main.mall.SPOTS[3].x) < 8.0)
+	await _click("Free!")
+	await _wait(0.2)
+	_check("adopted a first pet for free", G.save.pets.size() == 1)
+	await _click("Bow")
+	_check("pet accessory changed", G.save.pets[0].acc == "bow")
+	c0 = G.save.coins
+	await _click("Scarf")
+	_check("bought a pet scarf", G.save.pets[0].acc == "scarf" and G.save.coins == c0 - 20)
+	await _click("Spots")
+	_check("pet spots toggle", G.save.pets[0].get("spots", false))
+	G.save.pets[0].happy = 50
+	await _click("treat")
+	_check("pet treat makes the pet happier", G.save.pets[0].happy == 65)
+	await _click("✖")
+	_check("pet shop closed", not G.modal)
+
+	main.mall.open_spot(main.mall.SPOTS[1])
+	await _wait(0.2)
+	c0 = G.save.coins
+	await _click("🪙 30")
+	_check("bought and wore the flower clip", G.me().hat == "flower" and G.save.coins == c0 - 30)
+	await _click("Take off")
+	_check("took it off", G.me().hat == "none")
+	await _click("Extras")
+	await _wait(0.1)
+	c0 = G.save.coins
+	await _click("🪙 25")
+	_check("bought and wore the balloon from the Extras tab", G.me().get("acc", "") == "balloon" and G.save.coins == c0 - 25)
+	await _click("✖")
+
+	main.mall.open_spot(main.mall.SPOTS[2])
+	await _wait(0.2)
+	await _click("🪙 25")
+	_check("bought a plant", G.save.furn.has("plant"))
+	await _click("Homes")
+	await _wait(0.1)
+	await _click("🪙 400")
+	_check("cannot afford the cottage yet", G.save.home.type == "apartment")
+	await _click("✖")
+
+	main.mall.open_spot(main.mall.SPOTS[4])
+	await _wait(0.2)
+	G.save.needs.food = 30.0
+	c0 = G.save.coins
+	await _click("Apple")
+	_check("vending machine apple feeds the character", abs(G.need("food") - 50.0) < 1.0 and G.save.coins == c0 - 5)
+	await _click("✖")
+	main.mall.open_spot(main.mall.SPOTS[5])
+	await _wait(0.2)
+	G.save.needs.fun = 40.0
+	var fun0 = G.need("fun")
+	var mx = main.mall.px
+	await _click("Balloon")
+	await _click("Start")
+	_check("arcade game started", main.scene == "mini" and main.mini.gid == "balloons")
+	main.mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	_check("arcade is fun and returns to the same spot in the mall", main.scene == "mall" and G.need("fun") > fun0 + 20.0 and abs(main.mall.px - mx) < 1.0)
+	main.leave_mall()
+	await _wait(0.8)
+	_check("left the mall", main.scene == "city" and abs(main.city.px - G.place("mall").x) < 5.0)
+
+	main.open_place(G.place("home"))
+	await _wait(0.8)
+	_check("went inside home, where the scrapbook is", main.scene == "home" and _find_btn(main.ui.root, "Scrapbook") != null)
+	await _click("Decorate")
+	_check("decorate mode on", main.home.edit and main.ui.tray.visible)
+	main.home.toggle_item("plant")
+	_check("placed the plant", main.home.is_placed("plant"))
+	var it = G.save.home.items[0]
+	var ix = it.x
+	var dn = InputEventMouseButton.new()
+	dn.button_index = MOUSE_BUTTON_LEFT
+	dn.pressed = true
+	dn.position = Vector2(it.x - main.home.cam, 380.0 + main.home.position.y)
+	get_viewport().push_input(dn, true)
+	var mv = InputEventMouseMotion.new()
+	mv.position = dn.position + Vector2(120, 0)
+	get_viewport().push_input(mv, true)
+	var up = dn.duplicate()
+	up.pressed = false
+	up.position = mv.position
+	get_viewport().push_input(up, true)
+	await _wait(0.1)
+	_check("dragged the bed (%d -> %d)" % [int(ix), int(it.x)], abs(it.x - ix - 120.0) < 2.0)
+	await _click("✔ Done")
+	_check("decorate mode off", not main.home.edit and not main.ui.tray.visible)
+	await _click("Sleep")
+	await _wait(0.8)
+	_check("slept until morning", abs(G.save.clock - 420.0) < 10.0)
+	G.save["goals"] = {"day": G.save.day, "list": []}
+	await _click("Town")
+	await _wait(0.8)
+	_check("back outside", main.scene == "city")
+
+	await _click("Map")
+	_check("map button opens the town map", G.modal and main.ui._screen == "map")
+	await _click("Restaurant")
+	await _wait(0.8)
+	_check("map travel to the restaurant", not G.modal and abs(main.city.px - G.place("cafe").x) < 5.0)
+	await _click("Map")
+	main.ui._map_tap(G.place("police"))
+	await _wait(0.6)
+	_check("map shows Uptown locked and refuses to go", G.modal and abs(main.city.px - G.place("cafe").x) < 5.0)
+	await _click("✖")
+
+	main.open_place(G.place("house1"))
+	await _wait(0.8)
+	_check("visiting Mimi's house", main.scene == "home" and main.home.visit != null and main.home.host.visible)
+	_check("a neighbor's house cannot be redecorated", _find_btn(main.ui.root, "Decorate") == null)
+	c0 = G.save.coins
+	await _click("Say hi")
+	_check("neighbor talks and gives a visiting gift", main.home.host_say_t > 0.0 and G.save.coins == c0 + 10)
+	await _click("Town")
+	await _wait(0.8)
+	_check("left the neighbor's house at their door", main.scene == "city" and abs(main.city.px - G.place("house1").x) < 5.0)
+
+	G.save["goals"] = {"day": G.save.day, "list": [{"id": "talk", "need": 1, "have": 0, "done": false}]}
+	c0 = G.save.coins
+	main.city.talk(main.city.npcs[1])
+	_check("finishing a daily goal pays a reward", G.save.goals.list[0].done and G.save.coins >= c0 + G.GOAL_REWARD)
+	await _click("⭐")
+	_check("goals screen opens", G.modal)
+	await _click("✖")
+
+	G.save.clock = 22.0 * 60.0
+	await _wait(0.4)
+	_check("night life: ghosts and disco lights come out", main.city.ghosts_c.visible and main.city.disco.visible)
+	main.ui.place_menu(G.place("dance"))
+	await _wait(0.1)
+	await _click("Dance party")
+	await _click("Start")
+	_check("dance party starts at night", main.scene == "mini" and main.mini.gid == "dance")
+	await _wait(2.2)
+	for s in main.mini.game.seq.duplicate().slice(0, 2):
+		var dp = main.mini.game.pad(s)
+		await _click_at(Vector2(dp.x + 60.0, dp.y + 60.0 + main.mini.position.y))
+		await _wait(0.15)
+	_check("dance: repeating the moves scores", main.mini.game.score == 1)
+	main.mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+
+	# the dance beat game, with its difficulty buttons
+	main.ui.place_menu(G.place("dance"))
+	await _wait(0.1)
+	await _click("Dance beat")
+	_check("dance beat asks how hard it should be", _find_btn(main.ui.modal, "Easy") != null and _find_btn(main.ui.modal, "Hard") != null)
+	await _click("Hard")
+	_check("picking Hard is remembered", G.level("rhythm") == 2)
+	await _click("Easy")
+	await _click("Start")
+	_check("dance beat starts on Easy with three pads", main.scene == "mini" and main.mini.gid == "rhythm" and main.mini.game.lanes == 3)
+	var hit_note = null
+	for i in 200:
+		for nt in main.mini.game.notes:
+			if nt.hit == 0.0 and abs(nt.y - main.mini.game.HIT_Y) < 20.0:
+				hit_note = nt
+		if hit_note != null:
+			break
+		await get_tree().process_frame
+	var rp = main.mini.game.pad(hit_note.lane if hit_note != null else 0)
+	await _click_at(Vector2(rp.x + 50.0, rp.y + 30.0 + main.mini.position.y))
+	_check("dance beat: tapping a pad as its note reaches the ring scores", main.mini.game.score == 1 and main.mini.game.combo == 1)
+	main.mini.game.notes.clear()
+	await _click_at(Vector2(rp.x + 50.0, rp.y + 30.0 + main.mini.position.y))
+	_check("dance beat: tapping with no note there breaks the run, without a penalty", main.mini.game.score == 1 and main.mini.game.combo == 0)
+	main.mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	_check("window lights are drawn behind the people in the street", main.city.lights.get_index() < main.city.acts.get_index())
+	G.save.clock = 10.0 * 60.0
+
+	# teacher: sums shown as dots and numbers, at three levels
+	G.set_level("teacher", 0)
+	main.start_game("teacher")
+	await _wait(0.2)
+	_check("teacher (easy): small adding sums with dots", main.mini.game.lv == 0 and not main.mini.game.minus and main.mini.game.a <= 5 and main.mini.game.b <= 5)
+	var tb = main.mini.game.btn(0 if main.mini.game.right else 1)
+	await _click_at(Vector2(tb.x + 50.0, tb.y + 50.0 + main.mini.position.y))
+	_check("teacher: judging the sum correctly scores", main.mini.game.score == 1)
+	await _wait(0.8)
+	t0 = main.mini.game.time
+	tb = main.mini.game.btn(1 if main.mini.game.right else 0)
+	await _click_at(Vector2(tb.x + 50.0, tb.y + 50.0 + main.mini.position.y))
+	_check("teacher: judging it wrongly costs time", main.mini.game.time < t0 - 3.5 and main.mini.game.score == 1)
+	main.mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	G.set_level("teacher", 2)
+	main.start_game("teacher")
+	await _wait(0.2)
+	var hard_ok = main.mini.game.lv == 2
+	for i in 30:
+		main.mini.game.gen()
+		hard_ok = hard_ok and main.mini.game.answer() >= 0 and main.mini.game.shown >= 0 and (main.mini.game.shown == main.mini.game.answer()) == main.mini.game.right
+	_check("teacher (hard): 30 sums are all fair (never below zero, wrong ones really wrong)", hard_ok)
+	main.mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+	G.set_level("teacher", 0)
+
+	# walking off the left end of the street opens the town map
+	main.city.px = 80.0
+	G.move = -1
+	await _wait(0.5)
+	_check("walking all the way left opens the town map", G.modal and main.ui._screen == "map" and main.city.px > 60.0)
+	await _click("✖")
+
+	c0 = G.save.coins
+	await _click("🪙 ")
+	_check("the coin screen has no ad button", _find_btn(main.ui.modal, "Watch") == null and _find_btn(main.ui.modal, "Buy coins") != null)
+	await _click("✖")
+
+	G.save.coins = G.DISTRICTS[2].cost + 100
+	main.ui.unlock_city(2)
+	await _wait(0.1)
+	await _click("Open it")
+	_check("Uptown unlocked", G.save.cityLevel == 2 and G.save.coins == 100)
+	_check("opening Uptown starts a ribbon cutting at its gate, and six townspeople come to watch", main.city.cer != null and main.city.cer.lvl == 2 and main.city.cer.crowd.size() == 6 and not main.city.ribbon_ready())
+	var cw = 0.0
+	while not main.city.ribbon_ready() and cw < 8.0:
+		await _wait(0.1)
+		cw += 0.1
+	await _wait(2.5)
+	var cx0 = main.city.cer.x
+	_check("the player walks up to the ribbon and the crowd lines up beside it", main.city.ribbon_ready() and abs(main.city.px - (cx0 - 30.0)) < 6.0
+		and main.city.cer.crowd.all(func(c): return abs(c.n.x - c.spot) < 6.0) and main.city.near == null)
+	await _click_at(Vector2(get_viewport().get_visible_rect().size.x * 0.5, 300.0))
+	_check("a tap cuts the ribbon: confetti falls and everyone cheers", main.city.cer != null and main.city.cer.cut >= 0.0 and main.city.cer.conf.size() > 80)
+	await _wait(1.5)
+	_check("the townspeople jump and shout hooray", main.city.hop >= 0.0 and main.city.cer.crowd[0].n.say != "" and main.city.cer.pops >= 3)
+	await _wait(4.2)
+	_check("after the party the player can walk into Uptown", main.city.cer == null and main.city.hop == 0.0 and G.max_x() > G.place("police").x and not main.city.npcs.any(func(n): return n.get("busy", false)))
+	await _click("Map")
+	main.ui._map_tap(G.place("police"))
+	await _wait(0.8)
+	_check("can now travel Uptown", abs(main.city.px - G.place("police").x) < 5.0)
+	main.ui.unlock_city(3)
+	await _wait(0.1)
+	await _click("Open it")
+	_check("Seaside stays locked without enough coins", G.save.cityLevel == 2)
+	await _click("Not now")
+	G.save.coins = G.DISTRICTS[3].cost + 100
+	main.ui.unlock_city(3)
+	await _wait(0.1)
+	await _click("Open it")
+	_check("Seaside unlocked, with its own ribbon cutting", G.save.cityLevel == 3 and G.save.coins == 100 and main.city.cer != null and main.city.cer.lvl == 3)
+	main.travel(G.place("beach"))
+	await _wait(0.8)
+	main.open_place(G.place("beach"))
+	await _wait(0.1)
+	_check("the beach offers fishing", _find_btn(main.ui.modal, "fishing") != null)
+	await _click("✖")
+
+	# saving and loading really works (uses a throwaway file, never the real save)
+	G.no_save = false
+	G.save_path = "user://flow_test_save.dat"
+	G.save.coins = 321
+	G.save_game()
+	G.save.coins = 1
+	G.save.chars.clear()
+	G.load_game()
+	_check("save and load brings everything back", G.save.coins == 321 and G.save.chars.size() == 2 and G.save.cityLevel == 3 and G.me().name == "Annie")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.no_save = true
+	main.refresh_all()
+
+	_check("join codes turn back into the same address", Net.read_code(Net.ip_to_code("192.168.1.42") + "QZ") == ["192.168.1.42", "QZ"]
+		and Net.read_code(Net.ip_to_code("10.0.12.7") + "AB") == ["10.0.12.7", "AB"] and Net.read_code("hello") == [] and Net.ip_to_code("192.168.1.42").length() == 4)
+
+	await _flow_sports()
+	await _flow_library()
+	await _flow_clinic()
+	await _flow_art()
+	await _flow_architect()
+	_flow_fresh()
+
+	for id in ["trace_abc", "trace_shape", "shapes", "pattern", "sums", "words", "bank", "race", "spell", "teacher", "doctor", "mail", "chef", "cop", "fire", "dentist", "treats", "pethide", "dance", "balloons", "pairs", "icecream", "farm", "fish",
+			"rhythm", "shelf", "mailsort", "healthy", "coinsort", "clue", "cavity", "chick", "ladder",
+			"mole", "bowl", "pool", "hoops", "goal", "hockey", "kart", "hunt", "redlight", "hide", "architect"]:
+		main.start_game(id)
+		for k in 150:
+			var p = Vector2(randf_range(40.0, 920.0), randf_range(90.0, 530.0))
+			main.mini.game.down(p.x, p.y)
+			main.mini.game.move(p.x + 10.0, p.y)
+			main.mini.game.up()
+			await get_tree().process_frame
+			if main.mini.done:
+				break
+		var sc = main.mini.game.score
+		if not main.mini.done:
+			main.mini.finish()
+		await _wait(0.1)
+		_check("mini game '%s' ran (score %d)" % [id, sc], G.modal)
+		await _click("Done")
+	_check("ended back in the city", main.scene == "city" and not G.modal)
+
+	main.ui.char_select(true)
+	await _wait(0.1)
+	await _click("Create")
+	await _click("Hair")
+	await _click("Surprise")
+	main.ui.cr_name.text = "Zoe"
+	await _click("✔ Done")
+	_check("made a third character and switched to it", G.save.chars.size() == 3 and G.me().name == "Zoe" and main.scene == "city")
+	print("FLOW DONE")
+	get_tree().quit()
+
+
+## The library: the what-comes-next game and the books to read.
+func _flow_library() -> void:
+	main.start_game("shelf")
+	await _wait(0.1)
+	var g = main.mini.game
+	var oy = main.mini.position.y
+	var seen = {}
+	var scored = true
+	var sound = true
+	for k in 12:
+		seen[g.kind] = true
+		var full = g.row + g.want
+		if g.kind == "num":
+			for i in range(2, full.size()):
+				sound = sound and full[i] - full[i - 1] == full[1] - full[0]
+		else:
+			# some repeat length of 2, 3 or 4 must explain the whole row
+			var fits = false
+			for u in [2, 3, 4]:
+				var ok_u = true
+				for i in range(u, full.size()):
+					ok_u = ok_u and full[i] == full[i - u]
+				fits = fits or ok_u
+			sound = sound and fits
+		for w in g.want.duplicate():
+			var r = g.choice_rect(g.choices.find(w))
+			await _click_at(Vector2(r.x + r.w * 0.5, r.y + r.h * 0.5 + oy))
+		scored = scored and g.score == k + 1
+		g.lock = 0.01
+		await _wait(0.1)
+	_check("what comes next: every row follows a real pattern, as colors, shapes and numbers", sound and seen.size() == 3)
+	_check("what comes next: tapping the right answers scores every round", scored)
+	_check("what comes next: after a few right answers two are missing", g.want.size() == 2)
+	var t0 = g.time
+	var wi = 0
+	for i in g.choices.size():
+		if g.choices[i] != g.want[0]:
+			wi = i
+	var wr = g.choice_rect(wi)
+	await _click_at(Vector2(wr.x + wr.w * 0.5, wr.y + wr.h * 0.5 + oy))
+	_check("what comes next: a wrong tap costs time and no points", g.score == 12 and g.time < t0 - 2.5 and g.filled == 0)
+	await _end_game()
+
+	main.ui.place_menu(G.place("library"))
+	await _wait(0.1)
+	_check("the library offers both jobs and a Read a book button", _find_btn(main.ui.modal, "Read a book") != null
+		and _find_btn(main.ui.modal, "what comes next") != null and _find_btn(main.ui.modal, "find the pairs") != null)
+	await _click("Read a book")
+	await _wait(0.1)
+	var Books = load("res://scripts/ui/books.gd")
+	var all_books = Books.LIST.size() >= 12
+	for bk in Books.LIST:
+		all_books = all_books and _find_btn(main.ui.modal, bk.title) != null and bk.pages.size() >= 8
+	_check("the shelf shows all %d books" % Books.LIST.size(), all_books)
+	G.save.needs.fun = 40.0
+	await _click("Three Little Pigs")
+	await _wait(0.1)
+	var pg = Books.find("pigs").pages
+	main.ui.spoken = ""
+	await _click("Read to me")
+	await _wait(0.1)
+	_check("Read to me reads the title and the first page aloud", main.ui.read_aloud and main.ui.spoken.begins_with("The Three Little Pigs.") and main.ui.spoken.ends_with(pg[0][1])
+		and _find_btn(main.ui.modal, "Stop reading") != null)
+	await _click("Next")
+	await _wait(0.1)
+	_check("with reading on, turning the page reads the new page", main.ui.spoken == pg[1][1])
+	print("VOICE available=%s picked='%s' of %s" % [main.ui.tts_ok(), main.ui._pick_voice(), DisplayServer.tts_get_voices().map(func(vc): return vc.get("name", "")) if main.ui.tts_ok() else []])
+	main.ui.spoken = ""
+	await _click("Stop reading")
+	await _wait(0.1)
+	await _click("Back")
+	await _wait(0.1)
+	_check("Stop reading turns the voice off", not main.ui.read_aloud and main.ui.spoken == "" and _find_btn(main.ui.modal, "Read to me") != null)
+	var pages = pg.size()
+	for k in pages - 1:
+		await _click("Next")
+		await _wait(0.05)
+	_check("a book can be read page by page to the last page", _find_btn(main.ui.modal, "The End") != null and _find_btn(main.ui.modal, "Next") == null)
+	await _click("Back")
+	await _wait(0.05)
+	_check("Back turns to the page before", _find_btn(main.ui.modal, "Next") != null)
+	await _click("Next")
+	await _wait(0.05)
+	await _click("The End")
+	await _wait(0.1)
+	_check("finishing a book marks it with a star and is fun", G.save.get("read", []) == ["pigs"] and G.need("fun") > 50.0
+		and _find_btn(main.ui.modal, "⭐") != null and "Three Little Pigs" in _find_btn(main.ui.modal, "⭐").text)
+	await _click("✖")
+
+
+## Art class at school, and the scrapbook the pictures go into.
+func _flow_art() -> void:
+	var G5 = load("res://scripts/minigames/games_art.gd")
+	G.save["scrap"] = []
+	if G.school_level() == "":
+		G.save["schoolLevel"] = "easy"
+	main.ui.place_menu(G.place("school"))
+	await _wait(0.1)
+	await _click("Art class")
+	_check("school has an art class: paint, trace and dot to dot", _find_btn(main.ui.modal, "Paint") != null and _find_btn(main.ui.modal, "Trace") != null and _find_btn(main.ui.modal, "Dot to dot") != null)
+	await _click("Paint")
+	await _click("Start")
+	await _wait(0.1)
+	var g = main.mini.game
+	var o: Vector2 = g.o()
+	_check("painting: no clock, and an idea of what to paint", main.scene == "mini" and main.mini.gid == "art_paint" and g.no_timer and g.idea != "")
+	g.down(o.x + 60.0, o.y + 60.0)
+	for k in 20:
+		g.move(o.x + 60.0 + k * 12.0, o.y + 60.0 + k * 8.0)
+	g.up()
+	var r = g.swatch(3)
+	g.down(r.x + 10.0, r.y + 10.0)
+	g.up()
+	r = g.size_rect(2)
+	g.down(r.x + 10.0, r.y + 10.0)
+	g.up()
+	g.down(o.x + 200.0, o.y + 300.0)
+	g.move(o.x + 300.0, o.y + 320.0)
+	g.up()
+	_check("painting: a finger paints lines in the colour and brush that were picked", g.strokes.size() == 2 and g.strokes[0].p.size() > 10
+		and g.strokes[1].c == g.COLS[3] and g.strokes[1].w == g.SIZES[2])
+	r = g.tool_rect(0)
+	g.down(r.x + 5.0, r.y + 5.0)
+	var after_undo = g.strokes.size()
+	r = g.tool_rect(2)
+	g.down(r.x + 5.0, r.y + 5.0)
+	var after_clear = g.strokes.size()
+	r = g.tool_rect(0)
+	g.down(r.x + 5.0, r.y + 5.0)
+	_check("painting: Undo takes back a line, Clear empties the paper, and Undo brings it back", after_undo == 1 and after_clear == 0 and g.strokes.size() == 1)
+	r = g.tool_rect(1)
+	g.down(r.x + 5.0, r.y + 5.0)
+	_check("painting: Fill colours the whole paper", g.fill == g.COLS[3])
+	r = g.done_rect()
+	g.down(r.x + 10.0, r.y + 10.0)
+	await _wait(0.2)
+	_check("finishing a picture asks whether to keep it", G.modal and _find_btn(main.ui.modal, "Keep it") != null and _find_btn(main.ui.modal, "Don't keep") != null)
+	var idea0: String = g.idea
+	await _click("Keep it")
+	_check("keeping it puts the picture in the scrapbook", G.scrap().size() == 1 and G.scrap()[0].k == "paint" and G5.Easel.unpack(G.scrap()[0].s).size() == 1 and G.scrap()[0].f == g.COLS[3])
+	await _click("Make another")
+	await _wait(0.1)
+	g = main.mini.game
+	_check("the next painting comes with a different idea", main.scene == "mini" and g.idea != idea0 and g.strokes.is_empty())
+	r = g.done_rect()
+	g.down(r.x + 10.0, r.y + 10.0)
+	await _wait(0.2)
+	_check("an empty paper cannot be kept", G.modal and _find_btn(main.ui.modal, "Keep it") == null and G.scrap().size() == 1)
+	await _click("Done")
+
+	main.start_game("art_trace")
+	await _wait(0.1)
+	g = main.mini.game
+	o = g.o()
+	_check("tracing: a faint picture to go over (%s)" % g.pic.n, g.guide.size() > 40 and g.cover == 0.0)
+	for line in [G5.Pics.closed(g.pic.out)] + g.pic.ex:
+		g.down(o.x + line[0].x, o.y + line[0].y)
+		for i in range(1, line.size()):
+			for k in range(1, 11):
+				var p = line[i - 1].lerp(line[i], k / 10.0)
+				g.move(o.x + p.x, o.y + p.y)
+		g.up()
+	_check("tracing: going over the lines fills the meter (%d%%)" % int(g.cover * 100.0), g.cover > 0.9)
+	r = g.done_rect()
+	g.down(r.x + 10.0, r.y + 10.0)
+	await _wait(0.2)
+	_check("tracing: more of the lines traced means more stars (%d)" % g.score, g.score >= 6)
+	await _click("Don't keep")
+	_check("choosing not to keep leaves the scrapbook as it was", G.scrap().size() == 1 and _find_btn(main.ui.modal, "Done") != null)
+	await _click("Done")
+
+	main.start_game("art_dots")
+	await _wait(0.1)
+	g = main.mini.game
+	o = g.o()
+	g.down(o.x + g.dots[2].x, o.y + g.dots[2].y)
+	g.move(o.x + g.dots[2].x + 3.0, o.y + g.dots[2].y)
+	g.up()
+	_check("dot to dot: the dots must be joined in order, starting at 1", g.dots.size() == g.pic.out.size() and g.at == 0 and g.strokes.is_empty())
+	for i in g.dots.size():
+		g.down(o.x + g.dots[i].x, o.y + g.dots[i].y)
+		g.up()
+	_check("dot to dot: joining every dot shows the picture (%s)" % g.pic.n, g.joined)
+	g.down(o.x + 200.0, o.y + 200.0)
+	g.move(o.x + 240.0, o.y + 230.0)
+	g.up()
+	_check("dot to dot: the finished picture can be coloured in", g.strokes.size() == 1)
+	r = g.done_rect()
+	g.down(r.x + 10.0, r.y + 10.0)
+	await _wait(0.2)
+	await _click("Keep it")
+	_check("dot to dot: the kept page remembers which picture it was", G.scrap().size() == 2 and G.scrap()[1].k == "dots" and G.scrap()[1].pic == g.pic.n)
+	await _click("Done")
+	G5.Games.Bag.bags.erase("art_dots")
+	var starts = {}
+	for k in 12:
+		var d = G5.make("art_dots")
+		d.init()
+		starts[d.pic.n] = true
+	_check("dot to dot: a different picture each time (%d in 12 goes)" % starts.size(), starts.size() == 12)
+
+	# the scrapbook holds 50 pages, and even 50 pages full of paint fit in the save
+	var big = []
+	for k in 28:
+		var pts = PackedVector2Array()
+		for q in 50:
+			pts.append(Vector2(q * 8.0, k * 15.0))
+		big.append({"c": "#ff6b6b", "w": 14, "p": pts})
+	for k in 60:
+		G.scrap_add({"k": "paint", "pic": "", "f": "", "s": G5.Easel.pack(big), "n": "Test %d" % k})
+	var bytes = Marshalls.raw_to_base64(var_to_bytes(G.save)).length()
+	_check("the scrapbook stops at 50 pages: the oldest make room (save is %d letters)" % bytes, G.scrap().size() == 50 and G.scrap()[0].n == "Test 10" and G.scrap()[49].n == "Test 59" and bytes < 300000)
+	var back = G5.Easel.unpack(G.scrap()[0].s)
+	_check("a kept picture comes back out as it was painted", back.size() == 28 and back[3].p.size() == 50 and back[3].p[10].distance_to(Vector2(80, 45)) < 2.5)
+	main.ui.scrapbook()
+	await _wait(0.1)
+	_check("the scrapbook opens on the newest page", _find_btn(main.ui.modal, "Take out") != null and _find_btn(main.ui.modal, "▶").disabled and not _find_btn(main.ui.modal, "◀").disabled)
+	await _click("◀")
+	await _click("Take out")
+	await _click("Take it out")
+	_check("a page can be taken out", G.scrap().size() == 49 and G.scrap()[48].n == "Test 59" and G.scrap()[47].n == "Test 57")
+	await _click("✖")
+	G.save["scrap"] = []
+
+
+## The architect builds a bridge and three travellers try it out.
+func _flow_architect() -> void:
+	main.ui.place_menu(G.place("jobs"))
+	await _wait(0.1)
+	await _click("Architect")
+	await _click("Start")
+	await _wait(0.1)
+	var g = main.mini.game
+	_check("architect: a bridge to build for three travellers, lightest first", main.scene == "mini" and main.mini.gid == "architect" and g.crew.size() == 3
+		and g.WHO[g.crew[0]][2] < g.WHO[g.crew[1]][2] and g.WHO[g.crew[1]][2] < g.WHO[g.crew[2]][2])
+	var heavy: int = g.WHO[g.crew[2]][2]
+	_check("architect: there are enough parts to build it, but not many to spare (%d for weight %d)" % [g.budget, heavy], g.budget == g.cheapest(heavy) + 2 and g.left() == g.budget)
+	var oy = main.mini.position.y
+	# all wood: only the lightest can cross
+	g.n = 2
+	g.spans = [-1, -1]
+	g.drop = [-1.0, -1.0]
+	g.pillars = [false]
+	g.rock = -1
+	g.crew = [0, 3, 6]
+	g.budget = 7
+	var r = g.tool_rect(0)
+	await _click_at(Vector2(r.x + 50.0, r.y + 30.0 + oy))
+	for i in 2:
+		r = g.span_rect(i)
+		await _click_at(Vector2(r.x + r.w * 0.5, r.y + 30.0 + oy))
+	_check("architect: tapping puts wood in, and each piece shows what it carries", g.spans == [0, 0] and g.strength(0) == 2 and g.left() == 5)
+	r = g.tool_rect(3)
+	await _click_at(Vector2(r.x + 50.0, r.y + 30.0 + oy))
+	r = g.pillar_rect(0)
+	await _click_at(Vector2(r.x + 32.0, r.y + 30.0 + oy))
+	_check("architect: a pillar makes the pieces on both sides stronger", g.pillars[0] and g.strength(0) == 4 and g.strength(1) == 4 and g.left() == 4)
+	r = g.test_rect()
+	await _click_at(Vector2(r.x + 60.0, r.y + 30.0 + oy))
+	var waited = 0.0
+	while g.phase != "fall" and waited < 12.0 and g == main.mini.game:
+		await _wait(0.1)
+		waited += 0.1
+	_check("architect: the walker and the cow cross, then the tractor is too heavy and a piece gives way", g.phase == "fall" and g.score == 2 and g.ti == 2 and (g.drop[0] >= 0.0 or g.drop[1] >= 0.0))
+	waited = 0.0
+	while g.job_n == 0 and waited < 5.0:
+		await _wait(0.1)
+		waited += 0.1
+	_check("architect: then the next bridge starts", g.job_n == 1 and g.phase == "build" and g.spans.all(func(m): return m < 0))
+	# built properly, everyone gets across
+	var w: int = g.WHO[g.crew[2]][2]
+	for i in g.n:
+		g.spans[i] = 2
+	for j in g.n - 1:
+		g.pillars[j] = true
+	g.budget = 99
+	_check("architect: steel on pillars carries the heaviest traveller", range(g.n).all(func(i): return g.strength(i) >= w))
+	r = g.test_rect()
+	await _click_at(Vector2(r.x + 60.0, r.y + 30.0 + oy))
+	waited = 0.0
+	while g.phase != "cheer" and waited < 16.0:
+		await _wait(0.1)
+		waited += 0.1
+	_check("architect: a strong bridge holds all three (score %d)" % g.score, g.phase == "cheer" and g.score == 5)
+	# no parts left
+	g.new_job()
+	g.budget = 1
+	g.tool = 2
+	r = g.span_rect(0)
+	g.down(r.x + 10.0, r.y + 30.0)
+	_check("architect: a part that costs more than is left cannot be used", g.spans[0] == -1)
+	var seen = {}
+	for k in 30:
+		g.job_n = k % 5
+		g.new_job()
+		seen["%d %s %d" % [g.n, str(g.crew), g.rock]] = true
+		if g.cheapest(g.WHO[g.crew[2]][2]) > g.budget or g.budget > 40:
+			seen["broken"] = true
+	_check("architect: the bridges differ, and each can always be built (%d kinds in 30)" % seen.size(), seen.size() >= 20 and not seen.has("broken"))
+	main.mini.finish()
+	await _wait(0.2)
+	await _click("Done")
+
+
+## Games must not serve up the same thing again and again.
+func _flow_fresh() -> void:
+	var GS = load("res://scripts/minigames/games.gd")
+	for key in ["words", "odd_clue"]:
+		GS.Bag.bags.erase(key)
+	var ok = true
+	var last = -1
+	var round_ = {}
+	for k in 60:
+		var i = GS.Bag.next("test_bag", 12)
+		if i == last:
+			ok = false
+		last = i
+		round_[i] = true
+		if k % 12 == 11:
+			if round_.size() != 12:
+				ok = false
+			round_ = {}
+	_check("the mixing bag gives every item once before any comes back, and never the same twice running", ok)
+	var w = GS.make("words")
+	var words = {}
+	for k in 30:
+		w.gen()
+		words[w.word] = true
+	_check("spelling: 30 words in a row are all different", words.size() == 30)
+	var q = GS.make("sums")
+	var before = ""
+	ok = true
+	for k in 80:
+		q.gen()
+		if q.q.prompt == before:
+			ok = false
+		before = q.q.prompt
+	_check("sums: the same sum never comes twice in a row", ok)
+	G.save["trace"] = {}
+	var letters = []
+	for k in 5:
+		var tr = GS.make("trace_abc")
+		tr.init()
+		letters.append_array(tr.items)
+	var uniq = {}
+	for l in letters:
+		uniq[l] = true
+	_check("tracing: lessons are mixed up, and 5 lessons cover 25 different letters", uniq.size() == 25 and letters.slice(0, 5) != ["A", "B", "C", "D", "E"])
+	var odd = {}
+	var o = GS.make("clue")
+	for k in 18:
+		o.gen()
+		var pair = [o.pics[o.odd], o.pics[(o.odd + 1) % o.pics.size()]]
+		pair.sort()
+		odd[str(pair)] = true
+	_check("spot the clue: 18 rounds use 18 different pairs", odd.size() == 18)
+	var a = GS.make("race")
+	a.init()
+	var b = GS.make("race")
+	b.init()
+	_check("race track: the cones, stars and rivals are laid out differently each race", str(a.objs) != str(b.objs))
+
+
+## The dentist and the doctor, each with a tray of tools.
+func _flow_clinic() -> void:
+	main.start_game("dentist")
+	await _wait(0.1)
+	var g = main.mini.game
+	var oy = main.mini.position.y
+	var kinds = {}
+	var si = -1
+	for i in 12:
+		if g.teeth[i].d > 0.0:
+			kinds[g.teeth[i].k] = true
+			if g.teeth[i].k == "stain":
+				si = i
+	_check("dentist: a patient has stains, food and germs, so all three tools are needed", kinds.size() == 3 and g.left() >= 5)
+	var r = g.rect(si)
+	var p = Vector2(r.x + r.w * 0.5, r.y + r.h * 0.5)
+	var tr = g.tool_rect(1)
+	await _click_at(Vector2(tr.x + 80.0, tr.y + 40.0 + oy))
+	g.down(p.x, p.y)
+	await _wait(0.9)
+	g.up()
+	_check("dentist: tapping the tray picks a tool, and the wrong tool cleans nothing", g.tool == 1 and g.teeth[si].d == 1.0 and g.score == 0)
+	tr = g.tool_rect(0)
+	await _click_at(Vector2(tr.x + 80.0, tr.y + 40.0 + oy))
+	g.down(p.x, p.y)
+	await _wait(0.9)
+	g.up()
+	_check("dentist: the brush scrubs a stained tooth clean", g.tool == 0 and g.teeth[si].d == 0.0 and g.score == 1)
+	for i in 12:
+		if g.teeth[i].d > 0.0:
+			g.tool = ["stain", "food", "germ"].find(g.teeth[i].k)
+			var ri = g.rect(i)
+			g.down(ri.x + ri.w * 0.5, ri.y + ri.h * 0.5)
+			await _wait(0.8)
+			g.up()
+	var sc = g.score
+	_check("dentist: water washes food away and the polisher clears germs (%d teeth cleaned)" % sc, g.left() == 0 and sc >= 5)
+	await _wait(1.5)
+	_check("dentist: when every tooth sparkles the next patient sits down", g.left() >= 5 and g.score == sc)
+	await _end_game()
+
+	main.start_game("doctor")
+	await _wait(1.4)
+	g = main.mini.game
+	_check("doctor: a patient walks in and says what is wrong", g.phase == "wait" and g.ails.size() == 1)
+	var need: int = g.ail().tool
+	var t0 = g.time
+	tr = g.tool_rect((need + 1) % 6)
+	await _click_at(Vector2(tr.x + tr.w * 0.5, tr.y + 40.0 + oy))
+	await _wait(1.3)
+	_check("doctor: the wrong tool costs time and does not help", g.score == 0 and g.time < t0 - 3.5 and g.phase == "wait")
+	tr = g.tool_rect(need)
+	await _click_at(Vector2(tr.x + tr.w * 0.5, tr.y + 40.0 + oy))
+	await _wait(0.6)
+	var was_treating = g.phase == "treat"
+	await _wait(1.2)
+	_check("doctor: the right tool goes to work and the patient feels better", was_treating and g.score == 1 and (g.phase == "happy" or g.phase == "out"))
+	await _wait(2.8)
+	_check("doctor: then the next patient walks in", g.phase == "wait" and g.ails.size() >= 1)
+	g.ails = [1, 2]
+	for k in 2:
+		tr = g.tool_rect(g.ail().tool)
+		await _click_at(Vector2(tr.x + tr.w * 0.5, tr.y + 40.0 + oy))
+		await _wait(1.7)
+		if k == 0:
+			_check("doctor: a patient with two problems keeps the bandage and asks for the next thing", g.bandaged and g.ails == [2] and g.phase == "wait")
+	_check("doctor: fixing both sends the patient home happy", g.score == 3 and g.ails.is_empty())
+	await _end_game()
+
+
+## The arcade's sports games and the park games, each played for a moment.
+func _flow_sports() -> void:
+	var oy = main.mini.position.y
+	main.ui.arcade()
+	await _wait(0.1)
+	var all_there = true
+	for nm in ["Balloon", "Whack", "Bowling", "Billiards", "Basketball", "Soccer", "Air Hockey", "Mini Racers"]:
+		all_there = all_there and _find_btn(main.ui.modal, nm) != null
+	_check("the arcade offers eight games", all_there)
+	await _click("✖")
+	var pets = G.save.pets
+	G.save.pets = []
+	main.ui.place_menu(G.place("park"))
+	await _wait(0.1)
+	_check("the park needs no pet: scavenger hunt, red light and hide and seek are there", _find_btn(main.ui.modal, "Scavenger") != null
+		and _find_btn(main.ui.modal, "Red light") != null and _find_btn(main.ui.modal, "Hide and seek") != null and _find_btn(main.ui.modal, "Treat") == null)
+	G.save.pets = pets
+	main.ui.place_menu(G.place("park"))
+	await _wait(0.1)
+	_check("with a pet, the park also offers the two pet games", _find_btn(main.ui.modal, "Treat") != null and _find_btn(main.ui.modal, "Pet hide") != null)
+	await _click("✖")
+
+	main.start_game("mole")
+	await _wait(0.1)
+	var g = main.mini.game
+	oy = main.mini.position.y
+	g.pop_up(4, "mole")
+	g.holes[4].up = 1.0
+	await _click_at(Vector2(g.hole(4).x, g.hole(4).y - 40.0 + oy))
+	_check("mole: bonking a mole scores", g.score == 1 and g.holes[4].bonk > 0.0)
+	g.pop_up(0, "bunny")
+	g.holes[0].up = 1.0
+	var t0 = g.time
+	await _click_at(Vector2(g.hole(0).x, g.hole(0).y - 40.0 + oy))
+	_check("mole: bonking the bunny costs time and no points", g.score == 1 and g.time < t0 - 1.5)
+	await _end_game()
+
+	main.start_game("bowl")
+	await _wait(0.1)
+	g = main.mini.game
+	g.pt = 0.0
+	await _click_at(Vector2(g.cx(), 300.0 + oy))
+	_check("bowling: the first tap stops the ball and starts the aiming arrow", g.phase == "aim")
+	g.by = 0.0
+	g.pt = 0.0
+	g.ang = 0.0
+	await _click_at(Vector2(g.cx(), 300.0 + oy))
+	_check("bowling: the second tap rolls the ball", g.phase == "roll" and g.lane.rolling)
+	await _wait(4.0)
+	_check("bowling: a straight ball down the middle knocks pins over (%d down)" % g.score, g.score >= 6 and g.phase != "roll")
+	g.lane.rack([])
+	g.lane.start(0.0, 0.26)
+	while g.lane.rolling:
+		g.lane.step(0.05)
+	_check("bowling: a ball rolled far off to the side ends in the gutter and hits nothing", g.lane.gutter and g.lane.count_up() == 10)
+	await _end_game()
+
+	main.start_game("pool")
+	await _wait(0.1)
+	g = main.mini.game
+	g.cue().p = Vector2(520, 210)
+	g.balls[1].p = Vector2(600, 290)
+	var o = g.org()
+	var dn = InputEventMouseButton.new()
+	dn.button_index = MOUSE_BUTTON_LEFT
+	dn.pressed = true
+	dn.position = Vector2(o.x + 560.0, o.y + 250.0 + oy)
+	get_viewport().push_input(dn, true)
+	var mv = InputEventMouseMotion.new()
+	mv.position = Vector2(o.x + 600.0, o.y + 290.0 + oy)
+	get_viewport().push_input(mv, true)
+	await _wait(0.1)
+	_check("billiards: dragging aims the white ball", g.aiming and g.aim.distance_to(Vector2(600, 290)) < 3.0)
+	var up = dn.duplicate()
+	up.pressed = false
+	up.position = mv.position
+	get_viewport().push_input(up, true)
+	await _wait(2.5)
+	_check("billiards: letting go shoots, and the ball it hits drops into the corner hole", g.score >= 1 and g.balls[1].inp and g.shots == 1)
+	await _end_game()
+
+	main.start_game("hoops")
+	await _wait(0.1)
+	g = main.mini.game
+	g.m = g.g
+	g.shoot()
+	await _wait(1.1)
+	_check("basketball: a shot from the green part of the bar goes in", g.score == 1)
+	await _wait(0.6)
+	g.m = clamp(g.g + 0.3, 0.0, 1.0) if g.g < 0.5 else g.g - 0.3
+	g.shoot()
+	await _wait(1.1)
+	_check("basketball: a shot from outside the green misses", g.score == 1)
+	await _end_game()
+
+	main.start_game("goal")
+	await _wait(0.1)
+	g = main.mini.game
+	g.kt = PI * 0.5     # the keeper is far to the right
+	await _click_at(Vector2(g.cx() - 150.0, 220.0 + oy))
+	await _wait(0.7)
+	_check("soccer: a kick away from the keeper is a goal", g.score >= 1)
+	await _wait(1.0)
+	var sc = g.score
+	g.kt = PI * 0.5
+	await _click_at(Vector2(g.cx() + sin(g.kt) * 178.0, 240.0 + oy))
+	await _wait(0.7)
+	_check("soccer: a kick straight at the keeper is saved", g.score == sc)
+	await _end_game()
+
+	main.start_game("hockey")
+	await _wait(0.1)
+	g = main.mini.game
+	g.pause = 0.0
+	g.rink.pads[1] = Vector2(560, 40)
+	g.rink.puck = Vector2(600, 170)
+	g.rink.pv = Vector2(700, 0)
+	await _wait(0.4)
+	_check("air hockey: a puck into the robot's goal scores", g.score == 1 and g.robot == 0)
+	g.pause = 0.0
+	g.finger = Vector2(60, 40)
+	g.rink.pads[0] = Vector2(60, 40)
+	g.rink.puck = Vector2(40, 170)
+	g.rink.pv = Vector2(-700, 0)
+	await _wait(0.4)
+	_check("air hockey: a puck into your own goal is a point for the robot", g.score == 1 and g.robot == 1)
+	g.pause = 0.0
+	g.rink.puck = Vector2(300, 100)
+	g.rink.pv = Vector2(0, -500)
+	g.finger = Vector2(200, 250)
+	await _click_at(Vector2(g.org().x + 150.0, g.org().y + 200.0 + oy))
+	await _wait(0.3)
+	_check("air hockey: the pad follows the finger and the puck bounces off the wall", g.rink.pads[0].distance_to(Vector2(150, 200)) < 2.0 and g.rink.pv.y > 0.0)
+	await _end_game()
+
+	main.start_game("kart")
+	await _wait(0.1)
+	g = main.mini.game
+	var x0 = g.car.p.x
+	g.finger = Vector2(-150, 150)
+	await _wait(2.6)
+	_check("racing: the car drives towards the finger and its lap progress grows", g.car.p.x < x0 - 60.0 and g.car.prog > 0.2 and g.bots[0].prog > 0.1)
+	g.car.p = Vector2(0, 0)
+	g.car.sp = 250.0
+	g.finger = Vector2(200, 0)
+	await _wait(0.6)
+	_check("racing: the grass in the middle is slow", g.car.sp < 130.0)
+	g.car.prog = 3.0 * TAU - 0.01
+	g.car.p = Vector2(30, 150)
+	g.car.th = PI * 0.5 - 0.2
+	g.finger = Vector2(-100, 150)
+	await _wait(0.8)
+	_check("racing: finishing 3 laps first wins (place %d)" % g.place, g.place == 1 and g.score == 6)
+	await _end_game()
+
+	main.start_game("hunt")
+	await _wait(0.1)
+	g = main.mini.game
+	var it = g.items[g.want[0]]
+	await _click_at(Vector2(g.cx() + it.x, it.y + oy))
+	_check("scavenger hunt: tapping a thing on the card finds it", g.score == 1 and it.found)
+	t0 = g.time
+	it = g.items[5]
+	await _click_at(Vector2(g.cx() + it.x, it.y + oy))
+	_check("scavenger hunt: tapping something else costs time", g.score == 1 and g.time < t0 - 1.5 and not it.found)
+	for k in [1, 2]:
+		it = g.items[g.want[k]]
+		await _click_at(Vector2(g.cx() + it.x, it.y + oy))
+	await _wait(1.1)
+	_check("scavenger hunt: finding all three brings a new card", g.score == 3 and not g.items[g.want[0]].found)
+	await _end_game()
+
+	main.start_game("redlight")
+	await _wait(0.1)
+	g = main.mini.game
+	g.set_light("green")
+	g.lt = 9.0
+	g.down(300.0, 300.0)
+	await _wait(0.5)
+	_check("red light: holding down on green runs forward", g.pos > 0.08)
+	g.up()
+	var p0 = g.pos
+	g.set_light("red")
+	g.lt = 9.0
+	await _wait(0.6)
+	_check("red light: standing still on red is safe", g.pos == p0 and g.caught == 0.0)
+	g.down(300.0, 300.0)
+	await _wait(0.15)
+	_check("red light: running on red sends you back to the start", g.pos == 0.0 and g.caught > 0.0)
+	g.set_light("green")
+	g.lt = 9.0
+	g.caught = 0.0
+	g.pos = 0.97
+	g.down(300.0, 300.0)
+	await _wait(0.3)
+	_check("red light: reaching the finish line scores", g.score == 1)
+	g.up()
+	await _end_game()
+
+	main.start_game("hide")
+	await _wait(0.1)
+	g = main.mini.game
+	var sp = g.spot_pos(g.who[0].spot)
+	await _click_at(Vector2(sp.x, sp.y - 60.0 + oy))
+	_check("park hide and seek: tapping a friend's hiding place finds them", g.score == 1 and g.who[0].found)
+	var empty = -1
+	for k in g.SPOTS.size():
+		if g.hider_at(k) < 0:
+			empty = k
+	t0 = g.time
+	sp = g.spot_pos(empty)
+	await _click_at(Vector2(sp.x, sp.y - 60.0 + oy))
+	_check("park hide and seek: an empty hiding place costs time", g.score == 1 and g.time < t0 - 2.5)
+	g.next_peek = 0.01
+	await _wait(0.2)
+	_check("park hide and seek: a friend who is still hiding peeks out", g.peek >= 1)
+	await _end_game()

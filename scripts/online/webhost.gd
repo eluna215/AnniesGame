@@ -13,7 +13,7 @@ const TYPES := {
 }
 const MAX_CONNS := 200
 const MAX_BODY := 400000
-const Profiles = preload("res://scripts/profiles.gd")
+const Profiles = preload("res://scripts/online/profiles.gd")
 
 var profiles = null    # set by start(); answers the /api/ requests
 const SAFE := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/"
@@ -24,11 +24,13 @@ var ws_port := 0       # where the relay listens on this PC
 var conns := []        # [{s, state, buf, t, up, out, sent}]
 var cache := {}        # path -> {bytes, tag}
 
+
 func start(port: int, relay_port: int, folder: String, profile_folder: String) -> bool:
 	root = folder
 	profiles = Profiles.new(profile_folder)
 	ws_port = relay_port
 	return tcp.listen(port) == OK
+
 
 func _process(dt: float) -> void:
 	while tcp.is_connection_available():
@@ -48,12 +50,14 @@ func _process(dt: float) -> void:
 				c.up.disconnect_from_host()
 	conns = keep
 
+
 func _take(s: StreamPeerTCP) -> PackedByteArray:
 	var n = s.get_available_bytes()
 	if n <= 0:
 		return PackedByteArray()
 	var r = s.get_data(n)
 	return r[1] if r[0] == OK else PackedByteArray()
+
 
 ## Moves one connection forward. Returns false when it is finished.
 func _step(c: Dictionary, dt: float) -> bool:
@@ -113,6 +117,7 @@ func _step(c: Dictionary, dt: float) -> bool:
 					break
 	return true
 
+
 func _request(c: Dictionary, text: String) -> bool:
 	var lines = text.split("\r\n")
 	var first = lines[0].split(" ")
@@ -158,11 +163,13 @@ func _request(c: Dictionary, text: String) -> bool:
 	var zipped = f.has("gz") and str(head.get("accept-encoding", "")).contains("gzip")
 	return _reply(c, "200 OK", TYPES.get(path.get_extension(), "application/octet-stream"), f.gz if zipped else f.bytes, f.tag, first[0] == "HEAD", zipped)
 
+
 func _api(c: Dictionary) -> bool:
 	var json = JSON.new()
 	var body = json.data if json.parse(c.buf.slice(c.body_at, c.need).get_string_from_utf8()) == OK else null
 	var out = profiles.handle(c.api, body)
 	return _reply(c, "200 OK", "application/json", JSON.stringify(out).to_utf8_buffer(), "", false)
+
 
 func _file(path: String) -> Dictionary:
 	var full = root.path_join(path.substr(1))
@@ -178,10 +185,12 @@ func _file(path: String) -> Dictionary:
 				cache[path]["gz"] = gz
 	return cache[path]
 
+
 ## Reads the game's files ahead of time, so the first visitor does not wait for the squeezing.
 func warm_up() -> void:
 	for f in DirAccess.get_files_at(root):
 		_file("/" + f)
+
 
 func _reply(c: Dictionary, status: String, type: String, body: PackedByteArray, tag: String, head_only: bool, zipped: bool = false) -> bool:
 	var h = "HTTP/1.1 %s\r\nConnection: close\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nVary: Accept-Encoding\r\n" % status

@@ -2,10 +2,11 @@ extends CanvasLayer
 ## Everything that sits on top of the game: the HUD (coins, clock, mini map, arrows)
 ## and every menu (character creator, shops, pet shop, coin shop, results).
 
-const Art = preload("res://scripts/art.gd")
-const Preview = preload("res://scripts/preview.gd")
-const Games = preload("res://scripts/games.gd")
-const Books = preload("res://scripts/books.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Preview = preload("res://scripts/draw/preview.gd")
+const Games = preload("res://scripts/minigames/games.gd")
+const Books = preload("res://scripts/ui/books.gd")
+const ArtGames = preload("res://scripts/minigames/games_art.gd")
 
 const YELLOW := Color("#ffd93d")
 const GREEN := Color("#6bcb77")
@@ -67,6 +68,7 @@ var cr_name: LineEdit
 var cr_tabs: HBoxContainer
 var cr_box: VBoxContainer
 
+
 # ================================================================ helpers
 
 func sbox(col: Color, radius := 16, pad := 10, edge := true) -> StyleBoxFlat:
@@ -79,6 +81,7 @@ func sbox(col: Color, radius := 16, pad := 10, edge := true) -> StyleBoxFlat:
 		s.border_width_bottom = 4
 		s.border_color = Color(col.darkened(0.2), col.a)
 	return s
+
 
 func mk_btn(text: String, col: Color, cb: Callable, fs := 18, minsize := Vector2(0, 44)) -> Button:
 	var b = Button.new()
@@ -96,12 +99,14 @@ func mk_btn(text: String, col: Color, cb: Callable, fs := 18, minsize := Vector2
 			cb.call())
 	return b
 
+
 func _style_btn(b: Button, col: Color) -> void:
 	b.add_theme_stylebox_override("normal", sbox(col))
 	b.add_theme_stylebox_override("hover", sbox(col))
 	b.add_theme_stylebox_override("pressed", sbox(col.darkened(0.12)))
 	b.add_theme_stylebox_override("disabled", sbox(col.lerp(Color("#d5d5dd"), 0.6)))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
 
 func mk_lbl(text: String, fs := 18, col := INK, wrap_w := 0.0) -> Label:
 	var l = Label.new()
@@ -114,6 +119,7 @@ func mk_lbl(text: String, fs := 18, col := INK, wrap_w := 0.0) -> Label:
 		l.custom_minimum_size.x = wrap_w
 	return l
 
+
 func mk_pic(size: Vector2, f: Callable) -> Control:
 	var p = Preview.new()
 	p.custom_minimum_size = size
@@ -122,11 +128,13 @@ func mk_pic(size: Vector2, f: Callable) -> Control:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
 
+
 func hbox(sep := 8) -> HBoxContainer:
 	var h = HBoxContainer.new()
 	h.add_theme_constant_override("separation", sep)
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	return h
+
 
 func flow() -> HFlowContainer:
 	var f = HFlowContainer.new()
@@ -134,6 +142,7 @@ func flow() -> HFlowContainer:
 	f.add_theme_constant_override("v_separation", 8)
 	f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return f
+
 
 ## A square button with a little drawing inside (used for options and swatches).
 func opt_btn(selected: bool, locked: bool, size: Vector2, draw_fn: Callable, cb: Callable) -> Button:
@@ -161,6 +170,7 @@ func opt_btn(selected: bool, locked: bool, size: Vector2, draw_fn: Callable, cb:
 		cb.call())
 	return b
 
+
 func card(pic: Control, title: String, btns: Array, width := 150.0) -> PanelContainer:
 	var pc = PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", sbox(Color.WHITE, 18, 8))
@@ -180,6 +190,7 @@ func card(pic: Control, title: String, btns: Array, width := 150.0) -> PanelCont
 	for b in btns:
 		v.add_child(b)
 	return pc
+
 
 # ==================================================================== HUD
 
@@ -208,11 +219,13 @@ func _ready() -> void:
 	G.changed.connect(refresh)
 	G.toast.connect(show_toast)
 
+
 func _spacer() -> Control:
 	var s = Control.new()
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return s
+
 
 func _build_hud() -> void:
 	hud = Control.new()
@@ -291,6 +304,7 @@ func _build_hud() -> void:
 	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(toasts)
 
+
 func _arrow(text: String, x: float, dir: int) -> Button:
 	var b = mk_btn(text, Color(1, 1, 1, 0.9), Callable(), 30, Vector2(80, 80))
 	b.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -305,6 +319,7 @@ func _arrow(text: String, x: float, dir: int) -> Button:
 	hud.add_child(b)
 	return b
 
+
 func _draw_needs(ci: CanvasItem) -> void:
 	var keys = ["food", "sleep", "fun"]
 	for i in 3:
@@ -314,6 +329,7 @@ func _draw_needs(ci: CanvasItem) -> void:
 		Art.rr(ci, x + 24, 9, 40, 12, 6, Color("#e3e6ee"))
 		var col = GREEN if v > 0.5 else (YELLOW if v > 0.25 else RED)
 		Art.rr(ci, x + 24, 9, max(12.0, 40.0 * v), 12, 6, col)
+
 
 # ============================================================== town map
 
@@ -337,6 +353,7 @@ const MAP_ROWS := [68.0, 158.0, 248.0, 330.0]   # Downtown (two rows), Uptown, S
 const MAP_UP := 204.0     # where the Uptown ground starts
 const MAP_SEA := 292.0    # where the Seaside sand starts
 
+
 ## Where each place sits on the map: one winding road, a row or two for each part of town.
 func _map_spots() -> Dictionary:
 	var out = {}
@@ -355,6 +372,7 @@ func _map_spots() -> Dictionary:
 	for i in by_lvl[3].size():
 		out[by_lvl[3][i].id] = Vector2(580.0 - i * (490.0 / max(1, by_lvl[3].size() - 1)), MAP_ROWS[3])
 	return out
+
 
 func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 	var road_y = 26.0   # the road runs just below the buildings
@@ -432,6 +450,7 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 		Art.circ(ci, p.x, p.y - 54, 11, RED)
 		Art.circ(ci, p.x, p.y - 54, 4.5, Color.WHITE)
 
+
 func map_screen() -> void:
 	var v = open("🗺️ Town Map", true, Vector2.ZERO, "map")
 	var here = _here_id()
@@ -465,12 +484,14 @@ func map_screen() -> void:
 		tip = "📍 You are here. " + tip
 	v.add_child(mk_lbl(tip, 15, Color("#8a8aa0")))
 
+
 func _map_tap(b: Dictionary) -> void:
 	if G.place_locked(b):
 		G.say("🔒 Open %s first! Tap the gate at the end of the street." % G.DISTRICTS[b.lvl].name)
 		return
 	close()
 	main.travel(b)
+
 
 # ================================================= help, needs and goals
 
@@ -495,6 +516,7 @@ func help() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		h.add_child(l)
 
+
 func needs_info() -> void:
 	var v = open("How are you feeling?")
 	var rows = [
@@ -517,6 +539,7 @@ func needs_info() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		h.add_child(l)
 	v.add_child(mk_lbl("😊 When all three are more than half full, jobs pay 25% more!", 17, Color("#4a9a5a"), 540.0))
+
 
 func goals_screen() -> void:
 	G.ensure_goals()
@@ -552,11 +575,13 @@ func goals_screen() -> void:
 	bh.add_child(bl)
 	bh.add_child(mk_lbl("Done!" if found else "+%d 🪙" % G.BUG_REWARD, 20, Color("#4a9a5a") if found else Color("#e0a020")))
 
+
 # ========================================================= play together
 
 func _emote(e: String) -> void:
 	close()
 	Net.send_emote(e)
+
 
 ## One tap on the code keypad. "" rubs out the last letter.
 func _code_key(k: String) -> void:
@@ -564,6 +589,7 @@ func _code_key(k: String) -> void:
 		code_edit.text = code_edit.text.substr(0, code_edit.text.length() - 1)
 	elif code_edit.text.length() < 9:
 		code_edit.text += k
+
 
 func friends_screen() -> void:
 	var v = open("👫 Play together", true, Vector2.ZERO, "friends")
@@ -664,6 +690,7 @@ func friends_screen() -> void:
 		eh.add_child(mk_btn(e, Color.WHITE, _emote.bind(e), 26, Vector2(64, 52)))
 	eh.add_child(mk_btn("Stop playing\ntogether", RED, func(): Net.leave(), 14, Vector2(150, 52)))
 
+
 # ---- play-together games: asking and being asked
 
 func _party_changed() -> void:
@@ -675,6 +702,7 @@ func _party_changed() -> void:
 		"":
 			if _screen == "party":
 				close()
+
 
 func party_wait() -> void:
 	var pg = Party.GAMES[Party.sess.g]
@@ -695,6 +723,7 @@ func party_wait() -> void:
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(b)
 
+
 func party_invited() -> void:
 	var pg = Party.GAMES[Party.sess.g]
 	var who = Party.sess.host
@@ -708,15 +737,18 @@ func party_invited() -> void:
 	h.add_child(mk_btn("✔ Play!", GREEN, func(): Party.accept(), 24, Vector2(190, 60)))
 	h.add_child(mk_btn("Not now", Color.WHITE, func(): Party.cancel(), 20, Vector2(150, 60)))
 
+
 func _toggle_sound() -> void:
 	G.save.sound = not G.save.get("sound", true)
 	G.save_game()
 	refresh()
 
+
 func set_mode(m: String) -> void:
 	mode = m
 	hud.visible = m == "city" or m == "home" or m == "mall"
 	refresh()
+
 
 func refresh() -> void:
 	if coin_btn == null:
@@ -730,6 +762,7 @@ func refresh() -> void:
 	friends_btn.text = "👫 %d" % (Net.friends.size() + 1) if Net.online else "👫"
 	_style_btn(friends_btn, GREEN if Net.online else Color.WHITE)
 
+
 ## list = [[label, callable], ...]. The key stops it rebuilding every frame.
 func set_actions(key: String, list: Array) -> void:
 	if key == actions_key:
@@ -740,6 +773,7 @@ func set_actions(key: String, list: Array) -> void:
 	var cols = [GREEN, YELLOW, BLUE]
 	for i in list.size():
 		actions.add_child(mk_btn(list[i][0], cols[i % 3], list[i][1], 22, Vector2(0, 58)))
+
 
 func show_toast(msg: String) -> void:
 	var pc = PanelContainer.new()
@@ -753,11 +787,13 @@ func show_toast(msg: String) -> void:
 	tw.tween_property(pc, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(pc.queue_free)
 
+
 func fade(cb: Callable) -> void:
 	var tw = create_tween()
 	tw.tween_property(fade_rect, "color:a", 1.0, 0.18)
 	tw.tween_callback(cb)
 	tw.tween_property(fade_rect, "color:a", 0.0, 0.25)
+
 
 # ============================================================ menu frame
 
@@ -810,11 +846,13 @@ func open(title: String, closable := true, scroll := Vector2.ZERO, key := "") ->
 		v.add_child(body)
 	return body
 
+
 func _restore_scroll(sc: ScrollContainer, v: int) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if is_instance_valid(sc):
 		sc.scroll_vertical = v
+
 
 func close() -> void:
 	hush()
@@ -824,6 +862,7 @@ func close() -> void:
 	G.modal = false
 	_screen = ""
 
+
 func confirm(text: String, yes: String, cb: Callable) -> void:
 	var v = open("", false)
 	v.add_child(mk_lbl(text, 22, INK, 420.0))
@@ -831,6 +870,7 @@ func confirm(text: String, yes: String, cb: Callable) -> void:
 	v.add_child(h)
 	h.add_child(mk_btn(yes, GREEN, cb, 22, Vector2(160, 54)))
 	h.add_child(mk_btn("Not now", Color.WHITE, close, 22, Vector2(160, 54)))
+
 
 # ================================================================= title
 
@@ -858,6 +898,7 @@ func title_screen() -> void:
 			v.add_child(pb)
 			v.add_child(mk_lbl("A profile keeps your game safe.", 15, Color("#8a8aa0")))
 
+
 # =============================================================== profile
 
 func _prof_key(k: String) -> void:
@@ -870,6 +911,7 @@ func _prof_key(k: String) -> void:
 			prof_pin.text += k
 	elif prof_name.text.length() < 12:
 		prof_name.text += k
+
 
 func _prof_box(hint: String, w: float) -> LineEdit:
 	var e = LineEdit.new()
@@ -885,6 +927,7 @@ func _prof_box(hint: String, w: float) -> LineEdit:
 	e.add_theme_color_override("font_placeholder_color", Color("#b8b8c8"))
 	return e
 
+
 func _prof_go() -> void:
 	if prof_name.text.length() < 2 or prof_pin.text.length() != 4:
 		Prof.msg = Prof.WHY["bad"]
@@ -896,6 +939,7 @@ func _prof_go() -> void:
 	else:
 		_prof_keep = [prof_name.text, prof_pin.text]
 		Prof.sign_in(prof_name.text, prof_pin.text)
+
 
 func profile_screen() -> void:
 	var v = open("☁️ My profile", false, Vector2.ZERO, "profile")
@@ -948,6 +992,7 @@ func profile_screen() -> void:
 	go_b.disabled = Prof.busy
 	h.add_child(go_b)
 
+
 func _prof_changed() -> void:
 	if _screen == "profile":
 		if Prof.who != "":
@@ -959,6 +1004,7 @@ func _prof_changed() -> void:
 			profile_screen()
 	elif _screen == "title":
 		title_screen()
+
 
 # ============================================================ characters
 
@@ -982,6 +1028,7 @@ func char_select(from_city: bool) -> void:
 		var pic = mk_pic(Vector2(130, 150), func(ci): Art.txt(ci, "➕", 65, 75, 54, Color.WHITE))
 		f.add_child(card(pic, "New friend", [mk_btn("Create", BLUE, func(): creator(-1, func(): main.start_city()), 20)], 150.0))
 
+
 func _delete_char(i: int, from_city: bool) -> void:
 	var nm = G.save.chars[i].name
 	confirm("Say goodbye to %s?" % nm, "🗑️ Delete", func():
@@ -993,6 +1040,7 @@ func _delete_char(i: int, from_city: bool) -> void:
 		else:
 			main.refresh_all()
 			char_select(from_city))
+
 
 func creator(idx: int, done: Callable) -> void:
 	cr_idx = idx
@@ -1039,6 +1087,7 @@ func creator(idx: int, done: Callable) -> void:
 	v.add_child(done_b)
 	_cr_opts()
 
+
 func _cr_opts() -> void:
 	for c in cr_tabs.get_children():
 		c.queue_free()
@@ -1083,6 +1132,7 @@ func _cr_opts() -> void:
 				cr_c[key] = val
 				_cr_opts()))
 
+
 func _cr_finish() -> void:
 	var nm = cr_name.text.strip_edges()
 	if nm == "":
@@ -1096,6 +1146,7 @@ func _cr_finish() -> void:
 	G.save_game()
 	main.refresh_all()
 	cr_done.call()
+
 
 # ================================================================ places
 
@@ -1140,6 +1191,7 @@ func place_menu(b: Dictionary) -> void:
 	if b.id == "cafe":
 		v.add_child(mk_btn("🍽️ Eat a meal  🪙 %d" % G.MEAL_COST, YELLOW, func(): main.eat_meal(), 24, Vector2(380, 62)))
 
+
 # ---------------------------------------------------------------- library books
 
 ## The shelf of books to read. A star marks the ones already read to the end.
@@ -1169,8 +1221,10 @@ var read_aloud := false
 var spoken := ""        # the last words handed to the voice
 var _voice := ""
 
+
 func tts_ok() -> bool:
 	return DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH)
+
 
 func _pick_voice() -> String:
 	if _voice != "":
@@ -1192,6 +1246,7 @@ func _pick_voice() -> String:
 			_voice = str(vc.get("id", ""))
 	return _voice
 
+
 func speak(text: String) -> void:
 	spoken = text
 	if not tts_ok():
@@ -1199,15 +1254,18 @@ func speak(text: String) -> void:
 	DisplayServer.tts_stop()
 	DisplayServer.tts_speak(text, _pick_voice(), 100, 0.9, 0.82)
 
+
 func hush() -> void:
 	if tts_ok() and DisplayServer.tts_is_speaking():
 		DisplayServer.tts_stop()
+
 
 func _toggle_read(bi: int, p: int) -> void:
 	read_aloud = not read_aloud
 	if read_aloud and not tts_ok():
 		G.say("This device has no reading voice, sorry!")
 	book_page(bi, p)
+
 
 ## One page of a book: a picture, a few words, and buttons to turn the page.
 func book_page(bi: int, p: int) -> void:
@@ -1238,6 +1296,7 @@ func book_page(bi: int, p: int) -> void:
 	else:
 		h.add_child(mk_btn("The End ⭐", YELLOW, func(): _book_done(bi), 20, Vector2(150, 54)))
 
+
 func _book_done(bi: int) -> void:
 	var id: String = Books.LIST[bi].id
 	if not G.save.has("read"):
@@ -1251,6 +1310,7 @@ func _book_done(bi: int) -> void:
 	G.say("⭐ You read a whole new book!" if first else "📖 What a good story!")
 	book_list()
 
+
 ## A job with more than one task asks which one to do today.
 func job_pick(label: String, gid: String) -> void:
 	var tasks = G.JOB_TASKS.get(gid, [gid])
@@ -1263,6 +1323,7 @@ func job_pick(label: String, gid: String) -> void:
 	for i in tasks.size():
 		var t: String = tasks[i]
 		v.add_child(mk_btn(Games.make(t).title, cols[i % 3], func(): game_intro(t), 24, Vector2(380, 62)))
+
 
 ## School first asks how hard class should be, then offers the three subjects at that level.
 func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
@@ -1292,9 +1353,8 @@ func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 	h2.add_child(mk_btn("🎨 Art class", YELLOW, func(): art_menu(), 19, Vector2(226, 50)))
 	h2.add_child(mk_btn("✏️ Do homework", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 19, Vector2(226, 50)))
 
-# ------------------------------------------------- art class and the scrapbook
 
-const Studio = preload("res://scripts/games5.gd")
+# ------------------------------------------------- art class and the scrapbook
 
 func art_menu() -> void:
 	var v = open("🎨 Art class")
@@ -1305,11 +1365,13 @@ func art_menu() -> void:
 		v.add_child(mk_btn("%s  ·  %s" % [G.ART[i][0], G.ART[i][1]], cols[i], func(): game_intro(gid), 21, Vector2(460, 58)))
 	v.add_child(mk_lbl("When a picture is finished you can keep it in your scrapbook at home.\n📒 %d of %d pages used" % [G.scrap().size(), G.SCRAP_MAX], 15, Color("#8a8aa0"), 460.0))
 
+
 ## A picture on a little mount, for the menus.
 func _page_pic(page: Dictionary, size: float) -> Control:
-	var pic = mk_pic(Vector2(size + 24.0, size + 24.0), func(ci): Studio.Easel.draw_page(ci, page, 12.0, 12.0, size, CREAM))
+	var pic = mk_pic(Vector2(size + 24.0, size + 24.0), func(ci): ArtGames.Easel.draw_page(ci, page, 12.0, 12.0, size, CREAM))
 	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	return pic
+
 
 ## The end of art class: the picture, and the choice to keep it or not.
 func art_done(gid: String, g, coins: int) -> void:
@@ -1335,6 +1397,7 @@ func art_done(gid: String, g, coins: int) -> void:
 		return
 	_art_after_btns(v, gid)
 
+
 func _art_after(gid: String, kept: bool) -> void:
 	var v = open("", false)
 	v.add_child(mk_lbl("📒 It is in your scrapbook!" if kept else "All tidied away!", 30, RED))
@@ -1342,11 +1405,13 @@ func _art_after(gid: String, kept: bool) -> void:
 		else "The paper went in the recycling.", 18, Color("#8a8aa0"), 440.0))
 	_art_after_btns(v, gid)
 
+
 func _art_after_btns(v: VBoxContainer, gid: String) -> void:
 	var h = hbox(12)
 	v.add_child(h)
 	h.add_child(mk_btn("🎨 Make another", YELLOW, func(): main.start_game(gid), 22, Vector2(220, 56)))
 	h.add_child(mk_btn("✔ Done", GREEN, func(): main.leave_game(), 22, Vector2(170, 56)))
+
 
 ## The scrapbook at home: one page at a time.
 func scrapbook(i := -1) -> void:
@@ -1376,10 +1441,12 @@ func scrapbook(i := -1) -> void:
 		scrapbook(i)), 17, Vector2(130, 50)))
 	v.add_child(mk_lbl("The scrapbook holds %d pages." % G.SCRAP_MAX, 14, Color("#8a8aa0")))
 
+
 func _set_school(id: String, b: Dictionary) -> void:
 	G.save["schoolLevel"] = id
 	G.save_game()
 	place_menu(b)
+
 
 # ========================================= mall: vending machines, arcade
 
@@ -1390,6 +1457,7 @@ func vending() -> void:
 	for i in G.VEND.size():
 		var item = G.VEND[i]
 		v.add_child(mk_btn("%s   🪙 %d" % [item[0], item[1]], cols[i % 3], func(): main.buy_snack(item), 22, Vector2(360, 54)))
+
 
 func arcade() -> void:
 	var v = open("🕹️ Arcade")
@@ -1406,6 +1474,7 @@ func arcade() -> void:
 		var gid: String = a[1]
 		gg.add_child(mk_btn(a[0] + ("  👫" if a[2] != "" else ""), cols[(i + i / 2) % 4], func(): game_intro(gid), 20, Vector2(250, 54)))
 	v.add_child(mk_lbl("👫 = you can also play it with friends, from the 👫 button", 15, Color("#8a8aa0"), 500.0))
+
 
 func game_intro(gid: String) -> void:
 	var g = Games.make(gid)
@@ -1429,6 +1498,7 @@ func game_intro(gid: String) -> void:
 	var b = mk_btn("▶ Start!", GREEN, func(): main.start_game(gid), 26, Vector2(220, 60))
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(b)
+
 
 func result(gid: String, g, coins: int, bonus := 0) -> void:
 	var v = open("", false)
@@ -1456,6 +1526,7 @@ func result(gid: String, g, coins: int, bonus := 0) -> void:
 		h.add_child(mk_btn("🔁 Again", YELLOW, func(): main.start_game(gid), 22, Vector2(170, 56)))
 	h.add_child(mk_btn("✔ Done", GREEN, func(): main.leave_game(), 22, Vector2(170, 56)))
 
+
 func unlock_city(lvl: int) -> void:
 	if lvl != G.save.cityLevel + 1:
 		G.say("🔒 Open %s first!" % G.DISTRICTS[lvl - 1].name)
@@ -1466,6 +1537,7 @@ func unlock_city(lvl: int) -> void:
 		if b.lvl == lvl:
 			names.append("%s %s" % [b.icon, b.name])
 	confirm("Open %s for %d 🪙?\n\n%s" % [d.name, d.cost, "\n".join(names)], "🔓 Open it!", func(): main.unlock_district(lvl))
+
 
 # ========================================================== clothes shop
 
@@ -1511,10 +1583,12 @@ func clothes_shop(tab := "") -> void:
 				_wear_changed(), 18)
 		f.add_child(card(pic, G.wear_name(id), [b], 140.0))
 
+
 func _wear_changed() -> void:
 	G.save_game()
 	main.refresh_all()
 	clothes_shop()
+
 
 # ============================================================ home store
 
@@ -1523,6 +1597,7 @@ func _tabs(v: Control, names: Array, cur: String, cb: Callable) -> void:
 	v.add_child(h)
 	for n in names:
 		h.add_child(mk_btn(n[1], YELLOW if n[0] == cur else Color.WHITE, cb.bind(n[0]), 18, Vector2(150, 42)))
+
 
 func home_store(tab: String) -> void:
 	var v = open("🛋️ Home Store", true, Vector2(690, 330), "store" + tab)
@@ -1564,6 +1639,7 @@ func home_store(tab: String) -> void:
 				b = mk_btn("Move in", GREEN, func(): _move_in(id), 18)
 			f.add_child(card(pic, d.name, [b], 206.0))
 
+
 func _move_in(id: String) -> void:
 	G.save.home.type = id
 	var rw = float(G.HOMES[id].room)
@@ -1573,6 +1649,7 @@ func _move_in(id: String) -> void:
 	main.refresh_all()
 	G.say("🏠 Welcome to your %s!" % G.HOMES[id].name)
 	home_store("homes")
+
 
 func _home_icon(ci: CanvasItem, d: Dictionary) -> void:
 	var s = 0.42
@@ -1590,6 +1667,7 @@ func _home_icon(ci: CanvasItem, d: Dictionary) -> void:
 	for k in n:
 		Art.rr(ci, x + (k + 0.5) * w / n - 9, y + 14, 18, 20, 4, Color("#9ad8ff"))
 	Art.rr(ci, 95 - 12, 124 - 32, 24, 32, 5, col.darkened(0.38))
+
 
 # ============================================================== pet shop
 
@@ -1626,6 +1704,7 @@ func pet_shop(tab: String) -> void:
 			return
 		for i in G.save.pets.size():
 			v.add_child(_pet_row(i))
+
 
 func _pet_row(i: int) -> PanelContainer:
 	var p = G.save.pets[i]
@@ -1704,10 +1783,12 @@ func _pet_row(i: int) -> PanelContainer:
 			_pet_changed(), 15, Vector2(0, 36)))
 	return pc
 
+
 func _pet_changed() -> void:
 	G.save_game()
 	main.refresh_all()
 	pet_shop("mine")
+
 
 # ============================================================= coin shop
 
@@ -1716,6 +1797,7 @@ func coin_shop() -> void:
 	v.add_child(mk_lbl("You have %d coins" % G.save.coins, 22))
 	v.add_child(mk_lbl("The best way to earn coins is to do jobs around town!", 17, Color("#8a8aa0"), 420.0))
 	v.add_child(mk_btn("💳 Buy coins  (grown-ups only)", YELLOW, func(): parent_gate(buy_coins), 22, Vector2(400, 60)))
+
 
 func parent_gate(cb: Callable) -> void:
 	var a = randi_range(6, 9)
@@ -1743,6 +1825,7 @@ func parent_gate(cb: Callable) -> void:
 	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ok)
 
+
 func buy_coins() -> void:
 	var v = open("💳 Buy coins")
 	v.add_child(mk_lbl("Demo mode: the store is not connected yet,\nso no real money is charged and packs are free.", 17, Color("#8a8aa0"), 440.0))
@@ -1752,6 +1835,7 @@ func buy_coins() -> void:
 			Snd.sfx("coin")
 			G.say("+%d 🪙 (demo, nothing was charged)" % pack[0])
 			close(), 22, Vector2(400, 56)))
+
 
 # ========================================================= decorate tray
 

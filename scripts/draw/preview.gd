@@ -3,6 +3,7 @@ extends Control
 
 var fn: Callable
 
+
 func _draw() -> void:
 	if fn.is_valid():
 		fn.call(self)

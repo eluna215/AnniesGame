@@ -3,11 +3,12 @@ extends RefCounted
 ## Same rules as party_games.gd: the host's copy is the referee and sends the whole
 ## situation (`s`) to everyone; friends only send what they did, and everything that
 ## arrives from another player is checked before it is used.
-## The lane, the hockey table and the race track are the arcade's own (games3.gd).
+## The lane, the hockey table and the race track are the arcade's own (games_arcade.gd).
 
-const Art = preload("res://scripts/art.gd")
-const PartyGames = preload("res://scripts/party_games.gd")
-const Sports = preload("res://scripts/games3.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const PartyGames = preload("res://scripts/online/party_games.gd")
+const Sports = preload("res://scripts/minigames/games_arcade.gd")
+
 
 static func make(id: String):
 	match id:

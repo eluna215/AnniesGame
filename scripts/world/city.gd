@@ -1,9 +1,9 @@
 extends Node2D
 ## The side-scrolling city street: buildings, day/night sky, NPCs, cars, the player and their pet.
 
-const Art = preload("res://scripts/art.gd")
-const Canvas = preload("res://scripts/canvas.gd")
-const Actor = preload("res://scripts/actor.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Canvas = preload("res://scripts/draw/canvas.gd")
+const Actor = preload("res://scripts/draw/actor.gd")
 
 const NPC_NAMES := ["Mimi", "Otto", "Pip", "Juno", "Bea", "Leo", "Nori", "Zed"]
 const DAY_LINES := [
@@ -51,11 +51,13 @@ var t := 0.0
 var cer = null         # the ribbon-cutting party while a new part of town is being opened
 var hop := 0.0         # how high the player is jumping for joy
 
+
 func _canvas(parent: Node, f: Callable) -> Node2D:
 	var c = Canvas.new()
 	c.fn = f
 	parent.add_child(c)
 	return c
+
 
 func _ready() -> void:
 	var rng = RandomNumberGenerator.new()
@@ -113,6 +115,7 @@ func _ready() -> void:
 	over = _canvas(world, _draw_over)
 	refresh_all()
 
+
 ## Call after the character, pet, home type or city level changes.
 func refresh_all() -> void:
 	player.data = G.me()
@@ -122,6 +125,7 @@ func refresh_all() -> void:
 	pet.refresh()
 	bld.queue_redraw()
 	lights.queue_redraw()
+
 
 func _process(dt: float) -> void:
 	t += dt
@@ -317,6 +321,7 @@ func _process(dt: float) -> void:
 	sky.queue_redraw()
 	over.queue_redraw()
 
+
 # ----------------------------------------------------------------- input
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -336,6 +341,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				main.open_place(near)
 			else:
 				main.ui.unlock_city(near.lvl)
+
 
 func tap(wx: float, y: float) -> void:
 	var gy = G.GY
@@ -373,6 +379,7 @@ func tap(wx: float, y: float) -> void:
 	target = clamp(wx, 60.0, G.max_x())
 	enter = null
 
+
 func talk(n: Dictionary) -> void:
 	var night = G.daylight() < 0.3
 	n.say = (NIGHT_LINES if night else DAY_LINES).pick_random()
@@ -385,6 +392,7 @@ func talk(n: Dictionary) -> void:
 		G.add_coins(5)
 		G.say("+5 🪙 from %s" % n.name)
 		Snd.sfx("coin")
+
 
 # --------------------------------------------------------------- drawing
 
@@ -423,10 +431,12 @@ func _draw_sky(ci: CanvasItem) -> void:
 		Art.ell(ci, x - 34 * c[2], c[1] + 8, 36 * c[2], 15 * c[2], Color(1, 1, 1, ca))
 		Art.ell(ci, x + 36 * c[2], c[1] + 6, 40 * c[2], 16 * c[2], Color(1, 1, 1, ca))
 
+
 func _draw_far(ci: CanvasItem) -> void:
 	for s in skyline:
 		ci.draw_rect(Rect2(s[0], G.GY - s[2], s[1], s[2] + 40), Color.WHITE)
 		ci.draw_rect(Rect2(s[0] + s[1] * 0.3, G.GY - s[2] - 14, s[1] * 0.4, 14), Color.WHITE)
+
 
 func _draw_bld(ci: CanvasItem) -> void:
 	var gy = G.GY
@@ -471,6 +481,7 @@ func _draw_bld(ci: CanvasItem) -> void:
 	Art.rr(ci, G.sign_x - 4, gy - 110, 8, 114, 3, Color("#8d6748"))
 	Art.sign_board(ci, G.sign_x, gy - 118, "✈️ New cities coming soon!")
 
+
 func _draw_lights(ci: CanvasItem) -> void:
 	for b in G.places:
 		if not G.place_locked(b):
@@ -482,9 +493,11 @@ func _draw_lights(ci: CanvasItem) -> void:
 			Art.circ(ci, x, G.GY - 148, 28, Color(1, 0.9, 0.5, 0.25))
 			Art.circ(ci, x, G.GY - 148, 8, Color("#fff3a6"))
 
+
 func _draw_ghosts(ci: CanvasItem) -> void:
 	for g in ghosts:
 		Art.draw_ghost(ci, g.x, g.y + sin(t * 1.5 + g.ph) * 14.0, g.s, 1.0, sign(g.v))
+
 
 func _draw_disco(ci: CanvasItem) -> void:
 	var gy = G.GY
@@ -497,6 +510,7 @@ func _draw_disco(ci: CanvasItem) -> void:
 		Art.rr(ci, dance_x - 160 + k * 40, gy - 18, 36, 20, 4, Color.from_hsv(fposmod(t * 0.25 + k * 0.125, 1.0), 0.75, 1.0))
 	Art.circ(ci, dance_x, gy - 166, 32, Color(1, 1, 1, 0.22))
 	Art.star(ci, dance_x + 10, gy - 174, 7 + sin(t * 6.0) * 3.0, Color.WHITE, 4)
+
 
 func _draw_over(ci: CanvasItem) -> void:
 	if title_mode:
@@ -538,12 +552,14 @@ func _draw_over(ci: CanvasItem) -> void:
 		if n.say_t > 0.0:
 			bubble(ci, n.x, G.GY - 150.0 + n.lane, n.say)
 
+
 # ------------------------------------------------- opening a new part of town
 # When a district is bought, the player walks up to a ribbon across its gate, townspeople
 # hurry over to watch, and a tap snips the ribbon: confetti, balloons, cheering.
 
 const CHEERS := ["Hooray!", "Yay!", "Well done!", "Woohoo!", "So exciting!", "Three cheers!", "Bravo!", "At last!"]
 const CONFETTI := ["#ff6b6b", "#ffd93d", "#6bcb77", "#4d96ff", "#9b5de5", "#ff8ac4", "#ff9f43"]
+
 
 func start_ceremony(lvl: int) -> void:
 	var gx := 0.0
@@ -571,9 +587,11 @@ func start_ceremony(lvl: int) -> void:
 	near = null
 	main.ui.set_actions("ceremony", [])
 
+
 ## The ribbon can be cut once the player is standing at it.
 func ribbon_ready() -> bool:
 	return cer != null and cer.ready >= 0.0 and cer.cut < 0.0
+
 
 func cut_ribbon() -> void:
 	if not ribbon_ready():
@@ -586,6 +604,7 @@ func cut_ribbon() -> void:
 	for i in 110:
 		cer.conf.append({"p": Vector2(cer.x + randf_range(-380.0, 300.0), gy - randf_range(250.0, 520.0)),
 			"v": Vector2(randf_range(-40.0, 40.0), randf_range(60.0, 170.0)), "c": Color(CONFETTI.pick_random()), "ph": randf() * 6.0})
+
 
 func end_ceremony(tell := true) -> void:
 	if cer == null:
@@ -602,6 +621,7 @@ func end_ceremony(tell := true) -> void:
 	main.ui.set_actions("", [])
 	if tell:
 		G.say("Walk right to explore %s! ➡" % name)
+
 
 func _ceremony(dt: float) -> void:
 	cer.t += dt
@@ -659,6 +679,7 @@ func _ceremony(dt: float) -> void:
 	# the camera shows the ribbon with the crowd beside it
 	var goal = clamp(gx - vw * 0.62, 0.0, max(0.0, G.world_w - vw))
 	cam = goal if abs(goal - cam) > 1000.0 else move_toward(cam, goal, 1100.0 * dt)
+
 
 func _draw_ceremony(ci: CanvasItem) -> void:
 	var gx: float = cer.x
@@ -735,6 +756,8 @@ func _draw_ceremony(ci: CanvasItem) -> void:
 	Art.rr(ci, mx - mw * 0.5, my - size * 0.5 - 14.0 + 4.0, mw, size + 28.0, 22, Color(0, 0, 0, 0.15))
 	Art.rr(ci, mx - mw * 0.5, my - size * 0.5 - 14.0, mw, size + 28.0, 22, Color("#fffaf0"))
 	Art.txt(ci, msg, mx, my, size, Color("#ff5a5a") if after >= 0.0 else Color("#444455"))
+
+
 static func bubble(ci: CanvasItem, x: float, y: float, s: String) -> void:
 	var tw = Art.txt_w(s, 16) + 26
 	Art.rr(ci, x - tw * 0.5, y - 40, tw, 36, 14, Color.WHITE)

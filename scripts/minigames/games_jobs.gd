@@ -2,8 +2,9 @@ extends RefCounted
 ## More mini games (games.gd was getting long). Same rules as there: each game is a small
 ## class with init / update / draw / down. games.gd's make() hands these out by id.
 
-const Art = preload("res://scripts/art.gd")
-const Games = preload("res://scripts/games.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Games = preload("res://scripts/minigames/games.gd")
+
 
 static func make(id: String):
 	match id:
@@ -159,7 +160,7 @@ class Rhythm extends Games.Game:
 		[67, 64, 60, 64, 67, 72, 71, 69, 67, 65, 64, 62, 60, 62, 64, 60],
 		[60, 60, 67, 67, 69, 69, 67, 65, 65, 64, 64, 62, 62, 60, 67, 72],
 		[72, 69, 67, 64, 62, 64, 67, 69, 72, 74, 72, 69, 67, 64, 62, 60]]
-	var TUNE: Array = TUNES[0]
+	var tune: Array = TUNES[0]
 	const TOP_Y := 96.0
 	const HIT_Y := 404.0
 	var lv := 0
@@ -186,7 +187,7 @@ class Rhythm extends Games.Game:
 
 	func init() -> void:
 		lv = G.level("rhythm")
-		TUNE = TUNES[Games.Bag.next("tune", TUNES.size())]
+		tune = TUNES[Games.Bag.next("tune", TUNES.size())]
 		lanes = 3 if lv == 0 else 4
 		speed = [165.0, 235.0, 320.0][lv]
 		gap = [1.1, 0.74, 0.5][lv]
@@ -199,7 +200,7 @@ class Rhythm extends Games.Game:
 		return {"x": lane_x(i) - 52.0, "y": HIT_Y + 34.0, "w": 104.0, "h": 78.0}
 
 	func _spawn(lane: int) -> void:
-		notes.append({"lane": lane, "y": TOP_Y, "hit": 0.0, "miss": false, "tone": TUNE[tune_i % TUNE.size()]})
+		notes.append({"lane": lane, "y": TOP_Y, "hit": 0.0, "miss": false, "tone": tune[tune_i % tune.size()]})
 		tune_i += 1
 
 	func update(dt: float) -> void:

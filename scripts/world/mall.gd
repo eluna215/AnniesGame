@@ -1,9 +1,9 @@
 extends Node2D
 ## Inside the mall: the three shops, the vending machines and the arcade.
 
-const Art = preload("res://scripts/art.gd")
-const Canvas = preload("res://scripts/canvas.gd")
-const Actor = preload("res://scripts/actor.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Canvas = preload("res://scripts/draw/canvas.gd")
+const Actor = preload("res://scripts/draw/actor.gd")
 
 const FY := 430.0     # floor line
 const W := 2360.0     # how long the mall is
@@ -40,6 +40,7 @@ var vw := 960.0
 var t := 0.0
 var near = null
 
+
 func _ready() -> void:
 	world = Node2D.new()
 	add_child(world)
@@ -63,6 +64,7 @@ func _ready() -> void:
 	over.fn = _draw_over
 	world.add_child(over)
 
+
 func enter(fresh: bool) -> void:
 	if fresh:
 		px = 220.0
@@ -73,12 +75,14 @@ func enter(fresh: bool) -> void:
 	near = null
 	refresh_all()
 
+
 func refresh_all() -> void:
 	player.data = G.me()
 	player.refresh()
 	pet.data = G.my_pet()
 	pet.visible = not pet.data.is_empty()
 	pet.refresh()
+
 
 func open_spot(s: Dictionary) -> void:
 	match s.id:
@@ -94,6 +98,7 @@ func open_spot(s: Dictionary) -> void:
 			main.ui.vending()
 		"arcade":
 			main.ui.arcade()
+
 
 func _process(dt: float) -> void:
 	t += dt
@@ -169,6 +174,7 @@ func _process(dt: float) -> void:
 			main.ui.set_actions("mall:" + s.id, [[s.label, func(): open_spot(s)]])
 	over.queue_redraw()
 
+
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or G.modal:
 		return
@@ -184,6 +190,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if (e.keycode == KEY_ENTER or e.keycode == KEY_SPACE or e.keycode == KEY_UP) and near != null:
 			open_spot(near)
+
 
 # --------------------------------------------------------------- drawing
 
@@ -231,6 +238,7 @@ func _draw_room(ci: CanvasItem) -> void:
 	Art.rr(ci, 596, FY - 44, 7, 44, 2, Color("#8d6748"))
 	Art.rr(ci, 647, FY - 44, 7, 44, 2, Color("#8d6748"))
 
+
 func _shop_front(ci: CanvasItem, s: Dictionary) -> void:
 	var col = Color(s.color)
 	var x: float = s.x
@@ -258,6 +266,7 @@ func _shop_front(ci: CanvasItem, s: Dictionary) -> void:
 		Art.rr(ci, x - 160 + k * (320.0 / n), FY - 258, 320.0 / n + 0.5, 34, 7, Color.WHITE if k % 2 == 0 else col.darkened(0.25))
 	Art.sign_board(ci, x, FY - 282, s.label)
 
+
 func _vending(ci: CanvasItem, x: float, col: Color, snacks: Array) -> void:
 	Art.rr(ci, x - 50, FY - 224, 100, 224, 12, col)
 	Art.rr(ci, x - 40, FY - 210, 58, 130, 8, Color("#dff2ff"))
@@ -269,6 +278,7 @@ func _vending(ci: CanvasItem, x: float, col: Color, snacks: Array) -> void:
 		Art.circ(ci, x + 34, FY - 198 + k * 20, 6, Color.WHITE)
 	Art.rr(ci, x - 36, FY - 62, 72, 28, 6, col.darkened(0.45))
 	Art.rr(ci, x - 50, FY - 14, 100, 14, 4, col.darkened(0.3))
+
 
 func _cabinet(ci: CanvasItem, x: float, col: Color, pic: String) -> void:
 	Art.rr(ci, x - 62, FY - 196, 124, 196, 12, col)
@@ -285,6 +295,7 @@ func _cabinet(ci: CanvasItem, x: float, col: Color, pic: String) -> void:
 	Art.circ(ci, x - 26, FY - 96, 8, Color("#ff5a5a"))
 	Art.circ(ci, x + 14, FY - 72, 7, Color("#ffd93d"))
 	Art.circ(ci, x + 36, FY - 72, 7, Color("#6bcb77"))
+
 
 func _draw_over(ci: CanvasItem) -> void:
 	if near != null and not G.modal:

@@ -6,12 +6,13 @@ extends RefCounted
 ## and sends it to everyone; the other players send only what they tapped (act()).
 ## Anything that arrives from another player is checked by valid() before it is used.
 
-const Art = preload("res://scripts/art.gd")
-const Games = preload("res://scripts/games.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Games = preload("res://scripts/minigames/games.gd")
+
 
 static func make(id: String):
-	# the sports games live in party_games2.gd (loaded here, when first needed)
-	var extra = load("res://scripts/party_games2.gd").make(id)
+	# the sports games live in party_sports.gd (loaded here, when first needed)
+	var extra = load("res://scripts/online/party_sports.gd").make(id)
 	if extra != null:
 		return extra
 	match id:

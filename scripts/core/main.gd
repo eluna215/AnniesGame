@@ -1,0 +1,325 @@
+extends Node
+## The root of the game: owns the city, the home, the mini-game runner and the menus,
+## and switches between them.
+
+const City = preload("res://scripts/world/city.gd")
+const Home = preload("res://scripts/world/home.gd")
+const Mini = preload("res://scripts/minigames/mini.gd")
+const Mall = preload("res://scripts/world/mall.gd")
+const UI = preload("res://scripts/ui/ui.gd")
+const WebHost = preload("res://scripts/online/webhost.gd")
+
+var city
+var home
+var mall
+var warned := {}       # which "I'm hungry" style messages were already shown
+var _visit = null      # neighbor to visit the next time the home scene opens
+var _visit_place := "home"
+var mini
+var ui
+var scene := "title"   # title | city | home | mini
+var prev := "city"
+var tick := 0.0
+var save_t := 0.0
+
+
+func _ready() -> void:
+	# "--relay" turns this copy into the online play server: no game, no window needed
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--relay"):
+			G.no_save = true
+			set_process(false)
+			var port = int(a.substr(8)) if a.begins_with("--relay=") else Net.RELAY_PORT
+			Engine.max_fps = 240   # plenty for passing messages, without keeping the PC busy
+			var web = WebHost.new()
+			add_child(web)
+			var folder = ProjectSettings.globalize_path("res://build/web")
+			# test servers (any port but the real one) keep their profiles apart from the real ones
+			var pdir = ProjectSettings.globalize_path("res://server/profiles" if port == Net.RELAY_PORT else "res://server/test_profiles")
+			if Net.serve(port + 10) and web.start(port, port + 10, folder, pdir):
+				print("Bloomville online server is running on port %d. Close this window to stop it." % port)
+				if FileAccess.file_exists(folder.path_join("index.html")):
+					web.warm_up()
+					print("Browser version: http://localhost:%d" % port)
+				else:
+					print("(No browser version found in build/web. Run export_web.bat to make it.)")
+			else:
+				print("Could not start the server on port %d. Is it already running?" % port)
+				get_tree().quit(1)
+			return
+	city = City.new()
+	city.main = self
+	add_child(city)
+	home = Home.new()
+	home.main = self
+	add_child(home)
+	mall = Mall.new()
+	mall.main = self
+	add_child(mall)
+	mini = Mini.new()
+	mini.main = self
+	add_child(mini)
+	ui = UI.new()
+	ui.main = self
+	add_child(ui)
+	Net.main = self
+	Prof.main = self
+	Party.main = self
+	go("title")
+	ui.title_screen()
+	_run_tests()
+
+
+func _process(dt: float) -> void:
+	if scene == "city" or scene == "home" or scene == "mall":
+		var mins = dt * 1440.0 / G.DAY_SECONDS
+		G.save.clock += mins
+		if G.save.clock >= 1440.0:
+			G.save.clock -= 1440.0
+			G.save.day += 1
+		# the character slowly gets hungry, sleepy and bored
+		var nd = G.save.needs
+		nd.food = max(0.0, nd.food - mins * 0.05)
+		nd.sleep = max(0.0, nd.sleep - mins * (0.07 if G.is_night() else 0.04))
+		nd.fun = max(0.0, nd.fun - mins * 0.06)
+		if not G.modal:
+			for k in ["food", "sleep", "fun"]:
+				if nd[k] < 25.0 and not warned.has(k):
+					warned[k] = true
+					G.say(G.NEED_SAY[k])
+				elif nd[k] > 40.0:
+					warned.erase(k)
+	tick += dt
+	if tick > 0.5:
+		tick = 0.0
+		# a new caterpillar comes out every in-game day
+		if (scene == "city" or scene == "home" or scene == "mall") and not G.modal and G.ensure_bug():
+			G.say("🐛 A new caterpillar is hiding in town today! Can you find it?")
+			Snd.sfx("pop")
+		G.changed.emit()
+	save_t += dt
+	if save_t > 10.0:
+		save_t = 0.0
+		if scene != "title":
+			G.save_game()
+
+
+func go(s: String, fresh := true) -> void:
+	scene = s
+	city.end_ceremony(false)
+	city.visible = s == "title" or s == "city"
+	city.set_process(city.visible)
+	city.title_mode = s == "title"
+	home.visible = s == "home"
+	home.set_process(home.visible)
+	mall.visible = s == "mall"
+	mall.set_process(mall.visible)
+	mini.visible = s == "mini"
+	mini.set_process(mini.visible)
+	G.move = 0
+	city.near = null
+	ui.set_actions("", [])
+	ui.show_tray(false)
+	ui.set_mode("menu" if s == "title" else s)
+	Snd.mode = "mini" if s == "mini" else ("menu" if s == "title" else "city")
+	if s == "city":
+		city.refresh_all()
+	elif s == "home":
+		home.enter(_visit, _visit_place)
+		_visit = null
+		_visit_place = "home"
+	elif s == "mall":
+		mall.enter(fresh)
+	G.changed.emit()
+
+
+## Call after the character, pet, home or city level changes, wherever the player is.
+func refresh_all() -> void:
+	city.refresh_all()
+	mall.refresh_all()
+
+
+# ------------------------------------------------------------------ flow
+
+func play() -> void:
+	if G.save.chars.is_empty():
+		ui.creator(-1, start_city)
+	else:
+		ui.char_select(false)
+
+
+func start_city() -> void:
+	ui.close()
+	go("city")
+	if not G.save.get("seenHelp", false):
+		G.save["seenHelp"] = true
+		G.save_game()
+		ui.help()
+
+
+func open_place(b: Dictionary) -> void:
+	if b.has("house"):
+		# a neighbor's house
+		ui.fade(func():
+			_visit = G.NEIGHBORS[b.house]
+			_visit_place = b.id
+			go("home"))
+		return
+	match b.id:
+		"home":
+			ui.fade(func(): go("home"))
+		"mall":
+			ui.fade(func(): go("mall"))
+		_:
+			ui.place_menu(b)
+
+
+func leave_mall() -> void:
+	ui.fade(func():
+		go("city")
+		city.px = G.place("mall").x
+		city.pet_x = city.px - 70.0)
+
+
+func eat_meal() -> void:
+	if G.need("food") > 95.0:
+		G.say("You're too full to eat right now!")
+		return
+	if G.spend(G.MEAL_COST):
+		G.need_add("food", 100.0)
+		G.need_add("fun", 5.0)
+		G.event("eat")
+		ui.close()
+		G.say("Yum! That was delicious. 😋")
+
+
+func buy_snack(item: Array) -> void:
+	if G.need("food") > 95.0 and item[3] == 0:
+		G.say("You're too full to eat right now!")
+		return
+	if G.spend(item[1]):
+		G.need_add("food", item[2])
+		G.need_add("fun", item[3])
+		G.event("eat")
+		G.say("Yum! %s" % item[0])
+
+
+func leave_home() -> void:
+	var back = home.place_id
+	ui.fade(func():
+		go("city")
+		city.px = G.place(back).x
+		city.pet_x = city.px - 70.0)
+
+
+func travel(b: Dictionary) -> void:
+	if scene == "mini" or scene == "title":
+		return
+	ui.fade(func():
+		city.end_ceremony(false)
+		if scene != "city":
+			go("city")
+		city.px = b.x
+		city.pet_x = b.x - 70.0
+		city.target = null
+		city.enter = null)
+
+
+func sleep() -> void:
+	ui.fade(func():
+		G.save.clock = 420.0
+		G.save.day += 1
+		G.save.needs.sleep = 100.0
+		G.save_game()
+		G.changed.emit()
+		home.room.queue_redraw()
+		G.say("Good morning! ☀️"))
+
+
+func unlock_district(lvl: int) -> void:
+	if lvl != G.save.cityLevel + 1:
+		return
+	var d = G.DISTRICTS[lvl]
+	if G.spend(d.cost):
+		G.save.cityLevel = lvl
+		G.save_game()
+		ui.close()
+		refresh_all()
+		if scene == "city":
+			city.start_ceremony(lvl)   # the ribbon cutting at the gate
+		else:
+			Snd.sfx("win")
+			G.say("🎉 %s is open! Walk right to explore." % d.name)
+
+
+func start_game(id: String) -> void:
+	ui.close()
+	if scene != "mini":
+		prev = scene
+	mini.begin(id)
+	go("mini")
+
+
+func game_finished(id: String, game, coins: int) -> void:
+	# a fed, rested, happy worker earns a bonus
+	var bonus = 0
+	if game.job and G.is_happy() and coins > 0:
+		bonus = int(ceil(coins * 0.25))
+	if game.job:
+		G.save.jobs += 1
+		G.need_add("food", -6.0)
+		G.need_add("sleep", -5.0)
+		G.event("job")
+	if G.is_school_game(id) or game.art:
+		G.event("class")
+	if G.is_arcade(id):
+		G.event("arcade")
+	if game.pet:
+		G.event("pet")
+	if game.fun > 0:
+		G.need_add("fun", game.fun)
+	if game.pet and not G.my_pet().is_empty():
+		var p = G.my_pet()
+		p["happy"] = min(100, int(p.get("happy", 50)) + 10)
+	G.add_coins(coins + bonus)
+	Snd.sfx("win")
+	if game.art:
+		ui.art_done(id, game, coins)   # art class ends by asking about the scrapbook
+		return
+	ui.result(id, game, coins, bonus)
+
+
+func leave_game() -> void:
+	ui.close()
+	go(prev, false)
+
+
+# ----------------------------------------------------------------- testing
+# The tests live in scripts/tests/. They are only loaded when the game is started with a
+# test switch, for example:  godot --path . -- --flow   (the README lists them all).
+
+const TESTS := {"--flow": "flow_test", "--shot=": "shots", "--proftest": "online_test", "--partyhost": "online_test",
+	"--partyjoin": "online_test", "--mphost": "online_test", "--mpjoin": "online_test"}
+
+
+## Test switches. In a browser they come from the page address instead
+## (http://localhost:24843/?flow or ?shot=city), and only on the PC running the server.
+func _args() -> Array:
+	var out = Array(OS.get_cmdline_user_args())
+	if OS.has_feature("web"):
+		var host = str(JavaScriptBridge.eval("location.hostname"))
+		if host == "localhost" or host == "127.0.0.1":
+			for part in str(JavaScriptBridge.eval("location.search")).trim_prefix("?").split("&", false):
+				out.append("--" + part)
+	return out
+
+
+func _run_tests() -> void:
+	for a in _args():
+		for key in TESTS:
+			if a.begins_with(key):
+				var test = load("res://scripts/tests/%s.gd" % TESTS[key]).new()
+				test.main = self
+				add_child(test)
+				test.run(a)
+				break

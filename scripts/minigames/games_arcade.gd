@@ -2,10 +2,11 @@ extends RefCounted
 ## The arcade's sports games and the park games. Same rules as games.gd: each game is a
 ## small class with init / update / draw / down / move / up, handed out by make().
 ## Lane, Rink and Track are the "tables" (bowling lane, air hockey table, race track).
-## The play-together versions in party_games2.gd use the same ones.
+## The play-together versions in party_sports.gd use the same ones.
 
-const Art = preload("res://scripts/art.gd")
-const Games = preload("res://scripts/games.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Games = preload("res://scripts/minigames/games.gd")
+
 
 static func make(id: String):
 	match id:
@@ -30,6 +31,7 @@ static func make(id: String):
 		"hide":
 			return ParkHide.new()
 	return null
+
 
 class Tools:
 	## Drawing a character leaves the canvas moved; this puts it back.

@@ -1,9 +1,9 @@
 extends Node2D
 ## Runs one mini game: timer, score bar, input, and paying out coins at the end.
 
-const Art = preload("res://scripts/art.gd")
-const Games = preload("res://scripts/games.gd")
-const PartyGames = preload("res://scripts/party_games.gd")
+const Art = preload("res://scripts/draw/art.gd")
+const Games = preload("res://scripts/minigames/games.gd")
+const PartyGames = preload("res://scripts/online/party_games.gd")
 
 var main
 var game = null
@@ -12,8 +12,9 @@ var done := true
 var vw := 960.0
 var pressed := false
 
-const Preview = preload("res://scripts/preview.gd")
+const Preview = preload("res://scripts/draw/preview.gd")
 var badge: Control     # the player's face in their job uniform, shown while the game runs
+
 
 func _ready() -> void:
 	badge = Preview.new()
@@ -27,6 +28,7 @@ func _ready() -> void:
 			Art.draw_char(ci, G.in_uniform(gid), Art.xf(36, 100, 0.46))
 	add_child(badge)
 
+
 func begin(id: String) -> void:
 	gid = id
 	badge.visible = G.has_uniform(id)
@@ -39,12 +41,15 @@ func begin(id: String) -> void:
 	pressed = false
 	queue_redraw()
 
+
 ## On tall screens the game area is centred, but the score bar stays at the very top.
 func _top() -> float:
 	return -position.y
 
+
 func _quit_btn() -> Dictionary:
 	return {"x": vw - 70.0, "y": _top() + 14.0, "w": 48.0, "h": 44.0}
+
 
 func _process(dt: float) -> void:
 	if game == null or done or G.modal:
@@ -64,6 +69,7 @@ func _process(dt: float) -> void:
 		finish()
 	queue_redraw()
 
+
 func finish() -> void:
 	if done:
 		return
@@ -72,6 +78,7 @@ func finish() -> void:
 		Party.leave()   # tells the friends in the game that this player is out
 	var coins = int(min(game.max_pay, round(game.score * game.pay)))
 	main.game_finished(gid, game, coins)
+
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or game == null or done or G.modal:
@@ -90,6 +97,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and pressed:
 		var m = make_input_local(e).position
 		game.move(m.x, m.y)
+
 
 func _draw() -> void:
 	if game == null:

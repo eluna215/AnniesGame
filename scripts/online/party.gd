@@ -26,26 +26,32 @@ var wait_t := 0.0
 var answered := {}
 var auto_yes := false   # test helper: say yes to every invite
 
+
 func _ready() -> void:
 	Net.game_msg.connect(_msg)
 	Net.changed.connect(_net_changed)
 
+
 func is_host() -> bool:
 	return sess.get("host", 0) == Net.my_id()
+
 
 func name_of(id: int) -> String:
 	if id == Net.my_id():
 		return G.me().name
 	return Net.friends[id].name if Net.friends.has(id) else "Friend"
 
+
 func char_of(id: int) -> Dictionary:
 	if id == Net.my_id():
 		return G.me()
 	return Net.friends[id].char if Net.friends.has(id) else G.me()
 
+
 func _say(d: Dictionary) -> void:
 	d["n"] = sess.get("n", 0)
 	Net.send_game(d)
+
 
 # ------------------------------------------------------------- inviting
 
@@ -59,6 +65,7 @@ func invite(g: String) -> void:
 	_say({"t": "inv", "g": g})
 	changed.emit()
 
+
 func cancel() -> void:
 	if phase == "inviting":
 		_say({"t": "stop"})
@@ -68,6 +75,7 @@ func cancel() -> void:
 	sess = {}
 	changed.emit()
 
+
 func accept() -> void:
 	if phase == "invited":
 		phase = "waiting"
@@ -75,17 +83,21 @@ func accept() -> void:
 		_say({"t": "yes"})
 		changed.emit()
 
+
 func _can_play() -> bool:
 	return phase == "" and main != null and main.scene in ["city", "home", "mall"]
+
 
 func _go() -> void:
 	_say({"t": "go", "g": sess.g, "p": sess.players})
 	_start()
 
+
 func _start() -> void:
 	phase = "playing"
 	changed.emit()
 	main.start_game(sess.g)
+
 
 func _process(dt: float) -> void:
 	if phase == "inviting":
@@ -103,11 +115,13 @@ func _process(dt: float) -> void:
 			sess = {}
 			changed.emit()
 
+
 func _everyone_answered() -> bool:
 	for id in Net.friends:
 		if not answered.has(id):
 			return false
 	return true
+
 
 # ------------------------------------------------------------- messages
 
@@ -187,12 +201,14 @@ func _msg(from: int, d: Dictionary) -> void:
 			if phase == "playing" and sess.players.has(from):
 				_left(from)
 
+
 func _left(id: int) -> void:
 	if not sess.players.has(id):
 		return
 	sess.players.erase(id)
 	if game != null:
 		game.on_left(id)
+
 
 func _net_changed() -> void:
 	if phase == "playing":
@@ -206,16 +222,20 @@ func _net_changed() -> void:
 			sess = {}
 			changed.emit()
 
+
 # ---------------------------------------------------- used by the games
 
 func send_state(s: Dictionary) -> void:
 	_say({"t": "st", "s": s})
 
+
 func send_input(a: Dictionary) -> void:
 	_say({"t": "in", "a": a})
 
+
 func send_event(e: Dictionary) -> void:
 	_say({"t": "ev", "e": e})
+
 
 ## The mini game is over (or the player tapped the close button).
 func leave() -> void:

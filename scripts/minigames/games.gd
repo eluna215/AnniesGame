@@ -2,20 +2,21 @@ extends RefCounted
 ## All the mini games. Each one is a small class with init / update / draw / down / move / up.
 ## To add a new one: write a class that extends Game and add it to make().
 
-const Art = preload("res://scripts/art.gd")
+const Art = preload("res://scripts/draw/art.gd")
+
 
 static func make(id: String):
-	# the newer games live in games2.gd (loaded here, when first needed)
-	var extra = load("res://scripts/games2.gd").make(id)
+	# the newer games live in games_jobs.gd (loaded here, when first needed)
+	var extra = load("res://scripts/minigames/games_jobs.gd").make(id)
 	if extra != null:
 		return extra
-	extra = load("res://scripts/games3.gd").make(id)
+	extra = load("res://scripts/minigames/games_arcade.gd").make(id)
 	if extra != null:
 		return extra
-	extra = load("res://scripts/games4.gd").make(id)   # dentist and doctor
+	extra = load("res://scripts/minigames/games_clinic.gd").make(id)   # dentist and doctor
 	if extra != null:
 		return extra
-	extra = load("res://scripts/games5.gd").make(id)   # art class and the architect
+	extra = load("res://scripts/minigames/games_art.gd").make(id)   # art class and the architect
 	if extra != null:
 		return extra
 	match id:

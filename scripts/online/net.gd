@@ -282,7 +282,7 @@ func _peer_in(id: int) -> void:
 		if peers.size() >= RELAY_MAX_PEERS:
 			multiplayer.multiplayer_peer.disconnect_peer(id)
 			return
-		peers[id] ={"room": "", "fast": 0, "slow": 0, "bad": 0, "char": {}}
+		peers[id] = {"room": "", "fast": 0, "slow": 0, "bad": 0, "char": {}}
 		return
 	if mode != "lan":
 		return
@@ -359,9 +359,8 @@ func _clean_char(c) -> Dictionary:
 		out.name = c.name.strip_edges().substr(0, 12)
 	return out
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func hello(k: String, c: Dictionary) -> void:
 	var id = multiplayer.get_remote_sender_id()
 	if mode != "lan":
@@ -373,16 +372,14 @@ func hello(k: String, c: Dictionary) -> void:
 	if _friend_seen(id, c) and hosting:
 		_say_hello(id)
 
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-
-
 func state(x: float, f: float, w: bool, s: String) -> void:
 	if mode == "lan":
 		_friend_state(multiplayer.get_remote_sender_id(), x, f, w, s)
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func emote(e: String) -> void:
 	if mode == "lan":
 		_friend_emote(multiplayer.get_remote_sender_id(), e)
@@ -418,17 +415,15 @@ func send_game(d: Dictionary) -> void:
 	else:
 		gmsg.rpc(d)
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func gmsg(d: Dictionary) -> void:
 	var id = multiplayer.get_remote_sender_id()
 	if mode == "lan" and friends.has(id) and var_to_bytes(d).size() <= GAME_MSG_MAX:
 		game_msg.emit(id, d)
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_gmsg(d: Dictionary) -> void:
 	var id = _ok()
 	if id == 0 or var_to_bytes(d).size() > GAME_MSG_MAX:
@@ -436,9 +431,8 @@ func r_gmsg(d: Dictionary) -> void:
 	for m in _others(id):
 		r_gm.rpc_id(m, id, d)
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_gm(id: int, d: Dictionary) -> void:
 	if _from_server() and friends.has(id):
 		game_msg.emit(id, d)
@@ -450,9 +444,8 @@ func r_gm(id: int, d: Dictionary) -> void:
 func _from_server() -> bool:
 	return mode == "net" and not relay and multiplayer.get_remote_sender_id() == 1
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_room(c: String) -> void:
 	if not _from_server():
 		return
@@ -462,9 +455,8 @@ func r_room(c: String) -> void:
 	online = true
 	changed.emit()
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_no(why: String) -> void:
 	if not _from_server():
 		return
@@ -475,30 +467,26 @@ func r_no(why: String) -> void:
 		msg = "The online server is full right now. Try again later."
 	_fail(msg)
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_hello(id: int, c: Dictionary) -> void:
 	if _from_server() and id > 1 and (friends.has(id) or friends.size() < MAX_FRIENDS):
 		_friend_seen(id, c)
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_bye(id: int) -> void:
 	if _from_server():
 		_friend_gone(id)
 
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-
-
 func r_st(id: int, x: float, f: float, w: bool, s: String) -> void:
 	if _from_server():
 		_friend_state(id, x, f, w, s)
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_em(id: int, e: String) -> void:
 	if _from_server():
 		_friend_emote(id, e)
@@ -560,9 +548,8 @@ func _others(id: int) -> Array:
 		return []
 	return rooms[room].filter(func(m): return m != id)
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_open(c: Dictionary) -> void:
 	var id = _ok()
 	if id == 0 or peers[id].room != "":
@@ -581,9 +568,8 @@ func r_open(c: Dictionary) -> void:
 	r_room.rpc_id(id, room)
 	print("relay: room opened (%d open)" % rooms.size())
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_enter(room: String, c: Dictionary) -> void:
 	var id = _ok()
 	if id == 0 or peers[id].room != "":
@@ -606,9 +592,8 @@ func r_enter(room: String, c: Dictionary) -> void:
 		r_hello.rpc_id(id, m, peers[m].char)
 	rooms[room].append(id)
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_look(c: Dictionary) -> void:
 	var id = _ok()
 	if id == 0:
@@ -617,9 +602,8 @@ func r_look(c: Dictionary) -> void:
 	for m in _others(id):
 		r_hello.rpc_id(m, id, peers[id].char)
 
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-
-
 func r_state(x: float, f: float, w: bool, s: String) -> void:
 	var id = _ok(true)
 	if id == 0 or not is_finite(x) or not is_finite(f):
@@ -627,9 +611,8 @@ func r_state(x: float, f: float, w: bool, s: String) -> void:
 	for m in _others(id):
 		r_st.rpc_id(m, id, clamp(x, 0.0, 100000.0), f, w, s.substr(0, 8))
 
+
 @rpc("any_peer", "call_remote", "reliable")
-
-
 func r_emote(e: String) -> void:
 	var id = _ok()
 	if id == 0 or not EMOTES.has(e):

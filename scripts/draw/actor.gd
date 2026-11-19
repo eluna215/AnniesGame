@@ -11,7 +11,13 @@ var hat := ""
 var size := 1.0
 
 
+## The walk is shown in 16 steps per stride: smooth enough to look like walking, and about a
+## third of the redrawing of moving the legs on every frame (drawing people is the slow part).
+const STEP := TAU / 16.0
+
+
 func pose(w: float, f: float) -> void:
+	w = roundf(w / STEP) * STEP
 	if w != walk or f != face:
 		walk = w
 		face = f

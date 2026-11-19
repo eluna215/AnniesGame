@@ -64,19 +64,39 @@ static func quad_pts(p0: Vector2, p1: Vector2, p2: Vector2, n := 8) -> PackedVec
 	return pts
 
 
+## Outlines of rounded boxes and ovals, worked out once for each size and then only moved
+## into place. Characters are drawn from dozens of these every frame, so this matters a lot
+## on tablets. Sizes that keep changing (a shrinking timer bar) would fill it up, so it is
+## emptied now and then.
+static var _shapes := {}
+const SHAPES_MAX := 6000
+
+
+static func _keep(key, pts: PackedVector2Array) -> PackedVector2Array:
+	if _shapes.size() >= SHAPES_MAX:
+		_shapes.clear()
+	_shapes[key] = pts
+	return pts
+
+
 static func rr(ci: CanvasItem, x: float, y: float, w: float, h: float, r: float, col: Color) -> void:
 	r = min(r, min(w, h) * 0.5)
 	if r < 0.5:
 		ci.draw_rect(Rect2(x, y, w, h), col)
 		return
-	var pts = PackedVector2Array()
-	var corners = [[x + w - r, y + r, -PI / 2], [x + w - r, y + h - r, 0.0], [x + r, y + h - r, PI / 2], [x + r, y + r, PI]]
-	var seg = clampi(int(r / 3.0), 6, 18)
-	for c in corners:
-		for i in seg + 1:
-			var a = c[2] + (PI / 2) * i / float(seg)
-			pts.append(Vector2(c[0] + cos(a) * r, c[1] + sin(a) * r))
-	poly(ci, pts, col)
+	var key = Vector3(w, h, r)
+	var pts = _shapes.get(key)
+	if pts == null:
+		pts = PackedVector2Array()
+		var corners = [[w - r, r, -PI / 2], [w - r, h - r, 0.0], [r, h - r, PI / 2], [r, r, PI]]
+		var seg = clampi(int(r / 3.0), 6, 18)
+		for c in corners:
+			for i in seg + 1:
+				var a = c[2] + (PI / 2) * i / float(seg)
+				pts.append(Vector2(c[0] + cos(a) * r, c[1] + sin(a) * r))
+		pts = _keep(key, _clean(pts))
+	if pts.size() >= 3:
+		ci.draw_colored_polygon(Transform2D(0.0, Vector2(x, y)) * pts, col)
 
 
 static func circ(ci: CanvasItem, x: float, y: float, r: float, col: Color) -> void:
@@ -84,11 +104,15 @@ static func circ(ci: CanvasItem, x: float, y: float, r: float, col: Color) -> vo
 
 
 static func ell(ci: CanvasItem, x: float, y: float, rx: float, ry: float, col: Color) -> void:
-	var pts = PackedVector2Array()
-	for i in 24:
-		var a = TAU * i / 24.0
-		pts.append(Vector2(x + cos(a) * rx, y + sin(a) * ry))
-	ci.draw_colored_polygon(pts, col)
+	var key = Vector2(rx, ry)
+	var pts = _shapes.get(key)
+	if pts == null:
+		pts = PackedVector2Array()
+		for i in 24:
+			var a = TAU * i / 24.0
+			pts.append(Vector2(cos(a) * rx, sin(a) * ry))
+		pts = _keep(key, pts)
+	ci.draw_colored_polygon(Transform2D(0.0, Vector2(x, y)) * pts, col)
 
 
 static func dome(ci: CanvasItem, cx: float, cy: float, r: float, col: Color) -> void:

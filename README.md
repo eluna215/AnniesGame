@@ -178,6 +178,7 @@ Everything is GDScript for Godot 4. There is one scene (`main.tscn`) and all the
 | `tests/flow_test.gd` | Plays through the whole game by itself (`--flow`) |
 | `tests/shots.gd` | Saves a picture of one screen (`--shot=name`) |
 | `tests/online_test.gd` | Tests that need two copies of the game or a test server |
+| `tests/perf_test.gd` | Measures how much work each frame takes (`--perf`) |
 | `export_web.bat` | Builds the browser version into `build/web` |
 | `start_online_server.bat` | Starts the online play server on this PC and the secure link to it |
 | `fonts/` | Emoji font used by the browser version |
@@ -204,11 +205,14 @@ Everything is GDScript for Godot 4. There is one scene (`main.tscn`) and all the
 - `##` above a function or class says what it is for; `#` comments explain a line. Comments say why, in plain words.
 - Constants are `UPPER_CASE`, everything else `snake_case`, classes `PascalCase`. Names starting with `_` are private to the file.
 - Run `--flow` before committing. Every line should say `FLOW ok`.
+- Drawing is the slow part on tablets. Keep long, still pictures in pieces Godot can skip when they are off screen (see `CHUNK` in `city.gd`), and redraw moving things only when they change. `--perf` shows the cost.
+
 ## Testing from the command line
 
 ```
 godot --path . -- --flow          # plays through the whole game automatically and prints a report
 godot --path . -- --shot=city     # saves a picture of one screen into shots/
+godot --path . -- --perf          # how long a frame takes in the street and a mini game (--perf=parts: which layer costs most)
 godot --path . -- --mphost        # play-together test: start this one first...
 godot --path . -- --mpjoin        # ...then this one in a second window while the first waits
 godot --path . -- --partyhost=ttt # play-together game test (ttt, c4, rps, hide, bowl, hockey, goal or kart): start this one first...

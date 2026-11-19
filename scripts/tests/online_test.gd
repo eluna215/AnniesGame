@@ -251,8 +251,18 @@ func _prof_test() -> void:
 	get_tree().quit()
 
 
+## Host side of the speed check: every ping from the friend is answered at once.
+func _pong(from: int, d: Dictionary) -> void:
+	if d.has("ping"):
+		Net.send_game({"pong": d.ping})
+
+
+var _pongs := {}   # ping number -> when its answer came back (ms)
+
+
 func _mp_host(net: bool = false) -> void:
 	_demo_save()
+	Net.game_msg.connect(_pong)
 	main.start_city()
 	main.city.px = 500.0
 	if net:
@@ -294,6 +304,35 @@ func _mp_host(net: bool = false) -> void:
 	get_tree().quit()
 
 
+## Sends 20 small messages to the host, the way game moves are sent, and times the answers.
+## On one PC an answer should be back in a few milliseconds; a slow one means messages are
+## being held back somewhere on the way.
+func _ping_check() -> void:
+	_pongs = {}
+	var sent = {}
+	var got = func(_from: int, d: Dictionary):
+		if d.has("pong") and sent.has(d.pong):
+			_pongs[d.pong] = Time.get_ticks_msec()
+	Net.game_msg.connect(got)
+	for i in 20:
+		sent[i] = Time.get_ticks_msec()
+		Net.send_game({"ping": i})
+		await _wait(0.05)
+	var w = 0.0
+	while _pongs.size() < 20 and w < 1.0:
+		await _wait(0.05)
+		w += 0.05
+	Net.game_msg.disconnect(got)
+	var times = []
+	for i in _pongs:
+		times.append(_pongs[i] - sent[i])
+	times.sort()
+	var worst = times[times.size() - 1] if not times.is_empty() else -1
+	var middle = times[times.size() / 2] if not times.is_empty() else -1
+	_check("join: messages get to the host and back quickly (%d of 20, middle %d ms, worst %d ms)" % [times.size(), middle, worst],
+		times.size() == 20 and worst < 120)
+
+
 func _mp_join(bad: bool, net: bool = false) -> void:
 	_demo_save()
 	G.save.active = 1
@@ -323,7 +362,7 @@ func _mp_join(bad: bool, net: bool = false) -> void:
 		if Net.friends.size() == 1:
 			_check("join: sees where the host is standing", abs(Net.friends.values()[0].x - 500.0) < 1.0)
 		Net.send_emote("👋")
-		await _wait(1.5)
+		await _ping_check()
 		Net.leave()
 		await _wait(0.5)
 	print("FLOW DONE")

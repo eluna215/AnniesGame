@@ -80,11 +80,14 @@ func _ready() -> void:
 		ghosts.append({"x": rng.randf_range(0, G.world_w), "y": rng.randf_range(G.GY - 340, G.GY - 190), "ph": rng.randf_range(0, 6),
 			"v": rng.randf_range(8, 20) * (1.0 if i % 2 == 0 else -1.0), "s": rng.randf_range(0.8, 1.2)})
 	ghosts_c = _canvas(world, _draw_ghosts)
-	bld = _canvas(world, _draw_bld)
+	_make_bld()
 	disco = _canvas(world, _draw_disco)
 	dance_x = G.place("dance").x
 	# window and lamp glow sits on the buildings, behind the people walking past
-	lights = _canvas(world, _draw_lights)
+	lights = Node2D.new()
+	world.add_child(lights)
+	for k in _chunks():
+		_canvas(lights, _draw_lights.bind(k))
 	acts = Node2D.new()
 	world.add_child(acts)
 	for i in NPC_NAMES.size():
@@ -123,8 +126,9 @@ func refresh_all() -> void:
 	pet.data = G.my_pet()
 	pet.visible = not pet.data.is_empty()
 	pet.refresh()
-	bld.queue_redraw()
-	lights.queue_redraw()
+	_redraw_bld()
+	for c in lights.get_children():
+		c.queue_redraw()
 
 
 func _process(dt: float) -> void:
@@ -254,7 +258,7 @@ func _process(dt: float) -> void:
 	var bk = "%s|%s|%s" % [G.save.get("bug", {}).get("day", 0), G.save.get("bug", {}).get("found", true), G.save.get("bug", {}).get("x", 0)]
 	if bk != _bug_key:
 		_bug_key = bk
-		bld.queue_redraw()
+		_redraw_bld()
 
 	for c in cars:
 		c.x += c.dir * c.speed * dt
@@ -438,26 +442,67 @@ func _draw_far(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(s[0] + s[1] * 0.3, G.GY - s[2] - 14, s[1] * 0.4, 14), Color.WHITE)
 
 
-func _draw_bld(ci: CanvasItem) -> void:
-	var gy = G.GY
+## The street is drawn in stretches (CHUNK wide) instead of as one long picture. Godot skips
+## any drawing that is off the screen, so only the two or three stretches in view are drawn
+## each frame. There are two layers of stretches: the buildings, and in front of them the
+## pavement, road, lamps and signs.
+const CHUNK := 1200.0
+
+
+func _chunk(x: float) -> int:
+	return clampi(int(floor(x / CHUNK)), 0, _chunks() - 1)
+
+
+func _chunks() -> int:
+	return int(ceil(G.world_w / CHUNK)) + 1
+
+
+func _make_bld() -> void:
+	bld = Node2D.new()
+	world.add_child(bld)
+	for layer in [_draw_bld, _draw_street]:
+		var l = Node2D.new()
+		bld.add_child(l)
+		for k in _chunks():
+			_canvas(l, layer.bind(k))
+
+
+func _redraw_bld() -> void:
+	for l in bld.get_children():
+		for c in l.get_children():
+			c.queue_redraw()
+
+
+func _draw_bld(ci: CanvasItem, k: int) -> void:
 	for b in G.places:
-		Art.draw_place(ci, b, G.place_locked(b))
+		if _chunk(b.x) == k:
+			Art.draw_place(ci, b, G.place_locked(b))
 	# today's caterpillar: small, still, and drawn before the pavement, lamps and trees,
 	# so those can cover part of it. People always walk in front of it.
-	if not title_mode and G.bug_hiding():
+	if not title_mode and G.bug_hiding() and _chunk(G.save.bug.x) == k:
 		Art.caterpillar(ci, G.save.bug.x, G.save.bug.y, 0.0, 0.3)
-	# the way to the town map, at the left end of the street
-	Art.rr(ci, 20, gy - 180, 8, 184, 3, Color("#8d6748"))
-	Art.sign_board(ci, 24 + Art.txt_w("⬅ 🗺️ Town Map", 17) * 0.5, gy - 188, "⬅ 🗺️ Town Map")
-	# pavement and road
-	ci.draw_rect(Rect2(-3000, gy, G.world_w + 6000, 64), Color("#e6dfd2"))
-	ci.draw_rect(Rect2(-3000, gy + 64, G.world_w + 6000, 8), Color("#bdb5a6"))
-	ci.draw_rect(Rect2(-3000, gy + 72, G.world_w + 6000, 2500), Color("#6f7480"))
-	for i in range(-10, int(G.world_w / 140.0) + 20):
-		Art.rr(ci, i * 140.0, gy + 122, 70, 8, 4, Color(1, 1, 1, 0.55))
+
+
+func _draw_street(ci: CanvasItem, k: int) -> void:
+	var gy = G.GY
+	if k == 0:
+		# the way to the town map, at the left end of the street
+		Art.rr(ci, 20, gy - 180, 8, 184, 3, Color("#8d6748"))
+		Art.sign_board(ci, 24 + Art.txt_w("⬅ 🗺️ Town Map", 17) * 0.5, gy - 188, "⬅ 🗺️ Town Map")
+	# pavement and road: the first and last stretches run on past the ends of the street
+	var x0 = -3000.0 if k == 0 else k * CHUNK
+	var x1 = G.world_w + 3000.0 if k == _chunks() - 1 else (k + 1) * CHUNK
+	ci.draw_rect(Rect2(x0, gy, x1 - x0, 64), Color("#e6dfd2"))
+	ci.draw_rect(Rect2(x0, gy + 64, x1 - x0, 8), Color("#bdb5a6"))
+	ci.draw_rect(Rect2(x0, gy + 72, x1 - x0, 2500), Color("#6f7480"))
+	for i in range(int(floor(x0 / 140.0)), int(ceil(x1 / 140.0))):
+		if i * 140.0 >= x0 and i * 140.0 < x1:
+			Art.rr(ci, i * 140.0, gy + 122, 70, 8, 4, Color(1, 1, 1, 0.55))
 	# street lamps and little trees between buildings
 	for i in G.lamps.size():
 		var x = G.lamps[i]
+		if _chunk(x) != k:
+			continue
 		if i % 2 == 1:
 			Art.tree(ci, x, gy + 4, 0.6)
 		else:
@@ -467,27 +512,31 @@ func _draw_bld(ci: CanvasItem) -> void:
 	# the gate to Uptown
 	for g in G.gates:
 		var gx: float = g.x
+		if _chunk(gx) != k:
+			continue
 		var d = G.DISTRICTS[g.lvl]
 		if G.save.cityLevel < g.lvl:
 			Art.rr(ci, gx - 82, gy - 74, 14, 80, 4, Color("#55607a"))
 			Art.rr(ci, gx + 68, gy - 74, 14, 80, 4, Color("#55607a"))
-			for k in 6:
-				ci.draw_rect(Rect2(gx - 72 + k * 24, gy - 62, 24.5, 20), Color("#ff5a5a") if k % 2 == 0 else Color.WHITE)
+			for j in 6:
+				ci.draw_rect(Rect2(gx - 72 + j * 24, gy - 62, 24.5, 20), Color("#ff5a5a") if j % 2 == 0 else Color.WHITE)
 			Art.rr(ci, gx - 4, gy - 150, 8, 90, 3, Color("#55607a"))
 			Art.sign_board(ci, gx, gy - 166, "🔒 %s  %d 🪙" % [d.name, d.cost])
 		else:
 			Art.rr(ci, gx - 4, gy - 110, 8, 114, 3, Color("#8d6748"))
 			Art.sign_board(ci, gx, gy - 118, "%s %s ➡" % [d.icon, d.name])
-	Art.rr(ci, G.sign_x - 4, gy - 110, 8, 114, 3, Color("#8d6748"))
-	Art.sign_board(ci, G.sign_x, gy - 118, "✈️ New cities coming soon!")
+	if _chunk(G.sign_x) == k:
+		Art.rr(ci, G.sign_x - 4, gy - 110, 8, 114, 3, Color("#8d6748"))
+		Art.sign_board(ci, G.sign_x, gy - 118, "✈️ New cities coming soon!")
 
 
-func _draw_lights(ci: CanvasItem) -> void:
+## Window and lamp glow at night, in stretches like the buildings (see CHUNK).
+func _draw_lights(ci: CanvasItem, k: int) -> void:
 	for b in G.places:
-		if not G.place_locked(b):
+		if not G.place_locked(b) and _chunk(b.x) == k:
 			Art.draw_place_lights(ci, b)
 	for i in G.lamps.size():
-		if i % 2 == 0:
+		if i % 2 == 0 and _chunk(G.lamps[i]) == k:
 			var x = G.lamps[i]
 			Art.circ(ci, x, G.GY - 148, 70, Color(1, 0.9, 0.5, 0.1))
 			Art.circ(ci, x, G.GY - 148, 28, Color(1, 0.9, 0.5, 0.25))

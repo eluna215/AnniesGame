@@ -309,6 +309,7 @@ func _build_hud() -> void:
 
 	actions = HBoxContainer.new()
 	actions.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	actions.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	actions.offset_left = -640
 	actions.offset_top = -78
 	actions.offset_right = -16
@@ -1855,8 +1856,11 @@ func home_store(tab: String) -> void:
 	if tab == "furn":
 		for id in G.FURN:
 			var d = G.FURN[id]
-			var yoff = 230.0 if d.layer == 1 else 100.0
-			var pic = mk_pic(Vector2(130, 108), func(ci): Art.draw_furn(ci, id, Art.xf(65, yoff, 0.58)))
+			var pic = mk_pic(Vector2(130, 108), func(ci):
+				Art.rr(ci, 2, 2, 126, 103, 8, Color("#f6ebdc"))
+				Art.rr(ci, 2, 90, 126, 15, 5, Color("#dbc2a5"))
+				var yoff = 184.0 if d.layer == 1 else 96.0
+				Art.draw_furn(ci, id, Art.xf(65, yoff, 0.49)))
 			var b: Button
 			if G.save.furn.has(id):
 				b = mk_btn("✔ Yours", Color.WHITE, Callable(), 17)

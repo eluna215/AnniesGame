@@ -2,6 +2,7 @@ extends Node2D
 ## Inside the player's home: walk around, decorate, play with the pet, sleep.
 
 const Art = preload("res://scripts/draw/art.gd")
+const KitchenMenu = preload("res://scripts/ui/kitchen_menu.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
 
@@ -179,6 +180,7 @@ func _actions() -> void:
 		])
 		return
 	main.ui.set_actions("home", [
+		["🍳 Kitchen", func(): KitchenMenu.open(main.ui)],
 		["🔨 Decorate", func(): set_edit(true)],
 		["📒 Scrapbook", func(): main.ui.scrapbook()],
 		["🛏️ Sleep", func(): main.sleep()],
@@ -649,10 +651,15 @@ func _draw_room(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(-3000, -3000, rw + 6000, 6000), Color("#3d3d5c"))
 	ci.draw_rect(Rect2(0, -3000, rw, 3000 + FY), wall)
 	ci.draw_rect(Rect2(0, FY - 70, rw, 70), wall.darkened(0.08))
+	for x in range(18, int(rw), 62):
+		ci.draw_rect(Rect2(x, FY - 69, 4, 67), wall.darkened(0.14))
 	ci.draw_rect(Rect2(0, FY - 74, rw, 5), Color(1, 1, 1, 0.6))
 	ci.draw_rect(Rect2(0, FY, rw, 3000), floor_c)
-	for i in range(1, int(rw / 90.0) + 1):
-		ci.draw_rect(Rect2(i * 90.0, FY, 3, 3000), floor_c.darkened(0.12))
+	for row in 10:
+		var y = FY + row * 32
+		ci.draw_rect(Rect2(0, y, rw, 2), floor_c.darkened(0.13))
+		for x in range(80 + (row % 2) * 100, int(rw), 200):
+			ci.draw_rect(Rect2(x, y, 2, 32), floor_c.darkened(0.13))
 	ci.draw_rect(Rect2(0, FY, rw, 6), floor_c.darkened(0.22))
 
 	# windows that show the time of day
@@ -671,6 +678,16 @@ func _draw_room(ci: CanvasItem) -> void:
 			Art.ell(ci, wx + 14, 176, 24, 9, Color(1, 1, 1, 0.9))
 		ci.draw_rect(Rect2(wx - 3, 106, 6, 108), Color.WHITE)
 		ci.draw_rect(Rect2(wx - 54, 157, 108, 6), Color.WHITE)
+		Art.rr(ci, wx - 72, 219, 144, 9, 3, Color("#ce9a6f"))
+		Art.rr(ci, wx - 74, 217, 148, 5, 2, Color("#fff3db"))
+		var linen = wall.lerp(Color("#ba7469"), 0.64)
+		Art.rr(ci, wx - 78, 88, 156, 6, 3, Color("#927157"))
+		for side in [-1, 1]:
+			var edge = wx + side * 67
+			Art.polyf(ci, [edge, 94, edge - side * 33, 94, edge - side * 10, 152,
+				edge - side * 16, 193, edge + side * 3, 190], linen)
+			Art.line(ci, edge - side * 4, 98, edge - side * 6, 145, linen.lightened(0.23), 3)
+			Art.line(ci, edge, 151, edge - side * 10, 153, Color("#ffe5aa"), 4)
 		wx += 440.0
 	if visit == null and not edit:
 		Art.line(ci, PINWHEEL_POS.x, PINWHEEL_POS.y, PINWHEEL_POS.x, 217, Color("#a46b50"), 5)
@@ -680,6 +697,13 @@ func _draw_room(ci: CanvasItem) -> void:
 	Art.rr(ci, 40, FY - 152, 100, 152, 4, Color("#8d6748"))
 	Art.dome(ci, 90, FY - 138, 38, Color("#a9805c"))
 	Art.rr(ci, 52, FY - 140, 76, 140, 4, Color("#a9805c"))
+	Art.dome(ci, 90, FY - 135, 28, Color("#b8dfe4"))
+	Art.rr(ci, 62, FY - 136, 56, 30, 2, Color("#b8dfe4"))
+	ci.draw_rect(Rect2(88, FY - 162, 4, 56), Color("#8d6748"))
+	ci.draw_rect(Rect2(62, FY - 137, 56, 4), Color("#8d6748"))
+	for panel_x in [60, 93]:
+		Art.rr(ci, panel_x, FY - 57, 27, 46, 3, Color("#8d6748"))
+		Art.rr(ci, panel_x + 3, FY - 54, 21, 40, 2, Color("#b88c65"))
 	Art.circ(ci, 118, FY - 70, 5, Color("#ffd93d"))
 	Art.sign_board(ci, 90, FY - 226, "🚪 Town", 15)
 	if _lamp_on and visit == null:

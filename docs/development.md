@@ -26,6 +26,7 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`world/city.gd`](../scripts/world/city.gd) | The street, day and night, townspeople, cars, gates, and ribbon cuttings |
 | [`world/home.gd`](../scripts/world/home.gd) | Inside the home (and neighbors' homes), decorate mode |
 | [`world/pet_fetch.gd`](../scripts/world/pet_fetch.gd) | Fetch round phases, ball path, and the pet's chase and return |
+| [`world/pet_bowl.gd`](../scripts/world/pet_bowl.gd) | Food bowl art and fill interaction bounds |
 | [`world/kitchen_props.gd`](../scripts/world/kitchen_props.gd) | Bounded kitchen state, moving food, and recipes |
 | [`world/portable_prop.gd`](../scripts/world/portable_prop.gd) | Save validation, hit testing, and drawing for the portable teddy |
 | [`world/kitchen_room.gd`](../scripts/world/kitchen_room.gd) | Kitchen drawing, hit testing, and tap, mouse, and touch interactions |
@@ -115,7 +116,7 @@ The flow test uses a fixed frame rate so timing-sensitive checks run consistentl
 
 ```sh
 godot --headless --fixed-fps 60 --path . -- --flow  # runs the automated play-through
-godot --headless --fixed-fps 60 --path . -- --flow=features  # runs settings, kitchen, tray, portable prop, grooming, and fetch checks
+godot --headless --fixed-fps 60 --path . -- --flow=features  # runs settings, kitchen, tray, portable prop, and pet activity checks
 godot --path . -- --shot=city     # saves a picture of one screen into shots/
 godot --path . -- --perf          # how long a frame takes in the street and a mini game (--perf=parts: which layer costs most)
 godot --path . -- --mphost        # play-together test: start this one first...

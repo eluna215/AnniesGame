@@ -109,6 +109,9 @@ func _shot(name: String) -> void:
 			main.ui.close()
 			main.go("home")
 			main.home._start_fetch()
+		"pet_bowl":
+			main.ui.close()
+			main.go("home")
 		"decorate":
 			main.start_city()
 			main.go("home")

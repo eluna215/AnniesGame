@@ -26,6 +26,8 @@ At your own home, tap **Groom pet** above the pet walking with you, or press **B
 
 Choose **Fetch** next to **Groom pet**, then tap the floor to throw the ball. On a keyboard, press **F** to start and **F** again to throw. Your pet runs after the ball and brings it back. Completed rounds give your pet a happiness boost and save automatically.
 
+Tap **Fill bowl** or the food bowl itself at home. Your active pet comes over to eat and gains happiness. Filling the bowl is free, and the game saves both a filled bowl and the result of a finished meal.
+
 ## What's in the game
 
 - Character creator with up to 6 characters: 14 hairstyles, 7 eyes, 7 mouths, cheek marks, 11 tops, 6 bottoms, 16 hats, 8 glasses and 9 extras (backpack, cape, wings, balloon...)

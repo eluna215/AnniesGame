@@ -13,6 +13,7 @@ func run(arg: String) -> void:
 		await _flow_pet_brushing()
 		await _flow_pet_bathing()
 		await _flow_pet_fetch()
+		await _flow_pet_feeding()
 		print("FLOW DONE")
 		get_tree().quit()
 	else:
@@ -568,6 +569,7 @@ func _flow() -> void:
 	await _flow_pet_brushing()
 	await _flow_pet_bathing()
 	await _flow_pet_fetch()
+	await _flow_pet_feeding()
 	print("FLOW DONE")
 	get_tree().quit()
 
@@ -1046,6 +1048,56 @@ func _play_fetch_round() -> void:
 		if not home.fetch.active():
 			break
 		await _wait(0.05)
+
+
+func _flow_pet_feeding() -> void:
+	_demo_save()
+	var old_path = G.save_path
+	G.save_path = "user://flow_pet_feeding_%s.dat" % Time.get_ticks_usec()
+	var existing_pet = {"type": "cat", "name": "Peach", "color": "#fff4d5", "acc": "bow",
+		"happy": 61, "brushed_day": G.save.day, "bathed_day": G.save.day, "fetch_rounds": 2}
+	var legacy = G.save.duplicate(true)
+	legacy.erase("pet_bowl_full")
+	legacy.pets.append(existing_pet.duplicate())
+	legacy.activePet = 1
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	G.no_save = false
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	var home = main.home
+	_check("an older saved pet starts with an empty food bowl", home._can_use_bowl()
+		and not G.save.pet_bowl_full and G.my_pet() == existing_pet)
+	var bowl: Vector2 = home._bowl_center()
+	var button: Rect2 = home.PetBowl.fill_button(bowl)
+	await _click_at(home.world.get_global_transform_with_canvas() * button.get_center())
+	await _click_at(home.world.get_global_transform_with_canvas() * bowl)
+	_check("the bowl fills once and the pet gets its reward only after eating", G.save.pet_bowl_full
+		and G.my_pet() == existing_pet)
+	main.go("city")
+	G.load_game()
+	_check("a filled bowl survives leaving home and reloading", G.save.pet_bowl_full and G.my_pet() == existing_pet)
+	main.go("home")
+	for _attempt in range(80):
+		if not G.save.pet_bowl_full:
+			break
+		await _wait(0.05)
+	_check("the pet walks to the bowl, eats, and gains happiness", not G.save.pet_bowl_full
+		and absf(home.pet_x - bowl.x) < 40.0 and G.my_pet().happy == 71)
+	G.load_game()
+	var expected = existing_pet.duplicate()
+	expected.happy = 71
+	expected["fed_day"] = G.save.day
+	_check("reloading restores the empty bowl and the active pet's meal and earlier activities",
+		not G.save.pet_bowl_full and G.my_pet() == expected and G.save.activePet == 1)
+	_check("feeding leaves coins and the other pet unchanged", G.save.coins == legacy.coins and G.save.pets[0] == legacy.pets[0])
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.save_path = old_path
+	_demo_save()
 
 
 func _drag_at(start: Vector2, finish: Vector2) -> void:

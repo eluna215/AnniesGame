@@ -506,7 +506,7 @@ func new_save() -> Dictionary:
 		"home": {"type": "apartment", "wall": "#ffe6b3", "floor": "#d19a66",
 			"items": [{"id": "bed", "x": 360.0}, {"id": "lamp", "x": 560.0}]},
 		"homes": {"apartment": true},
-		"pets": [], "activePet": 0,
+		"pets": [], "activePet": 0, "pet_bowl_full": false,
 		"clock": 480.0, "day": 1, "cityLevel": 1, "jobs": 0, "gifts": {}, "sound": true,
 		"play_mode": "challenge", "music": true, "effects": true,
 		"kitchen": KitchenProps.empty(),
@@ -536,6 +536,8 @@ func _prepare_save(data: Dictionary) -> Dictionary:
 		prepared.character_places.append("home" if typeof(location) == TYPE_STRING and location == "home" else "city")
 	prepared.kitchen = KitchenProps.prepare(prepared.kitchen)
 	prepared.portable_prop = PortableProp.prepare(prepared.portable_prop, mini(prepared.chars.size(), MAX_CHARS), world_w)
+	if typeof(prepared.pet_bowl_full) != TYPE_BOOL:
+		prepared.pet_bowl_full = false
 	if typeof(prepared.needs) == TYPE_DICTIONARY:
 		for key in needs:
 			var value = prepared.needs.get(key)
@@ -705,6 +707,24 @@ func my_pet() -> Dictionary:
 	if save.pets.is_empty():
 		return {}
 	return save.pets[clampi(save.activePet, 0, save.pets.size() - 1)]
+
+
+func fill_pet_bowl() -> bool:
+	if save.pet_bowl_full or my_pet().is_empty():
+		return false
+	save.pet_bowl_full = true
+	save_game()
+	return true
+
+
+func finish_pet_meal(pet: Dictionary) -> bool:
+	if not save.pet_bowl_full or not _reward_active_pet(pet, 10):
+		return false
+	save.pet_bowl_full = false
+	pet["fed_day"] = save.day
+	save_game()
+	changed.emit()
+	return true
 
 
 const PET_GROOMING := {

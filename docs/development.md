@@ -25,15 +25,20 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | **[`scripts/world/`](../scripts/world/)** | **The places you walk around in** |
 | [`world/city.gd`](../scripts/world/city.gd) | The street, day and night, townspeople, cars, gates, and ribbon cuttings |
 | [`world/home.gd`](../scripts/world/home.gd) | Inside the home (and neighbors' homes), decorate mode |
+| [`world/kitchen_props.gd`](../scripts/world/kitchen_props.gd) | Bounded kitchen state, moving food, and recipes |
+| [`world/kitchen_room.gd`](../scripts/world/kitchen_room.gd) | Kitchen drawing, hit testing, and tap, mouse, and touch interactions |
 | [`world/mall.gd`](../scripts/world/mall.gd) | Inside the mall: shops, vending machines, arcade |
 | **[`scripts/ui/`](../scripts/ui/)** | **Menus** |
 | [`ui/ui.gd`](../scripts/ui/ui.gd) | HUD, modal panels, common buttons and labels, and the decoration tray |
 | [`ui/menus.gd`](../scripts/ui/menus.gd) | Title, town map, help, goals, venue menus, and mini-game instructions and results |
 | [`ui/shops.gd`](../scripts/ui/shops.gd) | Clothes shop, home store, pet shop, coin shop, and vending machines |
 | [`ui/character_creator.gd`](../scripts/ui/character_creator.gd) | Character selection, creation, and editing |
+| [`ui/character_tray.gd`](../scripts/ui/character_tray.gd) | Move saved characters between home and the street |
 | [`ui/online_menus.gd`](../scripts/ui/online_menus.gd) | Friends, multiplayer invitations, and profiles |
 | [`ui/library.gd`](../scripts/ui/library.gd) | Book shelf, book pages, and read-aloud controls |
 | [`ui/art_class.gd`](../scripts/ui/art_class.gd) | Art class menus, saving pictures, and the scrapbook |
+| [`ui/parent_settings.gd`](../scripts/ui/parent_settings.gd) | Grown-up gate, play mode, audio, motion, and online settings |
+| [`ui/kitchen_menu.gd`](../scripts/ui/kitchen_menu.gd) | Kitchen panel, undo, and reset confirmation |
 | [`ui/books.gd`](../scripts/ui/books.gd) | The library's twelve stories |
 | **[`scripts/minigames/`](../scripts/minigames/)** | **Jobs, classes and arcade games** |
 | [`minigames/mini.gd`](../scripts/minigames/mini.gd) | Runs the mini-game clock, updates the score bar, handles input, and pays out coins |
@@ -107,6 +112,7 @@ The flow test uses a fixed frame rate so timing-sensitive checks run consistentl
 
 ```sh
 godot --headless --fixed-fps 60 --path . -- --flow  # runs the automated play-through
+godot --headless --fixed-fps 60 --path . -- --flow=features  # runs settings, kitchen, and character tray checks
 godot --path . -- --shot=city     # saves a picture of one screen into shots/
 godot --path . -- --perf          # how long a frame takes in the street and a mini game (--perf=parts: which layer costs most)
 godot --path . -- --mphost        # play-together test: start this one first...

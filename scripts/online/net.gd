@@ -180,7 +180,7 @@ static func local_ip() -> String:
 # --- Start and stop ---
 
 func host() -> bool:
-	if OS.has_feature("web"):
+	if not G.online_allowed() or OS.has_feature("web"):
 		return false   # a browser cannot host a same-Wi-Fi game
 	leave()
 	var peer = ENetMultiplayerPeer.new()
@@ -199,6 +199,8 @@ func host() -> bool:
 
 ## Connect to the online server. room = "" opens a new room, otherwise enters that room.
 func _go_online(room: String) -> bool:
+	if not G.online_allowed():
+		return false
 	var url = server_url()
 	if url == "":
 		G.say("Online play needs a server address first. Ask a grown-up!")
@@ -222,6 +224,8 @@ func host_online() -> bool:
 
 
 func join(text: String) -> bool:
+	if not G.online_allowed():
+		return false
 	# online room codes are 7 letters; same-Wi-Fi codes are 6 or 9
 	if letters(text).length() == ROOM_LEN:
 		return _go_online(letters(text))

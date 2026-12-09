@@ -10,6 +10,7 @@ const CharacterCreator = preload("res://scripts/ui/character_creator.gd")
 const OnlineMenus = preload("res://scripts/ui/online_menus.gd")
 const Library = preload("res://scripts/ui/library.gd")
 const ArtClass = preload("res://scripts/ui/art_class.gd")
+const ParentSettings = preload("res://scripts/ui/parent_settings.gd")
 
 const YELLOW := Color("#ffd93d")
 const GREEN := Color("#6bcb77")
@@ -27,6 +28,7 @@ var characters: CharacterCreator
 var online: OnlineMenus
 var library: Library
 var art_class: ArtClass
+var settings: ParentSettings
 
 var root: Control
 var hud: Control
@@ -175,6 +177,8 @@ func card(pic: Control, title: String, btns: Array, width := 150.0) -> PanelCont
 # --- HUD ---
 
 func _ready() -> void:
+	settings = ParentSettings.new(self)
+	add_child(settings)
 	menus = Menus.new(self)
 	add_child(menus)
 	shops = Shops.new(self)
@@ -261,7 +265,9 @@ func _build_hud() -> void:
 		refresh()
 		if _screen == "friends":
 			online.friends_screen())
-	top.add_child(mk_btn("👤", Color.WHITE, func(): characters.char_select(true), 20, Vector2(48, 46)))
+	var character_btn = mk_btn("👤", Color.WHITE, main.character_menu, 20, Vector2(48, 46))
+	character_btn.tooltip_text = "Character tray"
+	top.add_child(character_btn)
 	top.add_child(mk_btn("❓", Color.WHITE, menus.help, 20, Vector2(48, 46)))
 	sound_btn = mk_btn("🔊", Color.WHITE, _toggle_sound, 20, Vector2(48, 46))
 	top.add_child(sound_btn)
@@ -271,7 +277,7 @@ func _build_hud() -> void:
 
 	actions = HBoxContainer.new()
 	actions.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	actions.offset_left = -640
+	actions.offset_left = -744
 	actions.offset_top = -78
 	actions.offset_right = -16
 	actions.offset_bottom = -18
@@ -314,6 +320,9 @@ func _arrow(text: String, x: float, dir: int) -> Button:
 
 
 func _draw_needs(ci: CanvasItem) -> void:
+	if G.is_relaxed():
+		Art.txt(ci, "🌿 Relaxed", 102, 15, 20, INK)
+		return
 	var keys = ["food", "sleep", "fun"]
 	for i in 3:
 		var v = G.need(keys[i]) / 100.0
@@ -327,7 +336,7 @@ func _draw_needs(ci: CanvasItem) -> void:
 func _toggle_sound() -> void:
 	G.save.sound = not G.save.get("sound", true)
 	G.save_game()
-	refresh()
+	G.changed.emit()
 
 
 func set_mode(m: String) -> void:
@@ -346,6 +355,7 @@ func refresh() -> void:
 	var left = G.goals_left()
 	goals_btn.text = "⭐ %d" % left if left > 0 else "⭐ ✔"
 	friends_btn.text = "👫 %d" % (Net.friends.size() + 1) if Net.online else "👫"
+	friends_btn.visible = G.online_allowed()
 	_style_btn(friends_btn, GREEN if Net.online else Color.WHITE)
 
 
@@ -370,15 +380,23 @@ func show_toast(msg: String) -> void:
 	toasts.add_child(pc)
 	var tw = create_tween()
 	tw.tween_interval(1.8)
-	tw.tween_property(pc, "modulate:a", 0.0, 0.4)
+	if not reduced_motion():
+		tw.tween_property(pc, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(pc.queue_free)
 
 
 func fade(cb: Callable) -> void:
+	if reduced_motion():
+		cb.call()
+		return
 	var tw = create_tween()
 	tw.tween_property(fade_rect, "color:a", 1.0, 0.18)
 	tw.tween_callback(cb)
 	tw.tween_property(fade_rect, "color:a", 0.0, 0.25)
+
+
+func reduced_motion() -> bool:
+	return G.reduced_motion()
 
 
 # --- Menu frame ---

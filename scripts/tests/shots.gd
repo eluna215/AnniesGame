@@ -81,6 +81,19 @@ func _shot(name: String) -> void:
 		"home":
 			main.start_city()
 			main.go("home")
+		"kitchen":
+			main.go("home")
+			G.save.kitchen.plate = ["sandwich"]
+			G.save.kitchen.blender = ["smoothie"]
+			G.save.kitchen.oven = ["cake"]
+			main.open_kitchen()
+			main.ui.modal.find_child("KitchenRoom", true, false).storage = "fridge"
+		"settings":
+			main.ui.settings.screen(main.ui.menus.title_screen)
+		"character_tray":
+			main.start_city()
+			G.remember_character_place(1, "home")
+			main.character_menu()
 		"decorate":
 			main.start_city()
 			main.go("home")

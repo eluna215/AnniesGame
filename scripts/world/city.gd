@@ -140,7 +140,8 @@ func _process(dt: float) -> void:
 	var controlling = not title_mode and not G.modal
 
 	if title_mode:
-		cam = (sin(t * 0.12) * 0.5 + 0.5) * max(0.0, G.gate_x - vw - 60.0)
+		var pan = 0.0 if G.reduced_motion() else sin(t * 0.12)
+		cam = (pan * 0.5 + 0.5) * max(0.0, G.gate_x - vw - 60.0)
 	elif cer != null:
 		_ceremony(dt)
 	else:
@@ -309,12 +310,13 @@ func _process(dt: float) -> void:
 	var gn = clamp((night - 0.6) / 0.4, 0.0, 1.0)
 	ghosts_c.visible = gn > 0.0
 	if ghosts_c.visible:
-		for g in ghosts:
-			g.x += g.v * dt
-			if g.x > G.world_w + 100.0:
-				g.x = -100.0
-			elif g.x < -100.0:
-				g.x = G.world_w + 100.0
+		if not G.reduced_motion():
+			for g in ghosts:
+				g.x += g.v * dt
+				if g.x > G.world_w + 100.0:
+					g.x = -100.0
+				elif g.x < -100.0:
+					g.x = G.world_w + 100.0
 		ghosts_c.modulate = Color(1, 1, 1, gn)
 		ghosts_c.queue_redraw()
 	disco.visible = night > 0.3
@@ -546,20 +548,22 @@ func _draw_lights(ci: CanvasItem, k: int) -> void:
 
 func _draw_ghosts(ci: CanvasItem) -> void:
 	for g in ghosts:
-		Art.draw_ghost(ci, g.x, g.y + sin(t * 1.5 + g.ph) * 14.0, g.s, 1.0, sign(g.v))
+		var bob = 0.0 if G.reduced_motion() else sin(t * 1.5 + g.ph) * 14.0
+		Art.draw_ghost(ci, g.x, g.y + bob, g.s, 1.0, sign(g.v))
 
 
 func _draw_disco(ci: CanvasItem) -> void:
 	var gy = G.GY
+	var effect_t = 0.0 if G.reduced_motion() else t
 	for k in 4:
-		var a = sin(t * 1.2 + k * 1.7) * 150.0
-		var c = Color.from_hsv(fposmod(k * 0.25 + t * 0.1, 1.0), 0.6, 1.0)
+		var a = sin(effect_t * 1.2 + k * 1.7) * 150.0
+		var c = Color.from_hsv(fposmod(k * 0.25 + effect_t * 0.1, 1.0), 0.6, 1.0)
 		Art.polyf(ci, [dance_x, gy - 166, dance_x + a - 44, gy + 8, dance_x + a + 44, gy + 8], Color(c, 0.16))
 	Art.ell(ci, dance_x, gy - 6, 200, 28, Color(1, 0.6, 0.9, 0.14))
 	for k in 8:
-		Art.rr(ci, dance_x - 160 + k * 40, gy - 18, 36, 20, 4, Color.from_hsv(fposmod(t * 0.25 + k * 0.125, 1.0), 0.75, 1.0))
+		Art.rr(ci, dance_x - 160 + k * 40, gy - 18, 36, 20, 4, Color.from_hsv(fposmod(effect_t * 0.25 + k * 0.125, 1.0), 0.75, 1.0))
 	Art.circ(ci, dance_x, gy - 166, 32, Color(1, 1, 1, 0.22))
-	Art.star(ci, dance_x + 10, gy - 174, 7 + sin(t * 6.0) * 3.0, Color.WHITE, 4)
+	Art.star(ci, dance_x + 10, gy - 174, 7 + sin(effect_t * 6.0) * 3.0, Color.WHITE, 4)
 
 
 func _draw_over(ci: CanvasItem) -> void:
@@ -651,6 +655,8 @@ func cut_ribbon() -> void:
 	var gy = G.GY
 	for c in cer.crowd:
 		c.n.say_t = 0.0
+	if G.reduced_motion():
+		return
 	for i in 110:
 		cer.conf.append({"p": Vector2(cer.x + randf_range(-380.0, 300.0), gy - randf_range(250.0, 520.0)),
 			"v": Vector2(randf_range(-40.0, 40.0), randf_range(60.0, 170.0)), "c": Color(CONFETTI.pick_random()), "ph": randf() * 6.0})
@@ -700,7 +706,7 @@ func _ceremony(dt: float) -> void:
 			n.x = move_toward(n.x, c.spot, 240.0 * dt)
 			n.walk += dt * 9.0
 			n.a.pose(n.walk, d)
-		elif after >= 0.0:
+		elif after >= 0.0 and not G.reduced_motion():
 			up = abs(sin(cer.t * 7.0 + k * 1.3)) * 24.0
 			n.a.pose(cer.t * 9.0 + k, 1.0)
 		else:
@@ -708,7 +714,7 @@ func _ceremony(dt: float) -> void:
 		n.say_t = max(0.0, n.say_t - dt)
 		n.a.position = Vector2(n.x, G.GY + n.lane - up)
 	if after >= 0.0:
-		hop = abs(sin(after * 7.0)) * 30.0 if after < 3.6 else 0.0
+		hop = abs(sin(after * 7.0)) * 30.0 if after < 3.6 and not G.reduced_motion() else 0.0
 		# the cheers come one after another, and a second fanfare follows the first
 		# (people standing far apart take turns, so the speech bubbles do not pile up)
 		while after > cer.pops * 0.5 and after < 4.4 and not cer.crowd.is_empty():
@@ -773,7 +779,7 @@ func _draw_ceremony(ci: CanvasItem) -> void:
 			ci.draw_arc(Vector2(sx, sy) - dir * 26.0, 10.0, 0.0, TAU, 16, Color("#9b5de5"), 5.0, true)
 		Art.circ(ci, sx, sy, 4, Color("#55607a"))
 	# balloons float up from the crowd, and confetti rains down
-	if after >= 0.0:
+	if after >= 0.0 and not G.reduced_motion():
 		for k in cer.crowd.size():
 			var bx = cer.crowd[k].n.x + 18.0 + sin(cer.t * 1.5 + k) * 10.0
 			var by2 = gy - 150.0 - after * (46.0 + k * 9.0)

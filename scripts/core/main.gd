@@ -7,6 +7,8 @@ const Home = preload("res://scripts/world/home.gd")
 const Mini = preload("res://scripts/minigames/mini.gd")
 const Mall = preload("res://scripts/world/mall.gd")
 const UI = preload("res://scripts/ui/ui.gd")
+const KitchenMenu = preload("res://scripts/ui/kitchen_menu.gd")
+const CharacterTray = preload("res://scripts/ui/character_tray.gd")
 const WebHost = preload("res://scripts/online/webhost.gd")
 
 var city
@@ -77,18 +79,19 @@ func _process(dt: float) -> void:
 		if G.save.clock >= 1440.0:
 			G.save.clock -= 1440.0
 			G.save.day += 1
-		# the character slowly gets hungry, sleepy and bored
-		var nd = G.save.needs
-		nd.food = max(0.0, nd.food - mins * 0.05)
-		nd.sleep = max(0.0, nd.sleep - mins * (0.07 if G.is_night() else 0.04))
-		nd.fun = max(0.0, nd.fun - mins * 0.06)
-		if not G.modal:
-			for k in ["food", "sleep", "fun"]:
-				if nd[k] < 25.0 and not warned.has(k):
-					warned[k] = true
-					G.say(G.NEED_SAY[k])
-				elif nd[k] > 40.0:
-					warned.erase(k)
+		if not G.is_relaxed():
+			# the character slowly gets hungry, sleepy and bored
+			var nd = G.save.needs
+			nd.food = max(0.0, nd.food - mins * 0.05)
+			nd.sleep = max(0.0, nd.sleep - mins * (0.07 if G.is_night() else 0.04))
+			nd.fun = max(0.0, nd.fun - mins * 0.06)
+			if not G.modal:
+				for k in ["food", "sleep", "fun"]:
+					if nd[k] < 25.0 and not warned.has(k):
+						warned[k] = true
+						G.say(G.NEED_SAY[k])
+					elif nd[k] > 40.0:
+						warned.erase(k)
 	tick += dt
 	if tick > 0.5:
 		tick = 0.0
@@ -124,8 +127,11 @@ func go(s: String, fresh := true) -> void:
 	Snd.mode = "mini" if s == "mini" else ("menu" if s == "title" else "city")
 	if s == "city":
 		city.refresh_all()
+		G.remember_character_place(G.save.active, "city")
 	elif s == "home":
 		home.enter(_visit, _visit_place)
+		if _visit == null:
+			G.remember_character_place(G.save.active, "home")
 		_visit = null
 		_visit_place = "home"
 	elif s == "mall":
@@ -137,6 +143,8 @@ func go(s: String, fresh := true) -> void:
 func refresh_all() -> void:
 	city.refresh_all()
 	mall.refresh_all()
+	if scene == "home":
+		home.refresh_character()
 
 
 # --- Flow ---
@@ -155,6 +163,37 @@ func start_city() -> void:
 		G.save["seenHelp"] = true
 		G.save_game()
 		ui.menus.help()
+
+
+func character_menu() -> void:
+	if scene == "city" or (scene == "home" and home.visit == null):
+		CharacterTray.open(ui)
+	else:
+		ui.characters.char_select(true)
+
+
+func move_character(index: int, destination: String) -> void:
+	if index < 0 or index >= G.save.chars.size() or destination not in ["home", "city"]:
+		return
+	var came_from_home = scene == "home" or G.character_place(index) == "home"
+	G.save.active = index
+	if destination == "home":
+		ui.close()
+		if scene == "home" and home.visit == null:
+			home.refresh_character()
+			G.remember_character_place(index, "home")
+			G.changed.emit()
+		else:
+			go("home")
+	else:
+		if came_from_home:
+			var door = home.place_id if scene == "home" else "home"
+			city.px = G.place(door).x
+			city.pet_x = city.px - 70.0
+		city.target = null
+		city.enter = null
+		start_city()
+	G.save_game()
 
 
 func open_place(b: Dictionary) -> void:
@@ -179,6 +218,11 @@ func leave_mall() -> void:
 		go("city")
 		city.px = G.place("mall").x
 		city.pet_x = city.px - 70.0)
+
+
+func open_kitchen() -> void:
+	if scene == "home" and home.visit == null:
+		KitchenMenu.open(ui)
 
 
 func eat_meal() -> void:

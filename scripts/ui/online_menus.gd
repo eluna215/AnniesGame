@@ -35,6 +35,8 @@ func _code_key(k: String) -> void:
 
 
 func friends_screen() -> void:
+	if not G.online_allowed():
+		return
 	var v = ui.open("👫 Play together", true, Vector2.ZERO, "friends")
 	if Net.joining:
 		v.add_child(ui.mk_lbl("Looking for the game...", 22, ui.INK, 420.0))
@@ -224,6 +226,8 @@ func _prof_go() -> void:
 
 
 func profile_screen() -> void:
+	if not G.online_allowed():
+		return
 	var v = ui.open("☁️ My profile", false, Vector2.ZERO, "profile")
 	v.add_theme_constant_override("separation", 8)
 	var tabs = ui.hbox(8)

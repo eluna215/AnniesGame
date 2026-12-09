@@ -63,9 +63,7 @@ func char_select(from_city: bool) -> void:
 		row.add_child(ui.mk_btn("✏️", Color.WHITE, func(): creator(i, func(): char_select(from_city)), 16, Vector2(48, 40)))
 		row.add_child(ui.mk_btn("🗑️", Color.WHITE, func(): _delete_char(i, from_city), 16, Vector2(48, 40)))
 		var play_b = ui.mk_btn("▶ Play", ui.GREEN, func():
-			G.save.active = i
-			G.save_game()
-			ui.main.start_city(), 20)
+			ui.main.move_character(i, G.character_place(i)), 20)
 		f.add_child(ui.card(pic, c.name, [play_b, row], 150.0))
 	if chars.size() < G.MAX_CHARS:
 		var pic = ui.mk_pic(Vector2(130, 150), func(ci): Art.txt(ci, "➕", 65, 75, 54, Color.WHITE))
@@ -75,9 +73,7 @@ func char_select(from_city: bool) -> void:
 func _delete_char(i: int, from_city: bool) -> void:
 	var nm = G.save.chars[i].name
 	ui.confirm("Say goodbye to %s?" % nm, "🗑️ Delete", func():
-		G.save.chars.remove_at(i)
-		G.save.active = 0
-		G.save_game()
+		G.remove_character(i)
 		if G.save.chars.is_empty():
 			creator(-1, func(): ui.main.start_city())
 		else:

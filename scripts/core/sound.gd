@@ -21,10 +21,17 @@ func _ready() -> void:
 		var p = AudioStreamPlayer.new()
 		add_child(p)
 		players.append(p)
+	G.changed.connect(_stop_muted)
 
 
-func _on() -> bool:
-	return G.save.get("sound", true)
+func _stop_muted() -> void:
+	var music = G.audio_enabled("music")
+	var effects = G.audio_enabled("effects")
+	if music and effects:
+		return
+	for player in players:
+		if player.playing and not (music if player.get_meta("music", false) else effects):
+			player.stop()
 
 
 func midi(n: int) -> float:
@@ -57,13 +64,17 @@ func _make(freq: float, dur: float, kind: String, vol: float) -> AudioStreamWAV:
 
 
 func tone(freq: float, dur := 0.2, kind := "sine", vol := 0.3) -> void:
-	if not _on():
-		return
+	if G.audio_enabled("effects"):
+		_play(freq, dur, kind, vol, false)
+
+
+func _play(freq: float, dur: float, kind: String, vol: float, music: bool) -> void:
 	var key = "%d_%d_%s_%d" % [int(freq), int(dur * 100), kind, int(vol * 100)]
 	if not cache.has(key):
 		cache[key] = _make(freq, dur, kind, vol)
 	var p = players[idx]
 	idx = (idx + 1) % players.size()
+	p.set_meta("music", music)
 	p.stream = cache[key]
 	p.play()
 
@@ -73,6 +84,8 @@ func _later(delay: float, freq: float, dur: float, kind: String, vol: float) -> 
 
 
 func sfx(n: String) -> void:
+	if not G.audio_enabled("effects"):
+		return
 	match n:
 		"tap":
 			tone(620, 0.07, "tri", 0.25)
@@ -94,7 +107,7 @@ func sfx(n: String) -> void:
 
 
 func _process(dt: float) -> void:
-	if not _on():
+	if not G.audio_enabled("music"):
 		return
 	var night = mode != "mini" and G.daylight() < 0.3
 	var sd = 0.36 if night else (0.17 if mode == "mini" else 0.23)
@@ -107,7 +120,7 @@ func _process(dt: float) -> void:
 		var bass = NIGHT_BASS if night else DAY_BASS
 		var s = step % mel.size()
 		if mel[s] > 0:
-			tone(midi(mel[s]), 0.5 if night else 0.3, "sine" if night else "tri", 0.1)
+			_play(midi(mel[s]), 0.5 if night else 0.3, "sine" if night else "tri", 0.1, true)
 		if s % 4 == 0:
-			tone(midi(bass[(s / 4) % bass.size()]), 0.6, "sine", 0.12)
+			_play(midi(bass[(s / 4) % bass.size()]), 0.6, "sine", 0.12, true)
 		step += 1

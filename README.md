@@ -12,6 +12,14 @@ A side-scrolling city life game for kids, made with Godot 4.7.
 Controls: tap/click anywhere to walk there, or hold the ◀ ▶ buttons (arrow keys also work).
 Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the top to travel fast.
 
+Open **Grown-up settings** from the title screen or the town's **?** menu. **Relaxed play** pauses hunger, tiredness, and boredom, with steady walking speed and the happy job bonus. **Challenge** keeps the original needs system. Optional mini-games keep their own rules in either mode.
+
+The settings also have separate music and sound effects controls, a reduced-motion option, and a device-wide switch for multiplayer and online profiles. Switching online access off keeps the current save on the device and closes any active online session. Reopening an existing cloud profile loads its server copy.
+
+At your own home, tap **Kitchen** to cook for free. Open the fridge or cupboard and drag food to a station, or tap an ingredient and then tap its destination. Try milk and strawberry in the blender, bread and cheese on the plate, or batter in the oven. Share food with your character, undo a move, or reset the worktop. The kitchen saves as you play.
+
+Tap **👤** at home or on the street to open the **Character tray**. Choose **Home** or **Street** on a character's card to move them there and play as them. The game remembers where each character was, so you can pick up at home or on the street next time. Use **Edit characters** to create or change a character.
+
 ## What's in the game
 
 - Character creator with up to 6 characters: 14 hairstyles, 7 eyes, 7 mouths, cheek marks, 11 tops, 6 bottoms, 16 hats, 8 glasses and 9 extras (backpack, cape, wings, balloon...)

@@ -3,8 +3,16 @@ extends "res://scripts/tests/test_base.gd"
 ##   godot --path . -- --flow
 ## "FLOW ok" lines are checks that passed, "FLOW FAIL" lines need looking at.
 
-func run(_arg: String) -> void:
-	_flow()
+func run(arg: String) -> void:
+	if arg == "--flow=features":
+		_demo_save()
+		await _flow_settings()
+		await _flow_kitchen()
+		await _flow_character_tray()
+		print("FLOW DONE")
+		get_tree().quit()
+	else:
+		_flow()
 
 
 ## The whole play-through, from making a character to the last mini game.
@@ -549,8 +557,281 @@ func _flow() -> void:
 	main.ui.characters.cr_name.text = "Zoe"
 	await _click("✔ Done")
 	_check("made a third character and switched to it", G.save.chars.size() == 3 and G.me().name == "Zoe" and main.scene == "city")
+	await _flow_settings()
+	await _flow_kitchen()
+	await _flow_character_tray()
 	print("FLOW DONE")
 	get_tree().quit()
+
+
+func _flow_settings() -> void:
+	var old_save_path = G.save_path
+	var old_device_path = G.device_settings_path
+	var old_device = G.device_settings.duplicate()
+	var played_save = G.save.duplicate(true)
+	var suffix = str(Time.get_ticks_usec())
+	G.save_path = "user://flow_settings_%s.dat" % suffix
+	G.device_settings_path = "user://flow_settings_%s.cfg" % suffix
+	var fixture := preload("res://scripts/tests/fixtures/pre_settings_save.gd")
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(fixture.SAVE)
+	file.close()
+	G.load_game()
+	_check("legacy save keeps Challenge, progress, unknown fields, and the mute switch", not G.is_relaxed()
+		and G.save.coins == 287 and G.save.cityLevel == 2 and G.save.future_field.keep
+		and is_equal_approx(G.need("food"), 17.0) and not G.audio_enabled("music") and not G.audio_enabled("effects"))
+	var malformed = fixture.SAVE.duplicate(true)
+	malformed.merge({"play_mode": 8, "music": "false", "effects": [], "needs": {"food": "bad", "sleep": 140, "fun": -20, "extra": 4}}, true)
+	G.use_save(malformed)
+	_check("invalid settings and needs fall back safely", not G.is_relaxed() and G.save.music and G.save.effects
+		and G.need("food") == 80.0 and G.need("sleep") == 100.0 and G.need("fun") == 0.0 and G.save.needs.extra == 4)
+	G.use_save(played_save)
+	G.device_settings = G.DEVICE_DEFAULTS.duplicate()
+	G.no_save = false
+	main.go("title")
+	main.ui.menus.title_screen()
+	await _wait(0.1)
+	await _click("Grown-up settings")
+	var entry: LineEdit = main.ui.modal.find_children("*", "LineEdit", true, false)[0]
+	await _click("0")
+	_check("the grown-up keypad accepts taps", entry.text == "0")
+	await _click("OK")
+	_check("the grown-up prompt rejects a wrong answer", main.ui._screen != "settings")
+	for label in main.ui.modal.find_children("*", "Label", true, false):
+		if " × " in label.text:
+			var parts = label.text.split(" × ")
+			entry.text = str(int(parts[0]) * int(parts[1]))
+			break
+	await _click("OK")
+	_check("the correct answer opens grown-up settings", main.ui._screen == "settings")
+	await _click("Relaxed play: Off")
+	await _click("Background music: On")
+	_check("music can be muted independently of sound effects", not G.audio_enabled("music") and G.audio_enabled("effects"))
+	await _click("Background music: Off")
+	await _click("Sound effects: On")
+	_check("sound effects can be muted independently of music", G.audio_enabled("music") and not G.audio_enabled("effects"))
+	await _click("Reduce motion: Off")
+	await _click("Online access: On")
+	_check("online access blocks LAN, relay, and profiles", not G.online_allowed() and not Net.host()
+		and not Net.host_online() and not Net.join("ABCDEFG") and not Prof.available() and not Prof.busy)
+	await _click("Done")
+	_check("Done returns to the title screen", main.ui._screen == "title")
+	G.load_game()
+	G.load_device_settings()
+	_check("play mode, sound, and device preferences survive reload", G.is_relaxed() and not G.save.effects
+		and main.ui.reduced_motion() and not G.online_allowed())
+	G.use_save(played_save)
+	_check("loading a profile keeps device restrictions", main.ui.reduced_motion() and not G.online_allowed())
+	G.save.play_mode = "relaxed"
+	G.save.needs = {"food": 2.0, "sleep": 3.0, "fun": 4.0}
+	main.start_city()
+	var initial_clock = G.save.clock
+	var needs = G.save.needs.duplicate()
+	await _wait(0.35)
+	G.need_add("food", -6.0)
+	_check("Relaxed pauses needs and fatigue while the clock keeps running", G.save.needs == needs
+		and not G.is_worn_out() and G.is_happy() and G.low_need() == "" and G.save.clock > initial_clock)
+	for scene in ["city", "home", "mall"]:
+		main.go(scene)
+		var world = main.get(scene)
+		world.px = 250.0
+		G.move = 1
+		await _wait(0.22)
+		G.move = 0
+		_check("Relaxed keeps normal walking speed in %s" % scene, world.px > 300.0)
+	main.go("city")
+	main.start_game("teacher")
+	var game = main.mini.game
+	var started_at = game.time
+	await _wait(0.25)
+	_check("Relaxed keeps optional challenge timers", game.time < started_at)
+	var before_coins = G.save.coins
+	main.game_finished("teacher", game, 8)
+	_check("Relaxed jobs keep their bonus and avoid need costs", G.save.coins == before_coins + 10
+		and G.save.needs == needs)
+	main.leave_game()
+	G.save.play_mode = "challenge"
+	await _wait(0.2)
+	_check("switching back restores need decay and fatigue", G.need("food") < needs.food and G.is_worn_out())
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.device_settings_path))
+	G.save_path = old_save_path
+	G.device_settings_path = old_device_path
+	G.device_settings = old_device
+
+
+func _flow_kitchen() -> void:
+	const Props = preload("res://scripts/world/kitchen_props.gd")
+	var malformed = Props.prepare({"counter": [5, "milk", "strawberry", "bread", "lemon", "cheese"],
+		"plate": "sandwich", "blender": ["missing", {"id": "milk"}], "unknown": ["cake"]})
+	_check("kitchen saves allow only known props and bounded slots", malformed.counter == ["milk", "strawberry", "bread", "lemon"]
+		and malformed.plate.is_empty() and malformed.blender.is_empty() and not malformed.has("unknown"))
+	G.save.kitchen = Props.empty()
+	var coins = G.save.coins
+	main.go("home")
+	await _wait(0.1)
+	await _click("Kitchen")
+	var room = main.ui.modal.find_child("KitchenRoom", true, false)
+	_check("the player's home opens the free kitchen", room != null and main.scene == "home")
+	if room == null:
+		return
+	var origin: Vector2 = room.get_global_rect().position
+	await _click_at(origin + Vector2(80, 42))
+	await _click_at(origin + Vector2(48, 120))
+	await _click_at(origin + Vector2(430, 205))
+	await _click_at(origin + Vector2(144, 120))
+	await _click_at(origin + Vector2(430, 205))
+	_check("tap-to-move blends milk and strawberry", G.save.kitchen.blender == ["smoothie"])
+	await _click("Undo")
+	_check("undo restores the ingredients before the recipe", G.save.kitchen.blender == ["milk"])
+	await _click_at(origin + Vector2(206, 42))
+	await _click_at(origin + Vector2(48, 120))
+	await _click_at(origin + Vector2(309, 205))
+	await _click_at(origin + Vector2(144, 120))
+	await _click_at(origin + Vector2(309, 205))
+	_check("bread and cheese make a sandwich on the plate", G.save.kitchen.plate == ["sandwich"])
+	await _kitchen_drag(origin + Vector2(242, 120), origin + Vector2(534, 205))
+	_check("dragging batter into the oven makes cake", G.save.kitchen.oven == ["cake"])
+	await _kitchen_drag(origin + Vector2(534, 248), origin + Vector2(20, 350))
+	_check("dropping outside the worktop preserves the prop", G.save.kitchen.oven == ["cake"])
+	await _touch_kitchen(origin + Vector2(80, 42))
+	await _touch_kitchen(origin + Vector2(242, 120))
+	await _touch_kitchen(origin + Vector2(629, 147))
+	_check("touch controls can share a lemon for a silly face", room.reaction == "tongue")
+	await _click_at(origin + Vector2(519, 249))
+	await _click_at(origin + Vector2(629, 147))
+	_check("sharing cake makes the character smile", room.reaction == "grin" and G.save.kitchen.oven.is_empty())
+	await _click_at(origin + Vector2(144, 120))
+	await _click_at(origin + Vector2(309, 205))
+	_check("invalid combinations keep both props intact", G.save.kitchen.plate == ["sandwich", "strawberry"])
+	await _click("Reset kitchen")
+	await _click("Cancel")
+	_check("cancel leaves the kitchen and props open", main.ui._screen == "kitchen" and G.save.kitchen.plate.size() == 2)
+	await _click("Reset kitchen")
+	await _click("Clear worktop")
+	_check("confirmed reset clears the worktop without charging coins", G.save.kitchen == Props.empty() and G.save.coins == coins)
+	await _click("Undo")
+	var saved = G.save.kitchen.duplicate(true)
+	await _click("✖")
+	main.go("city")
+	var old_path = G.save_path
+	G.save_path = "user://flow_kitchen_%s.dat" % Time.get_ticks_usec()
+	G.no_save = false
+	G.save_game()
+	G.load_game()
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.save_path = old_path
+	main.go("home")
+	await _wait(0.1)
+	await _click("Kitchen")
+	room = main.ui.modal.find_child("KitchenRoom", true, false)
+	_check("kitchen props survive changing scenes, saving, and reopening", room != null and room.kitchen == saved and saved.plate.size() == 2)
+	await _click("✖")
+	main._visit = G.NEIGHBORS.mimi
+	main.go("home")
+	await _wait(0.1)
+	_check("the player's kitchen stays local to their own home", _find_btn(main.ui.root, "Kitchen") == null)
+
+
+func _flow_character_tray() -> void:
+	_demo_save()
+	var older = G.save.duplicate(true)
+	older.erase("character_places")
+	G.use_save(older)
+	_check("a legacy roster starts on the street", G.character_place(0) == "city" and G.character_place(1) == "city")
+	var malformed = older.duplicate(true)
+	malformed.character_places = ["home", 47, "home"]
+	G.use_save(malformed)
+	_check("tray locations are validated and bounded by the roster", G.save.character_places == ["home", "city"])
+	G.use_save(older)
+	main.start_city()
+	await _wait(0.1)
+	await _click("👤")
+	_check("the street character button opens the tray", main.ui._screen == "character_tray")
+	await _tap_tray_destination(1, "Home")
+	_check("the tray moves the selected character home", main.scene == "home" and G.me().name == "Max"
+		and main.home.player.data.name == "Max" and G.character_place(1) == "home" and G.character_place(0) == "city")
+	await _click("👤")
+	await _tap_tray_destination(0, "Street")
+	_check("the tray can switch to a character on the street while another stays home", main.scene == "city"
+		and G.me().name == "Annie" and G.character_place(1) == "home")
+	await _click("👤")
+	await _tap_tray_destination(1, "Street")
+	_check("moving a character out of home places them by its door", main.scene == "city" and G.me().name == "Max"
+		and G.character_place(1) == "city" and is_equal_approx(main.city.px, G.place("home").x))
+	main.go("home")
+	_check("ordinary home travel also updates the tray", G.character_place(1) == "home")
+	var old_path = G.save_path
+	G.save_path = "user://flow_character_tray_%s.dat" % Time.get_ticks_usec()
+	G.no_save = false
+	G.save_game()
+	G.load_game()
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.save_path = old_path
+	_check("tray locations survive saving and reopening the game", G.character_place(0) == "city" and G.character_place(1) == "home")
+	main.go("title")
+	main.ui.menus.title_screen()
+	await _wait(0.1)
+	await _click("Play")
+	var play_buttons = main.ui.modal.find_children("*", "Button", true, false).filter(func(button): return "▶ Play" in button.text)
+	await _click_at(play_buttons[1].get_global_rect().get_center())
+	_check("Play resumes the chosen character at their saved location", main.scene == "home" and G.me().name == "Max")
+	await _click("👤")
+	await _click("Edit characters")
+	_check("the tray still opens the character editor", main.ui._screen == "chars")
+	G.remove_character(0)
+	_check("deleting another character keeps the selected character and their location", G.me().name == "Max"
+		and G.save.active == 0 and G.character_place(0) == "home")
+
+
+func _tap_tray_destination(index: int, destination: String) -> void:
+	var card = main.ui.modal.find_child("TrayCharacter%d" % index, true, false)
+	var button = _find_btn(card, destination) if card != null else null
+	_check("the tray offers %s for character %d" % [destination, index + 1], button != null)
+	if button != null:
+		await _click_at(button.get_global_rect().get_center())
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func _kitchen_drag(start: Vector2, finish: Vector2) -> void:
+	var down = InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = start
+	down.global_position = start
+	get_viewport().push_input(down, true)
+	await get_tree().process_frame
+	var move = InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.position = finish
+	move.global_position = finish
+	get_viewport().push_input(move, true)
+	await get_tree().process_frame
+	down.pressed = false
+	down.position = finish
+	down.global_position = finish
+	get_viewport().push_input(down, true)
+	await get_tree().process_frame
+
+
+func _touch_kitchen(at: Vector2) -> void:
+	var synthetic = InputEventMouseButton.new()
+	synthetic.device = InputEvent.DEVICE_ID_EMULATION
+	synthetic.button_index = MOUSE_BUTTON_LEFT
+	synthetic.position = at
+	synthetic.global_position = at
+	var touch = InputEventScreenTouch.new()
+	touch.position = at
+	for pressed in [true, false]:
+		synthetic.pressed = pressed
+		get_viewport().push_input(synthetic, true)
+		touch.pressed = pressed
+		get_viewport().push_input(touch, true)
+		await get_tree().process_frame
 
 
 ## The library: the what-comes-next game and the books to read.

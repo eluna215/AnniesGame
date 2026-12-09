@@ -272,34 +272,7 @@ func coin_shop() -> void:
 	var v = ui.open("🪙 Coins")
 	v.add_child(ui.mk_lbl("You have %d coins" % G.save.coins, 22))
 	v.add_child(ui.mk_lbl("The best way to earn coins is to do jobs around town!", 17, Color("#8a8aa0"), 420.0))
-	v.add_child(ui.mk_btn("💳 Buy coins  (grown-ups only)", ui.YELLOW, func(): parent_gate(buy_coins), 22, Vector2(400, 60)))
-
-
-func parent_gate(cb: Callable) -> void:
-	var a = randi_range(6, 9)
-	var b = randi_range(6, 9)
-	var v = ui.open("Grown-ups only")
-	v.add_child(ui.mk_lbl("Please ask a grown-up to answer:", 20, ui.INK, 400.0))
-	v.add_child(ui.mk_lbl("%d × %d = ?" % [a, b], 40, ui.BLUE))
-	var le = LineEdit.new()
-	le.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	le.max_length = 3
-	le.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	le.custom_minimum_size = Vector2(160, 50)
-	le.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	le.add_theme_stylebox_override("normal", ui.sbox(Color.WHITE, 14, 8))
-	le.add_theme_stylebox_override("focus", ui.sbox(Color("#fff3c4"), 14, 8))
-	le.add_theme_color_override("font_color", ui.INK)
-	le.add_theme_font_size_override("font_size", 26)
-	v.add_child(le)
-	var ok = ui.mk_btn("OK", ui.GREEN, func():
-		if le.text.strip_edges() == str(a * b):
-			cb.call()
-		else:
-			Snd.sfx("bad")
-			G.say("That's not right. Ask a grown-up to help."), 22, Vector2(160, 54))
-	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(ok)
+	v.add_child(ui.mk_btn("💳 Buy coins  (grown-ups only)", ui.YELLOW, func(): ui.settings.gate(buy_coins), 22, Vector2(400, 60)))
 
 
 func buy_coins() -> void:

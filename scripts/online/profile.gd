@@ -39,7 +39,7 @@ func _ready() -> void:
 
 
 func available() -> bool:
-	return not Net.relay and Net.server_url() != ""
+	return G.online_allowed() and not Net.relay and Net.server_url() != ""
 
 
 func _base() -> String:
@@ -78,7 +78,7 @@ func _pack() -> String:
 
 
 func _send(what: String, body: Dictionary) -> void:
-	if busy:
+	if busy or not G.online_allowed():
 		return
 	busy = true
 	msg = ""
@@ -115,6 +115,20 @@ func sign_out() -> void:
 	changed.emit()
 
 
+## Close the connection while keeping the current game on this device.
+func disconnect_for_offline() -> void:
+	http.cancel_request()
+	busy = false
+	_auto = false
+	_try.clear()
+	_what = ""
+	who = ""
+	pin = ""
+	dirty = false
+	_remember()
+	changed.emit()
+
+
 ## Called whenever the game saves.
 func mark() -> void:
 	_edits += 1
@@ -137,6 +151,8 @@ func _process(dt: float) -> void:
 
 
 func _done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if not G.online_allowed():
+		return
 	busy = false
 	var auto = _auto
 	_auto = false

@@ -6,6 +6,9 @@ signal toast(msg)
 
 const GY := 430.0                 # y of the pavement line in world space
 const SAVE_PATH := "user://save.dat"
+const DEVICE_SETTINGS_PATH := "user://device_settings.cfg"
+const DEVICE_DEFAULTS := {"reduced_motion": false, "online": true}
+const KitchenProps = preload("res://scripts/world/kitchen_props.gd")
 const DAY_SECONDS := 300.0        # real seconds for one in-game day
 const MAX_CHARS := 6
 
@@ -302,6 +305,9 @@ var sign_x := 0.0
 
 var save := {}
 var save_path := SAVE_PATH
+var device_settings_path := DEVICE_SETTINGS_PATH
+var device_settings := DEVICE_DEFAULTS.duplicate()
+var _system_reduced_motion := false
 var no_save := false # used by test runs so they never touch the real save
 var modal := false   # a menu is open
 var move := 0        # -1 / 0 / 1 from the on-screen arrows
@@ -310,6 +316,9 @@ var move := 0        # -1 / 0 / 1 from the on-screen arrows
 func _ready() -> void:
 	_layout()
 	load_game()
+	load_device_settings()
+	if OS.has_feature("web"):
+		_system_reduced_motion = JavaScriptBridge.eval("window.matchMedia('(prefers-reduced-motion: reduce)').matches") == true
 
 
 func _layout() -> void:
@@ -491,13 +500,15 @@ func find_bug() -> void:
 
 func new_save() -> Dictionary:
 	return {
-		"coins": 60, "chars": [], "active": 0, "owned": {},
+		"coins": 60, "chars": [], "active": 0, "character_places": [], "owned": {},
 		"furn": {"bed": true, "lamp": true},
 		"home": {"type": "apartment", "wall": "#ffe6b3", "floor": "#d19a66",
 			"items": [{"id": "bed", "x": 360.0}, {"id": "lamp", "x": 560.0}]},
 		"homes": {"apartment": true},
 		"pets": [], "activePet": 0,
 		"clock": 480.0, "day": 1, "cityLevel": 1, "jobs": 0, "gifts": {}, "sound": true,
+		"play_mode": "challenge", "music": true, "effects": true,
+		"kitchen": KitchenProps.empty(),
 		"needs": {"food": 80.0, "sleep": 80.0, "fun": 80.0},
 	}
 
@@ -508,9 +519,36 @@ func load_game() -> void:
 		var f = FileAccess.open(save_path, FileAccess.READ)
 		if f != null:
 			var data = f.get_var()
-			if typeof(data) == TYPE_DICTIONARY and data.has("chars"):
-				for k in data:
-					save[k] = data[k]
+			if typeof(data) == TYPE_DICTIONARY and typeof(data.get("chars")) == TYPE_ARRAY:
+				save = _prepare_save(data)
+
+
+func _prepare_save(data: Dictionary) -> Dictionary:
+	var prepared = new_save()
+	var needs: Dictionary = prepared.needs
+	prepared.merge(data, true)
+	var places: Array = prepared.character_places if typeof(prepared.character_places) == TYPE_ARRAY else []
+	prepared.character_places = []
+	for i in mini(places.size(), mini(prepared.chars.size(), MAX_CHARS)):
+		var location = places[i]
+		prepared.character_places.append("home" if typeof(location) == TYPE_STRING and location == "home" else "city")
+	prepared.kitchen = KitchenProps.prepare(prepared.kitchen)
+	if typeof(prepared.needs) == TYPE_DICTIONARY:
+		for key in needs:
+			var value = prepared.needs.get(key)
+			if (typeof(value) == TYPE_FLOAT or typeof(value) == TYPE_INT) and is_finite(value):
+				needs[key] = clampf(value, 0.0, 100.0)
+		var merged: Dictionary = prepared.needs.duplicate()
+		merged.merge(needs, true)
+		prepared.needs = merged
+	else:
+		prepared.needs = needs
+	if typeof(prepared.play_mode) != TYPE_STRING or prepared.play_mode != "relaxed":
+		prepared.play_mode = "challenge"
+	for key in ["sound", "music", "effects"]:
+		if typeof(prepared[key]) != TYPE_BOOL:
+			prepared[key] = true
+	return prepared
 
 
 func save_game() -> void:
@@ -526,11 +564,54 @@ func save_game() -> void:
 func use_save(data) -> bool:
 	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("chars")) != TYPE_ARRAY:
 		return false
-	save = new_save()
-	for k in data:
-		save[k] = data[k]
+	save = _prepare_save(data)
 	changed.emit()
 	return true
+
+
+func load_device_settings() -> void:
+	device_settings = DEVICE_DEFAULTS.duplicate()
+	var cfg = ConfigFile.new()
+	if cfg.load(device_settings_path) == OK:
+		for key in DEVICE_DEFAULTS:
+			var value = cfg.get_value("device", key, DEVICE_DEFAULTS[key])
+			if typeof(value) == TYPE_BOOL:
+				device_settings[key] = value
+
+
+## Device controls stay in effect when players open or switch cloud profiles.
+func set_device_setting(key: String, value: bool) -> bool:
+	if not DEVICE_DEFAULTS.has(key):
+		return false
+	if not no_save:
+		var cfg = ConfigFile.new()
+		for setting in device_settings:
+			cfg.set_value("device", setting, value if setting == key else device_settings[setting])
+		if cfg.save(device_settings_path) != OK:
+			say("Could not save this device setting.")
+			return false
+	device_settings[key] = value
+	if key == "online" and not value:
+		Net.leave()
+		Prof.disconnect_for_offline()
+	changed.emit()
+	return true
+
+
+func online_allowed() -> bool:
+	return device_settings.online
+
+
+func reduced_motion() -> bool:
+	return device_settings.reduced_motion or _system_reduced_motion
+
+
+func is_relaxed() -> bool:
+	return save.play_mode == "relaxed"
+
+
+func audio_enabled(channel: String) -> bool:
+	return save.sound and save[channel]
 
 
 func add_coins(n: int) -> void:
@@ -556,6 +637,35 @@ func say(msg: String) -> void:
 
 
 # --- Helpers ---
+
+## Locations belong to roster slots. Older saves start everyone on the street.
+func character_place(index: int) -> String:
+	if index < 0 or index >= save.chars.size() or index >= save.character_places.size():
+		return "city"
+	return save.character_places[index]
+
+
+func remember_character_place(index: int, location: String) -> void:
+	if index < 0 or index >= mini(save.chars.size(), MAX_CHARS) or location not in ["home", "city"]:
+		return
+	if character_place(index) == location:
+		return
+	while save.character_places.size() <= index:
+		save.character_places.append("city")
+	save.character_places[index] = location
+	save_game()
+
+
+func remove_character(index: int) -> void:
+	save.chars.remove_at(index)
+	if index < save.character_places.size():
+		save.character_places.remove_at(index)
+	if save.active > index:
+		save.active -= 1
+	elif save.active == index:
+		save.active = mini(index, maxi(0, save.chars.size() - 1))
+	save_game()
+
 
 func me() -> Dictionary:
 	if save.chars.is_empty():
@@ -601,12 +711,16 @@ func need(k: String) -> float:
 
 
 func need_add(k: String, v: float) -> void:
+	if v < 0.0 and is_relaxed():
+		return
 	save.needs[k] = clamp(need(k) + v, 0.0, 100.0)
 	changed.emit()
 
 
 ## The need that most wants attention right now ("" if all are fine).
 func low_need() -> String:
+	if is_relaxed():
+		return ""
 	var worst = ""
 	var val = 25.0
 	for k in ["food", "sleep", "fun"]:
@@ -618,11 +732,11 @@ func low_need() -> String:
 
 ## Everyone works better when they are fed, rested and happy.
 func is_happy() -> bool:
-	return need("food") >= 50.0 and need("sleep") >= 50.0 and need("fun") >= 50.0
+	return is_relaxed() or (need("food") >= 50.0 and need("sleep") >= 50.0 and need("fun") >= 50.0)
 
 
 func is_worn_out() -> bool:
-	return need("food") < 8.0 or need("sleep") < 8.0 or need("fun") < 8.0
+	return not is_relaxed() and (need("food") < 8.0 or need("sleep") < 8.0 or need("fun") < 8.0)
 
 
 func clock_text() -> String:

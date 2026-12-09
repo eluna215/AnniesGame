@@ -31,7 +31,7 @@ func title_screen() -> void:
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(b)
 	# profiles need the online server, which keeps the saved games
-	if Prof.available() or ui.online.prof_test:
+	if G.online_allowed() and (Prof.available() or ui.online.prof_test):
 		if Prof.who != "":
 			var h = ui.hbox(10)
 			v.add_child(h)
@@ -44,6 +44,9 @@ func title_screen() -> void:
 			pb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			v.add_child(pb)
 			v.add_child(ui.mk_lbl("A profile keeps your game safe.", 15, Color("#8a8aa0")))
+	var settings_btn = ui.mk_btn("Grown-up settings", Color.WHITE, func(): ui.settings.request_access(title_screen), 18, Vector2(220, 44))
+	settings_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(settings_btn)
 
 
 # --- Town map ---
@@ -235,9 +238,14 @@ func help() -> void:
 		var l = ui.mk_lbl(tip[1], 18, ui.INK, 540.0)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		h.add_child(l)
+	v.add_child(ui.mk_btn("Grown-up settings", Color.WHITE, func(): ui.settings.request_access(help), 18, Vector2(0, 46)))
 
 
 func needs_info() -> void:
+	if G.is_relaxed():
+		var relaxed = ui.open("🌿 Relaxed play")
+		relaxed.add_child(ui.mk_lbl("Explore at your own pace. Needs are paused, walking stays steady, and jobs earn the happy bonus.", 20, ui.INK, 480.0))
+		return
 	var v = ui.open("How are you feeling?")
 	var rows = [
 		["food", "Hungry?", "Get a snack from the vending machines in the Mall,\nor eat a meal at the Restaurant."],

@@ -83,8 +83,7 @@ func enter(neighbor = null, from_place := "home") -> void:
 	face = 1.0
 	host_say_t = 0.0
 	set_edit(false)
-	player.data = G.me()
-	player.refresh()
+	refresh_character()
 	vitems = []
 	if visit != null:
 		for it in visit.items:
@@ -108,6 +107,11 @@ func enter(neighbor = null, from_place := "home") -> void:
 	_actions()
 
 
+func refresh_character() -> void:
+	player.data = G.me()
+	player.refresh()
+
+
 func _actions() -> void:
 	if visit != null:
 		main.ui.set_actions("visit", [
@@ -116,6 +120,7 @@ func _actions() -> void:
 		])
 		return
 	main.ui.set_actions("home", [
+		["🍳 Kitchen", func(): main.open_kitchen()],
 		["🔨 Decorate", func(): set_edit(true)],
 		["📒 Scrapbook", func(): main.ui.art_class.scrapbook()],
 		["🛏️ Sleep", func(): main.sleep()],

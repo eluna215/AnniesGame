@@ -1,0 +1,60 @@
+extends RefCounted
+## One soft toy with a single carrier or a resting spot in the player's world.
+
+const Art = preload("res://scripts/draw/art.gd")
+const REACH := 130.0
+const HIT_SIZE := Vector2(66, 68)
+
+
+static func fresh() -> Dictionary:
+	return {"scene": "home", "x": 680.0, "carrier": -1}
+
+
+static func prepare(raw, roster_size: int, world_width: float) -> Dictionary:
+	var prop = fresh()
+	if typeof(raw) != TYPE_DICTIONARY:
+		return prop
+	var scene = raw.get("scene")
+	var x = raw.get("x")
+	var carrier = raw.get("carrier")
+	if typeof(scene) == TYPE_STRING and scene in ["home", "city"]:
+		prop.scene = scene
+	if (typeof(x) == TYPE_INT or typeof(x) == TYPE_FLOAT) and is_finite(x):
+		prop.x = clampf(x, 0.0, world_width)
+	if typeof(carrier) == TYPE_INT and carrier >= 0 and carrier < roster_size:
+		prop.carrier = carrier
+	return prop
+
+
+static func resting_x(prop: Dictionary, bounds: Vector2) -> float:
+	return clampf(prop.x, bounds.x, bounds.y)
+
+
+static func spot(prop: Dictionary, scene: String, active: int, player: Vector2, face: float, floor_y: float, bounds: Vector2):
+	if prop.carrier >= 0:
+		return player + Vector2(42.0 * face, -72.0) if prop.carrier == active else null
+	if prop.scene == scene:
+		return Vector2(resting_x(prop, bounds), floor_y - 20.0)
+	return null
+
+
+static func hit(at: Vector2, center) -> bool:
+	return center != null and Rect2(center - HIT_SIZE * 0.5, HIT_SIZE).has_point(at)
+
+
+static func draw_teddy(ci: CanvasItem, center: Vector2, label: String) -> void:
+	var brown = Color("#a65c3c")
+	var tan = Color("#e4aa74")
+	Art.circ(ci, center.x, center.y, 23, Color("#fff4c7"))
+	Art.ell(ci, center.x, center.y + 9, 10, 12, brown)
+	for side in [-1.0, 1.0]:
+		Art.circ(ci, center.x + side * 10, center.y - 12, 5, brown)
+		Art.circ(ci, center.x + side * 10, center.y + 14, 5, brown)
+	Art.circ(ci, center.x, center.y - 6, 12, brown)
+	Art.ell(ci, center.x, center.y - 2, 6, 4, tan)
+	Art.circ(ci, center.x, center.y - 3, 2, Art.DARK)
+	for side in [-1.0, 1.0]:
+		Art.circ(ci, center.x + side * 4, center.y - 8, 1.7, Art.DARK)
+	Art.rr(ci, center.x - 8, center.y + 5, 16, 4, 2, Color("#f36e78"))
+	if label != "":
+		Art.bubble(ci, center.x, center.y - 19, label)

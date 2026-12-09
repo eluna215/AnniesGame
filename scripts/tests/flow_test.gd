@@ -3,8 +3,21 @@ extends "res://scripts/tests/test_base.gd"
 ##   godot --path . -- --flow
 ## "FLOW ok" lines are checks that passed, "FLOW FAIL" lines need looking at.
 
-func run(_arg: String) -> void:
-	_flow()
+func run(arg: String) -> void:
+	if arg == "--flow=features":
+		_demo_save()
+		await _flow_settings()
+		await _flow_kitchen()
+		await _flow_character_tray()
+		await _flow_portable_prop()
+		await _flow_pet_brushing()
+		await _flow_pet_bathing()
+		await _flow_pet_fetch()
+		await _flow_pet_feeding()
+		print("FLOW DONE")
+		main.quit_game(1 if failures > 0 else 0)
+	else:
+		_flow()
 
 
 ## The whole play-through, from making a character to the last mini game.
@@ -599,6 +612,14 @@ func _flow() -> void:
 	await _wait(0.1)
 	await _click("Title screen")
 	_check("can return to the title and keep all characters", main.scene == "title" and G.save.chars.size() == 3)
+	await _flow_settings()
+	await _flow_kitchen()
+	await _flow_character_tray()
+	await _flow_portable_prop()
+	await _flow_pet_brushing()
+	await _flow_pet_bathing()
+	await _flow_pet_fetch()
+	await _flow_pet_feeding()
 	print("FLOW DONE")
 	main.quit_game(1 if failures > 0 else 0)
 
@@ -1388,3 +1409,573 @@ func _flow_sports() -> void:
 	await _wait(0.2)
 	_check("park hide and seek: a friend who is still hiding peeks out", g.peek >= 1)
 	await _end_game()
+
+
+func _flow_settings() -> void:
+	var old_save_path = G.save_path
+	var old_device_path = G.device_settings_path
+	var old_device = G.device_settings.duplicate()
+	var played_save = G.save.duplicate(true)
+	var suffix = str(Time.get_ticks_usec())
+	G.save_path = "user://flow_settings_%s.dat" % suffix
+	G.device_settings_path = "user://flow_settings_%s.cfg" % suffix
+	var fixture := preload("res://scripts/tests/fixtures/pre_settings_save.gd")
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(fixture.SAVE)
+	file.close()
+	G.load_game()
+	_check("legacy save keeps Challenge, progress, unknown fields, and the mute switch", not G.is_relaxed()
+		and G.save.coins == 287 and G.save.cityLevel == 2 and G.save.future_field.keep
+		and is_equal_approx(G.need("food"), 17.0) and not G.audio_enabled("music") and not G.audio_enabled("effects"))
+	var malformed = fixture.SAVE.duplicate(true)
+	malformed.merge({"play_mode": 8, "music": "false", "effects": [], "needs": {"food": "bad", "sleep": 140, "fun": -20, "extra": 4}}, true)
+	G.use_save(malformed)
+	_check("invalid settings and needs fall back safely", not G.is_relaxed() and G.save.music and G.save.effects
+		and G.need("food") == 80.0 and G.need("sleep") == 100.0 and G.need("fun") == 0.0 and G.save.needs.extra == 4)
+	G.use_save(played_save)
+	G.device_settings = G.DEVICE_DEFAULTS.duplicate()
+	G.no_save = false
+	main.go("title")
+	main.ui.title_screen()
+	await _wait(0.1)
+	await _click("Grown-up settings")
+	var entry: LineEdit = main.ui.modal.find_children("*", "LineEdit", true, false)[0]
+	await _click("0")
+	_check("the grown-up keypad accepts taps", entry.text == "0")
+	await _click("OK")
+	_check("the grown-up prompt rejects a wrong answer", main.ui._screen != "settings")
+	for label in main.ui.modal.find_children("*", "Label", true, false):
+		if " × " in label.text:
+			var parts = label.text.split(" × ")
+			entry.text = str(int(parts[0]) * int(parts[1]))
+			break
+	await _click("OK")
+	_check("the correct answer opens grown-up settings", main.ui._screen == "settings")
+	await _click("Relaxed play: Off")
+	await _click("Background music: On")
+	_check("music can be muted independently of sound effects", not G.audio_enabled("music") and G.audio_enabled("effects"))
+	await _click("Background music: Off")
+	await _click("Sound effects: On")
+	_check("sound effects can be muted independently of music", G.audio_enabled("music") and not G.audio_enabled("effects"))
+	await _click("Reduce motion: Off")
+	await _click("Online access: On")
+	_check("online access blocks LAN, relay, and profiles", not G.online_allowed() and not Net.host()
+		and not Net.host_online() and not Net.join("ABCDEFG") and not Prof.available() and not Prof.busy)
+	await _click("Done")
+	_check("Done returns to the title screen", main.ui._screen == "title")
+	G.load_game()
+	G.load_device_settings()
+	_check("play mode, sound, and device preferences survive reload", G.is_relaxed() and not G.save.effects
+		and main.ui.reduced_motion() and not G.online_allowed())
+	G.use_save(played_save)
+	_check("loading a profile keeps device restrictions", main.ui.reduced_motion() and not G.online_allowed())
+	G.save.play_mode = "relaxed"
+	G.save.needs = {"food": 2.0, "sleep": 3.0, "fun": 4.0}
+	main.start_city()
+	var initial_clock = G.save.clock
+	var needs = G.save.needs.duplicate()
+	await _wait(0.35)
+	G.need_add("food", -6.0)
+	_check("Relaxed pauses needs and fatigue while the clock keeps running", G.save.needs == needs
+		and not G.is_worn_out() and G.is_happy() and G.low_need() == "" and G.save.clock > initial_clock)
+	for scene in ["city", "home", "mall"]:
+		main.go(scene)
+		var world = main.get(scene)
+		world.px = 250.0
+		G.move = 1
+		await _wait(0.22)
+		G.move = 0
+		_check("Relaxed keeps normal walking speed in %s" % scene, world.px > 300.0)
+	main.go("city")
+	main.start_game("teacher")
+	var game = main.mini.game
+	var started_at = game.time
+	await _wait(0.25)
+	_check("Relaxed keeps optional challenge timers", game.time < started_at)
+	var before_coins = G.save.coins
+	main.game_finished("teacher", game, 8)
+	_check("Relaxed jobs keep their bonus and avoid need costs", G.save.coins == before_coins + 10
+		and G.save.needs == needs)
+	main.leave_game()
+	G.save.play_mode = "challenge"
+	await _wait(0.2)
+	_check("switching back restores need decay and fatigue", G.need("food") < needs.food and G.is_worn_out())
+	G.no_save = true
+	_remove_test_save()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.device_settings_path))
+	G.save_path = old_save_path
+	G.device_settings_path = old_device_path
+	G.device_settings = old_device
+
+
+func _flow_kitchen() -> void:
+	const Props = preload("res://scripts/world/kitchen_props.gd")
+	var malformed = Props.prepare({"counter": [5, "milk", "strawberry", "bread", "lemon", "cheese"],
+		"plate": "sandwich", "blender": ["missing", {"id": "milk"}], "unknown": ["cake"]})
+	_check("kitchen saves allow only known props and bounded slots", malformed.counter == ["milk", "strawberry", "bread", "lemon"]
+		and malformed.plate.is_empty() and malformed.blender.is_empty() and not malformed.has("unknown"))
+	G.save.kitchen = Props.empty()
+	var coins = G.save.coins
+	main.go("home")
+	await _wait(0.1)
+	await _click("Kitchen")
+	var room = main.ui.modal.find_child("KitchenRoom", true, false)
+	_check("the player's home opens the free kitchen", room != null and main.scene == "home")
+	if room == null:
+		return
+	var origin: Vector2 = room.get_global_rect().position
+	await _click_at(origin + Vector2(80, 42))
+	await _click_at(origin + Vector2(48, 120))
+	await _click_at(origin + Vector2(430, 205))
+	await _click_at(origin + Vector2(144, 120))
+	await _click_at(origin + Vector2(430, 205))
+	_check("tap-to-move blends milk and strawberry", G.save.kitchen.blender == ["smoothie"])
+	await _click("Undo")
+	_check("undo restores the ingredients before the recipe", G.save.kitchen.blender == ["milk"])
+	await _click_at(origin + Vector2(206, 42))
+	await _click_at(origin + Vector2(48, 120))
+	await _click_at(origin + Vector2(309, 205))
+	await _click_at(origin + Vector2(144, 120))
+	await _click_at(origin + Vector2(309, 205))
+	_check("bread and cheese make a sandwich on the plate", G.save.kitchen.plate == ["sandwich"])
+	await _drag_at(origin + Vector2(242, 120), origin + Vector2(534, 205))
+	_check("dragging batter into the oven makes cake", G.save.kitchen.oven == ["cake"])
+	await _drag_at(origin + Vector2(534, 248), origin + Vector2(20, 350))
+	_check("dropping outside the worktop preserves the prop", G.save.kitchen.oven == ["cake"])
+	await _touch_kitchen(origin + Vector2(80, 42))
+	await _touch_kitchen(origin + Vector2(242, 120))
+	await _touch_kitchen(origin + Vector2(629, 147))
+	_check("touch controls can share a lemon for a silly face", room.reaction == "tongue")
+	await _click_at(origin + Vector2(519, 249))
+	await _click_at(origin + Vector2(629, 147))
+	_check("sharing cake makes the character smile", room.reaction == "grin" and G.save.kitchen.oven.is_empty())
+	await _click_at(origin + Vector2(144, 120))
+	await _click_at(origin + Vector2(309, 205))
+	_check("invalid combinations keep both props intact", G.save.kitchen.plate == ["sandwich", "strawberry"])
+	await _click("Reset kitchen")
+	await _click("Cancel")
+	_check("cancel leaves the kitchen and props open", main.ui._screen == "kitchen" and G.save.kitchen.plate.size() == 2)
+	await _click("Reset kitchen")
+	await _click("Clear worktop")
+	_check("confirmed reset clears the worktop without charging coins", G.save.kitchen == Props.empty() and G.save.coins == coins)
+	await _click("Undo")
+	var saved = G.save.kitchen.duplicate(true)
+	await _click("✖")
+	main.go("city")
+	var old_path = G.save_path
+	G.save_path = "user://flow_kitchen_%s.dat" % Time.get_ticks_usec()
+	G.no_save = false
+	G.save_game()
+	G.load_game()
+	G.no_save = true
+	_remove_test_save()
+	G.save_path = old_path
+	main.go("home")
+	await _wait(0.1)
+	await _click("Kitchen")
+	room = main.ui.modal.find_child("KitchenRoom", true, false)
+	_check("kitchen props survive changing scenes, saving, and reopening", room != null and room.kitchen == saved and saved.plate.size() == 2)
+	await _click("✖")
+	main._visit = G.NEIGHBORS.mimi
+	main.go("home")
+	await _wait(0.1)
+	_check("the player's kitchen stays local to their own home", _find_btn(main.ui.root, "Kitchen") == null)
+
+
+func _flow_character_tray() -> void:
+	_demo_save()
+	var older = G.save.duplicate(true)
+	older.erase("character_places")
+	G.use_save(older)
+	_check("a legacy roster starts on the street", G.character_place(0) == "city" and G.character_place(1) == "city")
+	var malformed = older.duplicate(true)
+	malformed.character_places = ["home", 47, "home"]
+	G.use_save(malformed)
+	_check("tray locations are validated and bounded by the roster", G.save.character_places == ["home", "city"])
+	G.use_save(older)
+	main.start_city()
+	await _wait(0.1)
+	await _click("👤")
+	_check("the street character button opens the tray", main.ui._screen == "character_tray")
+	await _tap_tray_destination(1, "Home")
+	_check("the tray moves the selected character home", main.scene == "home" and G.me().name == "Max"
+		and main.home.player.data.name == "Max" and G.character_place(1) == "home" and G.character_place(0) == "city")
+	await _click("👤")
+	await _tap_tray_destination(0, "Street")
+	_check("the tray can switch to a character on the street while another stays home", main.scene == "city"
+		and G.me().name == "Annie" and G.character_place(1) == "home")
+	await _click("👤")
+	await _tap_tray_destination(1, "Street")
+	_check("moving a character out of home places them by its door", main.scene == "city" and G.me().name == "Max"
+		and G.character_place(1) == "city" and is_equal_approx(main.city.px, G.place("home").x))
+	main.go("home")
+	_check("ordinary home travel also updates the tray", G.character_place(1) == "home")
+	var old_path = G.save_path
+	G.save_path = "user://flow_character_tray_%s.dat" % Time.get_ticks_usec()
+	G.no_save = false
+	G.save_game()
+	G.load_game()
+	G.no_save = true
+	_remove_test_save()
+	G.save_path = old_path
+	_check("tray locations survive saving and reopening the game", G.character_place(0) == "city" and G.character_place(1) == "home")
+	main.go("title")
+	main.ui.title_screen()
+	await _wait(0.1)
+	await _click("Play")
+	var play_buttons = main.ui.modal.find_children("*", "Button", true, false).filter(func(button): return "▶ Play" in button.text)
+	await _click_at(play_buttons[1].get_global_rect().get_center())
+	_check("Play resumes the chosen character at their saved location", main.scene == "home" and G.me().name == "Max")
+	await _click("👤")
+	await _click("Edit characters")
+	_check("the tray still opens the character editor", main.ui._screen == "chars")
+	G.remove_character(0)
+	_check("deleting another character keeps the selected character and their location", G.me().name == "Max"
+		and G.save.active == 0 and G.character_place(0) == "home")
+
+
+func _flow_portable_prop() -> void:
+	_demo_save()
+	var legacy = G.save.duplicate(true)
+	legacy.erase("portable_prop")
+	G.use_save(legacy)
+	_check("older saves add a teddy at home", G.save.portable_prop == {"scene": "home", "x": 680.0, "carrier": -1})
+	var invalid = legacy.duplicate(true)
+	invalid.portable_prop = {"scene": "mall", "x": INF, "carrier": 6}
+	G.use_save(invalid)
+	_check("invalid teddy locations and carriers fall back safely", G.save.portable_prop == {"scene": "home", "x": 680.0, "carrier": -1})
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._prop_spot())
+	_check("a character must be close to pick up the teddy", G.save.portable_prop.carrier == -1)
+	main.home.px = 640.0
+	await _wait(0.1)
+	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._prop_spot())
+	_check("tapping the teddy at home picks it up", G.save.portable_prop.carrier == 0 and G.me().name == "Annie")
+	await _click("Town")
+	await _wait(0.5)
+	_check("Annie carries the teddy through the home door to the street", main.scene == "city"
+		and G.save.portable_prop.carrier == 0 and main.city._prop_spot() != null)
+	await _click("👤")
+	await _tap_tray_destination(1, "Street")
+	_check("switching to Max keeps the teddy with Annie", G.me().name == "Max" and G.save.portable_prop.carrier == 0
+		and main.city._prop_spot() == null and not G.toggle_portable_prop("city", main.city.px, 1.0, main.city._prop_bounds()))
+	var old_path = G.save_path
+	G.save_path = "user://flow_portable_%s.dat" % Time.get_ticks_usec()
+	G.no_save = false
+	G.save_game()
+	G.load_game()
+	_check("reloading with Max selected keeps Annie as the carrier", G.me().name == "Max"
+		and G.save.portable_prop.carrier == 0 and main.city._prop_spot() == null)
+	await _click("👤")
+	await _tap_tray_destination(0, "Street")
+	await _click_at(main.city.world.get_global_transform_with_canvas() * main.city._prop_spot())
+	var dropped = G.save.portable_prop.duplicate()
+	_check("tapping the held teddy puts it down on the street", dropped.scene == "city" and dropped.carrier == -1
+		and absf(dropped.x - main.city.px) <= 57.0)
+	main.go("home")
+	_check("going home leaves the teddy on the street", main.home._prop_spot() == null)
+	G.load_game()
+	_check("a dropped teddy reloads in the same place", G.save.portable_prop == dropped)
+	main.move_character(1, "city")
+	main.city.px = dropped.x - 40.0
+	await _wait(0.1)
+	await _click_at(main.city.world.get_global_transform_with_canvas() * main.city._prop_spot())
+	_check("Max can pick up the teddy after Annie puts it down", G.me().name == "Max" and G.save.portable_prop.carrier == 1)
+	G.remove_character(0)
+	_check("removing another character keeps the teddy with the same carrier", G.me().name == "Max" and G.save.portable_prop.carrier == 0)
+	G.remove_character(0)
+	_check("removing the carrier returns the teddy to its last resting spot", G.save.portable_prop == dropped)
+	G.no_save = true
+	_remove_test_save()
+	G.save_path = old_path
+	_demo_save()
+
+
+func _tap_tray_destination(index: int, destination: String) -> void:
+	var card = main.ui.modal.find_child("TrayCharacter%d" % index, true, false)
+	var button = _find_btn(card, destination) if card != null else null
+	_check("the tray offers %s for character %d" % [destination, index + 1], button != null)
+	if button != null:
+		await _click_at(button.get_global_rect().get_center())
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func _flow_pet_brushing() -> void:
+	_demo_save()
+	var old_path = G.save_path
+	G.save_path = "user://flow_pet_grooming_%s.dat" % Time.get_ticks_usec()
+	var existing_pet = {"type": "dog", "name": "Biscuit", "color": "#c98f5a", "acc": "collar", "spots": true, "happy": 82}
+	var legacy = G.save.duplicate(true)
+	legacy.pets = [{"type": "cat", "name": "Peach", "color": "#fff4d5", "acc": "none", "happy": 45}, existing_pet.duplicate()]
+	legacy.activePet = 1
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	G.no_save = false
+	_check("an existing saved pet can be brushed without new fields", G.my_pet() == existing_pet and not G.pet_groomed_today(G.my_pet(), "brush"))
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._brush_button_rect().get_center())
+	var pad = main.ui.modal.find_child("PetBrushPad", true, false)
+	_check("the home Groom pet button opens the saved active pet's panel", main.ui._screen == "pet_grooming"
+		and pad != null and pad.pet.name == "Biscuit")
+	if pad != null:
+		var at: Vector2 = pad.get_global_rect().position
+		await _drag_at(at + Vector2(150, 120), at + Vector2(285, 120))
+		await _click("Brush")
+		_check("a swipe and a button tap each count one stroke without an early reward", pad.strokes == 2 and G.my_pet().happy == 82)
+		await _click("Brush")
+		_check("finishing a brush gives happiness to the existing active pet", pad.strokes == 3 and G.my_pet().happy == 94
+			and G.pet_groomed_today(G.my_pet(), "brush") and G.save.pets[0] == legacy.pets[0] and G.save.coins == legacy.coins)
+		await _click("Done")
+		G.load_game()
+		var groomed = G.my_pet().duplicate(true)
+		_check("reloading keeps the grooming day and restores the happiness boost", groomed.happy == 94 and G.pet_groomed_today(groomed, "brush"))
+		groomed.erase("brushed_day")
+		groomed.happy = existing_pet.happy
+		_check("brushing preserves the saved pet's appearance and name", groomed == existing_pet and G.save.activePet == 1)
+		main.go("home")
+		main.open_pet_grooming()
+		await _wait(0.1)
+		var labels = main.ui.modal.find_children("*", "Label", true, false)
+		_check("the reopened panel shows today's saved brush status", labels.any(func(label): return "Brushed today" in label.text))
+		for i in 3:
+			await _click("Brush")
+		_check("brushing again caps happiness at 100", G.my_pet().happy == 100)
+		await _click("Done")
+		main._visit = G.NEIGHBORS.otto
+		main.go("home")
+		main.open_pet_grooming()
+		_check("grooming and fetch are available only at the player's own home", main.ui._screen != "pet_grooming"
+			and not main.home._can_play_with_pet())
+	G.no_save = true
+	_remove_test_save()
+	G.save_path = old_path
+	_demo_save()
+
+
+func _flow_pet_bathing() -> void:
+	_demo_save()
+	var old_path = G.save_path
+	G.save_path = "user://flow_pet_bath_%s.dat" % Time.get_ticks_usec()
+	var existing_pet = {"type": "cat", "name": "Peach", "color": "#fff4d5", "acc": "bow", "spots": true,
+		"happy": 61, "brushed_day": G.save.day}
+	var legacy = G.save.duplicate(true)
+	legacy.pets.append(existing_pet.duplicate())
+	legacy.activePet = 1
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	G.no_save = false
+	_check("an existing saved pet can start a bath with no bathing field", G.my_pet() == existing_pet
+		and G.pet_groomed_today(G.my_pet(), "brush") and not G.pet_groomed_today(G.my_pet(), "bath"))
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._brush_button_rect().get_center())
+	await _click("Bath time")
+	var pad = main.ui.modal.find_child("PetBathPad", true, false)
+	_check("Bath time opens for the saved active pet alongside brushing", pad != null and pad.pet.name == "Peach")
+	if pad != null:
+		await _click("Wet fur")
+		var origin: Vector2 = pad.get_global_rect().position
+		await _drag_at(origin + Vector2(145, 118), origin + Vector2(284, 118))
+		_check("wetting and soaping advance through the bath without an early reward", pad.step == 2
+			and G.my_pet().happy == 61 and not G.pet_groomed_today(G.my_pet(), "bath"))
+		await _click("Rinse")
+		await _click("Done")
+		G.load_game()
+		_check("leaving before drying does not save an unfinished bath", G.my_pet() == existing_pet)
+		main.go("home")
+		main.open_pet_grooming()
+		await _wait(0.1)
+		await _click("Bath time")
+		for label in ["Wet fur", "Add soap", "Rinse", "Dry off"]:
+			await _click(label)
+		_check("finishing the bath boosts happiness without changing brushing, coins, or the other pet", G.my_pet().happy == 76
+			and G.pet_groomed_today(G.my_pet(), "bath") and G.my_pet().brushed_day == existing_pet.brushed_day
+			and G.save.coins == legacy.coins and G.save.pets[0] == legacy.pets[0])
+		await _click("Done")
+		G.load_game()
+		var bathed = G.my_pet().duplicate(true)
+		_check("reloading restores the bath day and its happiness boost", bathed.happy == 76 and G.pet_groomed_today(bathed, "bath"))
+		bathed.erase("bathed_day")
+		bathed.happy = existing_pet.happy
+		_check("bathing preserves the saved pet's name and appearance", bathed == existing_pet and G.save.activePet == 1)
+		main.go("home")
+		main.open_pet_grooming()
+		await _wait(0.1)
+		await _click("Bath time")
+		var labels = main.ui.modal.find_children("*", "Label", true, false)
+		_check("the reopened bath panel shows its saved status", labels.any(func(label): return "Bathed today" in label.text))
+		await _click("Fur care")
+		labels = main.ui.modal.find_children("*", "Label", true, false)
+		_check("switching back still shows the pet's brushing status", labels.any(func(label): return "Brushed today" in label.text))
+		await _click("Done")
+	G.no_save = true
+	_remove_test_save()
+	G.save_path = old_path
+	_demo_save()
+
+
+func _flow_pet_fetch() -> void:
+	_demo_save()
+	var old_path = G.save_path
+	G.save_path = "user://flow_pet_fetch_%s.dat" % Time.get_ticks_usec()
+	var existing_pet = {"type": "dog", "name": "Maple", "color": "#c78958", "acc": "bow", "spots": true,
+		"happy": 89, "brushed_day": G.save.day, "bathed_day": G.save.day}
+	var legacy = G.save.duplicate(true)
+	legacy.pets.append(existing_pet.duplicate())
+	legacy.activePet = 1
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	G.no_save = false
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	var home = main.home
+	await _click_at(home.world.get_global_transform_with_canvas() * home._fetch_button_rect().get_center())
+	_check("Fetch opens for the active saved pet without a fetch field", home.fetch.active()
+		and is_same(home.fetch.pet, G.my_pet()) and G.my_pet() == existing_pet)
+	await _click_at(home.world.get_global_transform_with_canvas() * Vector2(650, home.FY + 12))
+	_check("tapping the floor throws the ball without an early reward", home.fetch.landing == 650.0
+		and home.fetch.active() and G.my_pet() == existing_pet)
+	await _click_at(home.world.get_global_transform_with_canvas() * home._cancel_fetch_rect().get_center())
+	_check("Cancel fetch stops the round without a reward", not home.fetch.active() and G.my_pet() == existing_pet)
+	await _click_at(home.world.get_global_transform_with_canvas() * home._fetch_button_rect().get_center())
+	await _click_at(home.world.get_global_transform_with_canvas() * Vector2(650, home.FY + 12))
+	main.go("city")
+	await _wait(0.1)
+	G.load_game()
+	_check("leaving home cancels fetch without saving an unfinished round", not home.fetch.active() and G.my_pet() == existing_pet)
+	main.go("home")
+	await _play_fetch_round()
+	_check("the pet chases the ball, returns to the player, and earns happiness", not home.fetch.active()
+		and absf(home.pet_x - home.px) < 1.0 and G.my_pet().get("fetch_rounds", 0) == 1 and G.my_pet().happy == 97)
+	G.load_game()
+	var expected = existing_pet.duplicate()
+	expected["fetch_rounds"] = 1
+	expected.happy = 97
+	_check("reloading keeps the fetch round, happiness, and existing pet details", G.my_pet() == expected and G.save.activePet == 1)
+	_check("fetch leaves coins and the other pet unchanged", G.save.coins == legacy.coins and G.save.pets[0] == legacy.pets[0])
+	main.go("home")
+	await _play_fetch_round()
+	G.load_game()
+	_check("fetch can be played again after reloading and caps happiness", G.my_pet().get("fetch_rounds", 0) == 2 and G.my_pet().happy == 100)
+	G.no_save = true
+	_remove_test_save()
+	G.save_path = old_path
+	_demo_save()
+
+
+func _play_fetch_round() -> void:
+	var home = main.home
+	await _wait(0.1)
+	await _click_at(home.world.get_global_transform_with_canvas() * home._fetch_button_rect().get_center())
+	await _click_at(home.world.get_global_transform_with_canvas() * Vector2(650, home.FY + 12))
+	for _attempt in range(60):
+		if not home.fetch.active():
+			break
+		await _wait(0.05)
+
+
+func _flow_pet_feeding() -> void:
+	_demo_save()
+	var old_path = G.save_path
+	G.save_path = "user://flow_pet_feeding_%s.dat" % Time.get_ticks_usec()
+	var existing_pet = {"type": "cat", "name": "Peach", "color": "#fff4d5", "acc": "bow",
+		"happy": 61, "brushed_day": G.save.day, "bathed_day": G.save.day, "fetch_rounds": 2}
+	var legacy = G.save.duplicate(true)
+	legacy.erase("pet_bowl_full")
+	legacy.pets.append(existing_pet.duplicate())
+	legacy.activePet = 1
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	G.no_save = false
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	var home = main.home
+	_check("an older saved pet starts with an empty food bowl", home._can_use_bowl()
+		and not G.save.pet_bowl_full and G.my_pet() == existing_pet)
+	var bowl: Vector2 = home._bowl_center()
+	var button: Rect2 = home.PetBowl.fill_button(bowl)
+	await _click_at(home.world.get_global_transform_with_canvas() * button.get_center())
+	await _click_at(home.world.get_global_transform_with_canvas() * bowl)
+	_check("the bowl fills once and the pet gets its reward only after eating", G.save.pet_bowl_full
+		and G.my_pet() == existing_pet)
+	main.go("city")
+	G.load_game()
+	_check("a filled bowl survives leaving home and reloading", G.save.pet_bowl_full and G.my_pet() == existing_pet)
+	main.go("home")
+	for _attempt in range(80):
+		if not G.save.pet_bowl_full:
+			break
+		await _wait(0.05)
+	_check("the pet walks to the bowl, eats, and gains happiness", not G.save.pet_bowl_full
+		and absf(home.pet_x - bowl.x) < 40.0 and G.my_pet().happy == 71)
+	G.load_game()
+	var expected = existing_pet.duplicate()
+	expected.happy = 71
+	expected["fed_day"] = G.save.day
+	_check("reloading restores the empty bowl and the active pet's meal and earlier activities",
+		not G.save.pet_bowl_full and G.my_pet() == expected and G.save.activePet == 1)
+	_check("feeding leaves coins and the other pet unchanged", G.save.coins == legacy.coins and G.save.pets[0] == legacy.pets[0])
+	G.no_save = true
+	_remove_test_save()
+	G.save_path = old_path
+	_demo_save()
+
+
+func _drag_at(start: Vector2, finish: Vector2) -> void:
+	var down = InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = start
+	down.global_position = start
+	get_viewport().push_input(down, true)
+	await get_tree().process_frame
+	var move = InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.position = finish
+	move.global_position = finish
+	get_viewport().push_input(move, true)
+	await get_tree().process_frame
+	down.pressed = false
+	down.position = finish
+	down.global_position = finish
+	get_viewport().push_input(down, true)
+	await get_tree().process_frame
+
+
+func _touch_kitchen(at: Vector2) -> void:
+	var synthetic = InputEventMouseButton.new()
+	synthetic.device = InputEvent.DEVICE_ID_EMULATION
+	synthetic.button_index = MOUSE_BUTTON_LEFT
+	synthetic.position = at
+	synthetic.global_position = at
+	var touch = InputEventScreenTouch.new()
+	touch.position = at
+	for pressed in [true, false]:
+		synthetic.pressed = pressed
+		get_viewport().push_input(synthetic, true)
+		touch.pressed = pressed
+		get_viewport().push_input(touch, true)
+		await get_tree().process_frame
+
+
+func _remove_test_save() -> void:
+	for suffix in ["", ".bak"]:
+		var path: String = G.save_path + suffix
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

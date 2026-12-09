@@ -10,6 +10,7 @@ const ArtGames = preload("res://scripts/minigames/games_art.gd")
 const TinyDoors = preload("res://scripts/draw/tiny_doors.gd")
 const TownStickerArt = preload("res://scripts/draw/town_stickers.gd")
 const GiftAnimation = preload("res://scripts/ui/gift_animation.gd")
+const ParentSettings = preload("res://scripts/ui/parent_settings.gd")
 
 const YELLOW := Color("#ffd93d")
 const GREEN := Color("#6bcb77")
@@ -33,6 +34,7 @@ const ROW_LABEL := {
 	"top": "Top", "topColor": "Top color", "bottom": "Bottoms", "bottomColor": "Bottoms color",
 	"shoes": "Shoes", "hat": "Hat", "glasses": "Glasses", "face": "Cheeks", "acc": "Extras",
 }
+var settings: ParentSettings
 
 var main
 var root: Control
@@ -126,7 +128,7 @@ func _style_btn(b: Button, col: Color) -> void:
 
 
 func reduced_motion() -> bool:
-	return _motion_query != null and _motion_query.matches
+	return G.reduced_motion() or (_motion_query != null and _motion_query.matches)
 
 
 func _center_pivot(control: Control) -> void:
@@ -221,6 +223,8 @@ func card(pic: Control, title: String, btns: Array, width := 150.0) -> PanelCont
 # ==================================================================== HUD
 
 func _ready() -> void:
+	settings = ParentSettings.new(self)
+	add_child(settings)
 	layer = 10
 	if OS.has_feature("web"):
 		_motion_query = JavaScriptBridge.get_interface("window").matchMedia("(prefers-reduced-motion: reduce)")
@@ -299,7 +303,9 @@ func _build_hud() -> void:
 		refresh()
 		if _screen == "friends":
 			friends_screen())
-	top.add_child(mk_btn("👤", Color.WHITE, func(): char_select(true), 20, Vector2(48, 46)))
+	var character_btn = mk_btn("👤", Color.WHITE, main.character_menu, 20, Vector2(48, 46))
+	character_btn.tooltip_text = "Character tray"
+	top.add_child(character_btn)
 	top.add_child(mk_btn("❓", Color.WHITE, help, 20, Vector2(48, 46)))
 	sound_btn = mk_btn("🔊", Color.WHITE, _toggle_sound, 20, Vector2(48, 46))
 	top.add_child(sound_btn)
@@ -353,6 +359,9 @@ func _arrow(text: String, x: float, dir: int) -> Button:
 
 
 func _draw_needs(ci: CanvasItem) -> void:
+	if G.is_relaxed():
+		Art.txt(ci, "🌿 Relaxed", 102, 15, 20, INK)
+		return
 	var keys = ["food", "sleep", "fun"]
 	for i in 3:
 		var v = G.need(keys[i]) / 100.0
@@ -585,9 +594,14 @@ func help() -> void:
 		var l = mk_lbl(tip[1], 18, INK, 540.0)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		h.add_child(l)
+	v.add_child(mk_btn("Grown-up settings", Color.WHITE, func(): settings.request_access(help), 18, Vector2(0, 46)))
 
 
 func needs_info() -> void:
+	if G.is_relaxed():
+		var relaxed = open("🌿 Relaxed play")
+		relaxed.add_child(mk_lbl("Explore at your own pace. Needs are paused, walking stays steady, and jobs earn the happy bonus.", 20, INK, 480.0))
+		return
 	var v = open("How are you feeling?")
 	var rows = [
 		["food", "Hungry?", "Get a snack from the vending machines in the Mall,\nor eat a meal at the Restaurant."],
@@ -666,6 +680,8 @@ func _code_key(k: String) -> void:
 
 
 func friends_screen() -> void:
+	if not G.online_allowed():
+		return
 	var v = open("👫 Play together", true, Vector2.ZERO, "friends")
 	if Net.joining:
 		v.add_child(mk_lbl("Looking for the game...", 22, INK, 420.0))
@@ -815,7 +831,7 @@ func party_invited() -> void:
 func _toggle_sound() -> void:
 	G.save.sound = not G.save.get("sound", true)
 	G.save_game()
-	refresh()
+	G.changed.emit()
 
 
 func set_mode(m: String) -> void:
@@ -837,6 +853,7 @@ func refresh() -> void:
 	var left = G.goals_left()
 	goals_btn.text = "⭐ %d" % left if left > 0 else "⭐ ✔"
 	friends_btn.text = "👫 %d" % (Net.friends.size() + 1) if Net.online else "👫"
+	friends_btn.visible = G.online_allowed()
 	if _friends_online != Net.online:
 		_friends_online = Net.online
 		_style_btn(friends_btn, GREEN if _friends_online else Color.WHITE)
@@ -880,11 +897,15 @@ func show_toast(msg: String) -> void:
 		tw.tween_property(pc, "modulate:a", 1.0, 0.16)
 		tw.parallel().tween_property(pc, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(1.8)
-	tw.tween_property(pc, "modulate:a", 0.0, 0.24)
+	if not reduced_motion():
+		tw.tween_property(pc, "modulate:a", 0.0, 0.24)
 	tw.tween_callback(pc.queue_free)
 
 
 func fade(cb: Callable) -> void:
+	if reduced_motion():
+		cb.call()
+		return
 	if fade_rect.mouse_filter == Control.MOUSE_FILTER_STOP:
 		return
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1011,7 +1032,7 @@ func title_screen() -> void:
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(b)
 	# profiles need the online server, which keeps the saved games
-	if Prof.available() or prof_test:
+	if G.online_allowed() and (Prof.available() or prof_test):
 		if Prof.who != "":
 			var h = hbox(10)
 			v.add_child(h)
@@ -1029,6 +1050,9 @@ func title_screen() -> void:
 			v.add_child(mk_lbl("Opening your profile…", 16))
 		elif Prof.msg != "":
 			v.add_child(mk_lbl(Prof.msg, 16, INK, 480.0))
+	var settings_btn = mk_btn("Grown-up settings", Color.WHITE, func(): settings.request_access(title_screen), 18, Vector2(220, 44))
+	settings_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(settings_btn)
 
 
 func _draw_title_flower(ci: CanvasItem) -> void:
@@ -1083,6 +1107,8 @@ func _prof_go() -> void:
 
 
 func profile_screen() -> void:
+	if not G.online_allowed():
+		return
 	var v = open("☁️ My profile", false, Vector2.ZERO, "profile")
 	v.add_theme_constant_override("separation", 8)
 	var tabs = hbox(8)
@@ -1165,9 +1191,7 @@ func char_select(from_city: bool) -> void:
 		row.add_child(mk_btn("✏️", Color.WHITE, func(): creator(i, func(): char_select(from_city)), 16, Vector2(48, 40)))
 		row.add_child(mk_btn("🗑️", Color.WHITE, func(): _delete_char(i, from_city), 16, Vector2(48, 40)))
 		var play_b = mk_btn("▶ Play", GREEN, func():
-			G.save.active = i
-			G.save_game()
-			main.select_character(from_city), 20)
+			main.move_character(i, G.character_place(i)), 20)
 		f.add_child(card(pic, c.name, [play_b, row], 150.0))
 	if chars.size() < G.MAX_CHARS:
 		var pic = mk_pic(Vector2(130, 150), func(ci): Art.txt(ci, "➕", 65, 75, 54, Color.WHITE))
@@ -1182,11 +1206,7 @@ func char_select(from_city: bool) -> void:
 func _delete_char(i: int, from_city: bool) -> void:
 	var nm = G.save.chars[i].name
 	confirm("Say goodbye to %s?" % nm, "🗑️ Delete", func():
-		G.save.chars.remove_at(i)
-		if G.save.active > i:
-			G.save.active -= 1
-		G.save.active = clampi(G.save.active, 0, maxi(0, G.save.chars.size() - 1))
-		G.save_game()
+		G.remove_character(i)
 		if G.save.chars.is_empty():
 			main.go("title")
 			title_screen()

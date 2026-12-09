@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>$GODOT_PROJECT_NAME</title>
+	<style>
+		html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #23334a; }
+		canvas { display: block; width: 100%; height: 100%; outline: none; }
+		#loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 1rem;
+			color: #fff4dc; text-align: center; font: 1.15rem system-ui, sans-serif; }
+		#loading[hidden] { display: none; }
+		progress { width: min(18rem, 70vw); accent-color: #ffc978; }
+	</style>
+	$GODOT_HEAD_INCLUDE
+</head>
+<body>
+	<canvas id="canvas">Bloomville needs a browser that supports canvas.</canvas>
+	<div id="loading" role="status">
+		<div id="status">Opening Bloomville…</div>
+		<progress aria-label="Loading game"></progress>
+	</div>
+	<noscript>Bloomville needs JavaScript to play.</noscript>
+	<script src="$GODOT_URL"></script>
+	<script>
+		const config = $GODOT_CONFIG;
+		const engine = new Engine(config);
+		const loading = document.querySelector("#loading");
+		const progress = loading.querySelector("progress");
+
+		async function prepareOfflineCache() {
+			const workers = navigator.serviceWorker;
+			if (!workers || !window.caches || !config.serviceWorker) return;
+			const registration = await workers.getRegistration() || await workers.register(config.serviceWorker);
+			await workers.ready;
+			const installed = (await caches.keys()).find(name => name.startsWith("bloomville-offline:" + registration.scope + ":"));
+			if (installed) {
+				window.bloomvilleOfflineReady = true;
+				return;
+			}
+			registration.active?.postMessage("claim");
+			const names = (await caches.keys()).filter(name => name.startsWith("Bloomville-sw-cache-"));
+			// Godot's waiting update has a separate cache. Warm it after it takes control.
+			if (names.length !== 1) return;
+			const cache = await caches.open(names[0]);
+			const base = config.executable;
+			const scope = registration.scope;
+			const entry = new URL(base + ".html", scope).href;
+			const assets = [".wasm", ".pck", ".js", ".audio.worklet.js", ".audio.position.worklet.js"]
+				.map(suffix => new URL(base + suffix, scope).href);
+			const missing = [];
+			for (const asset of assets) {
+				if (!await cache.match(asset)) missing.push(asset);
+			}
+			if (missing.length) await cache.addAll(missing);
+			const page = await cache.match(entry);
+			if (!page) throw new Error("Game page missing from the service-worker cache");
+			// The family server serves the same page at the bare link and at /index.html.
+			const root = new URL("./", scope);
+			await cache.put(root.href, page.clone());
+			if (location.pathname === root.pathname || location.pathname === new URL(entry).pathname) {
+				await cache.put(location.href.split("#")[0], page);
+			}
+			window.bloomvilleOfflineReady = true;
+		}
+
+		engine.startGame({
+			canvas: document.querySelector("#canvas"),
+			onProgress(loaded, total) {
+				if (total > 0) {
+					progress.max = total;
+					progress.value = loaded;
+				}
+			},
+		}).then(() => {
+			loading.hidden = true;
+			prepareOfflineCache().catch(error => console.warn("Could not prepare Bloomville's offline cache.", error));
+		}).catch(error => {
+			document.querySelector("#status").textContent = "Bloomville couldn't open. Connect to the game link and try again.";
+			progress.hidden = true;
+			console.error(error);
+		});
+	</script>
+</body>
+</html>

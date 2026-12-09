@@ -2,10 +2,13 @@ extends Node
 ## Grown-up controls for play mode, sound, movement effects, and online access.
 
 var ui
+var save_tools
 
 
 func _init(game_ui) -> void:
 	ui = game_ui
+	save_tools = preload("res://scripts/ui/save_tools.gd").new(ui)
+	add_child(save_tools)
 
 
 func request_access(back: Callable) -> void:
@@ -78,6 +81,7 @@ func screen(back: Callable) -> void:
 		"Relaxed play pauses needs and keeps walking speed steady. Challenges and their rewards are still available.",
 		17, ui.INK, 520.0))
 	v.add_child(ui.mk_lbl("Motion and online settings apply to this device. Turning online access off keeps your current progress here.", 17, ui.INK, 520.0))
+	v.add_child(ui.mk_btn("Save tools", ui.BLUE, func(): save_tools.screen(func(): screen(back)), 18))
 	v.add_child(ui.mk_btn("Done", ui.GREEN, back, 19, Vector2(0, 46)))
 
 

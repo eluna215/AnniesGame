@@ -10,6 +10,7 @@ const ArtGames = preload("res://scripts/minigames/games_art.gd")
 const TinyDoors = preload("res://scripts/draw/tiny_doors.gd")
 const TownStickerArt = preload("res://scripts/draw/town_stickers.gd")
 const GiftAnimation = preload("res://scripts/ui/gift_animation.gd")
+const TownOutdoors = preload("res://scripts/ui/town_outdoors.gd")
 const ParentSettings = preload("res://scripts/ui/parent_settings.gd")
 
 const YELLOW := Color("#ffd93d")
@@ -468,7 +469,7 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 			Art.rr(ci, p.x - 6, p.y + 4, 12, 14, 4, col.darkened(0.4))
 		Art.txt(ci, b.icon, p.x, p.y - 2 if b.roof != "none" else p.y + 2, 20, Color.WHITE)
 		# the name on a little tag
-		var nm: String = b.name.replace(" Beach House", "").replace("'s House", "'s")
+		var nm: String = b.get("map_name", b.name).replace(" Beach House", "").replace("'s House", "'s")
 		var tw = Art.txt_w(nm, 12) + 12.0
 		Art.rr(ci, p.x - tw * 0.5, p.y + 30, tw, 18, 9, Color(1, 1, 1, 0.92))
 		Art.txt(ci, nm, p.x, p.y + 39, 12, INK)
@@ -518,8 +519,9 @@ func map_screen() -> void:
 			mb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			mb.add_theme_color_override(k, Color(0, 0, 0, 0))
-		mb.position = Vector2(p.x - 43, p.y - 33)
-		mb.size = Vector2(86, 82)
+		var width := 66.0 if b.lvl == 1 else 80.0
+		mb.position = Vector2(p.x - width * 0.5, p.y - 40)
+		mb.size = Vector2(width, 98)
 		mb.pressed.connect(func():
 			Snd.sfx("tap")
 			_map_tap(b))
@@ -527,7 +529,11 @@ func map_screen() -> void:
 	var tip = "Tap a place to go there."
 	if spots.has(here):
 		tip = "📍 You are here. " + tip
-	v.add_child(mk_lbl(tip, 15, Color("#8a8aa0")))
+	var links = hbox()
+	v.add_child(links)
+	links.add_child(mk_lbl(tip, 15, Color("#8a8aa0")))
+	links.add_child(mk_btn("Weather play", Color.WHITE, func(): load("res://scripts/ui/discovery_play.gd").weather(self), 16))
+	links.add_child(mk_btn("Outings", BLUE, func(): load("res://scripts/ui/adventures.gd").index(self), 16))
 
 
 func _unfound_door_clues() -> Array[String]:
@@ -682,7 +688,7 @@ func _code_key(k: String) -> void:
 func friends_screen() -> void:
 	if not G.online_allowed():
 		return
-	var v = open("👫 Play together", true, Vector2.ZERO, "friends")
+	var v = open("👫 Play together", true, Vector2(530, 402) if Net.online else Vector2.ZERO, "friends")
 	if Net.joining:
 		v.add_child(mk_lbl("Looking for the game...", 22, INK, 420.0))
 		v.add_child(mk_btn("Stop", Color.WHITE, func(): Net.leave(), 20, Vector2(160, 50)))
@@ -1354,6 +1360,14 @@ func place_menu(b: Dictionary) -> void:
 				f.add_child(mk_btn(j[0], cols[i % 3], func(): job_pick(j[0], gid), 20, Vector2(270, 50)))
 		return
 	var list = G.PLACE_GAMES.get(b.id, [])
+	if b.id == "park":
+		v.add_child(mk_btn("Playground", GREEN, func(): TownOutdoors.playground(self), 20, Vector2(430, 48)))
+	elif b.id == "farm":
+		v.add_child(mk_btn("Farm Garden", GREEN, func(): TownOutdoors.garden(self), 20, Vector2(430, 48)))
+	elif b.id == "track":
+		var outings = load("res://scripts/ui/adventures.gd")
+		v.add_child(mk_btn("Garage & car wash", GREEN, func(): outings.open(self, "garage"), 20))
+		v.add_child(mk_btn("Train station", BLUE, func(): outings.open(self, "train"), 20))
 	for i in list.size():
 		var gid = list[i][1]
 		v.add_child(mk_btn(list[i][0], cols[i % 3], func(): game_intro(gid), 21, Vector2(430, 58)))
@@ -1605,6 +1619,7 @@ func scrapbook(i := -1) -> void:
 		town_count += int(G.has_town_sticker(id))
 	albums.add_child(mk_btn("Tiny door stickers  %d / %d" % [door_count, G.TINY_DOORS.size()], YELLOW, door_stickers, 17))
 	albums.add_child(mk_btn("Town stickers  %d / %d" % [town_count, G.TOWN_STICKERS.size()], GREEN, town_stickers, 17))
+	v.add_child(mk_btn("Discovery book", BLUE, func(): load("res://scripts/ui/discovery_play.gd").book(self), 17))
 	if pages.is_empty():
 		v.add_child(mk_lbl("No art pages yet.", 24))
 		v.add_child(mk_lbl("Make a picture at art class and choose to keep it here. You can keep up to %d pictures." % G.SCRAP_MAX, 18, Color("#8a8aa0"), 440.0))

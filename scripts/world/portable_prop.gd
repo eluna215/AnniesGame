@@ -4,6 +4,7 @@ extends RefCounted
 const Art = preload("res://scripts/draw/art.gd")
 const REACH := 130.0
 const HIT_SIZE := Vector2(66, 68)
+const EXTRA_NAMES := {"basket": "Picnic basket", "train": "Toy train", "backpack": "Backpack"}
 
 
 static func fresh() -> Dictionary:
@@ -31,6 +32,8 @@ static func resting_x(prop: Dictionary, bounds: Vector2) -> float:
 
 
 static func spot(prop: Dictionary, scene: String, active: int, player: Vector2, face: float, floor_y: float, bounds: Vector2):
+	if prop.is_empty():
+		return null
 	if prop.carrier >= 0:
 		return player + Vector2(42.0 * face, -72.0) if prop.carrier == active else null
 	if prop.scene == scene:
@@ -58,3 +61,25 @@ static func draw_teddy(ci: CanvasItem, center: Vector2, label: String) -> void:
 	Art.rr(ci, center.x - 8, center.y + 5, 16, 4, 2, Color("#f36e78"))
 	if label != "":
 		Art.bubble(ci, center.x, center.y - 19, label)
+static func draw_item(ci: CanvasItem, id: String, center: Vector2, label: String) -> void:
+	if id == "teddy":
+		draw_teddy(ci, center, label)
+		return
+	var x := center.x
+	var y := center.y
+	Art.circ(ci, x, y, 23, Color("#fff4c7"))
+	match id:
+		"basket":
+			ci.draw_arc(center + Vector2(0, -2), 13, PI, TAU, 16, Color("#a4653f"), 4, true)
+			Art.rr(ci, x - 17, y - 4, 34, 19, 6, Color("#c98c59"))
+			Art.rr(ci, x - 17, y - 4, 34, 5, 2, Color("#df646d"))
+		"train":
+			Art.rr(ci, x - 17, y - 8, 34, 18, 5, Color("#588bd8"))
+			Art.rr(ci, x - 16, y - 15, 15, 13, 3, Color("#f17778"))
+			Art.circ(ci, x - 10, y + 10, 5, Art.DARK)
+			Art.circ(ci, x + 10, y + 10, 5, Art.DARK)
+		"backpack":
+			Art.rr(ci, x - 12, y - 16, 24, 33, 8, Color("#8d65d2"))
+			Art.rr(ci, x - 8, y + 1, 16, 10, 4, Color("#c4a9ff"))
+	if label != "":
+		Art.bubble(ci, x, y - 19, label)

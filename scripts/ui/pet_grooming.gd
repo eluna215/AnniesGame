@@ -2,6 +2,7 @@ extends RefCounted
 ## Brushing and bathing panels for the pet at the player's own home.
 
 const Art = preload("res://scripts/draw/art.gd")
+const PetPlay = preload("res://scripts/ui/pet_play.gd")
 
 
 static func open(ui, pet: Dictionary, bathing := false) -> void:
@@ -24,7 +25,9 @@ static func open(ui, pet: Dictionary, bathing := false) -> void:
 	body.add_child(row)
 	var action = ui.mk_btn("", ui.GREEN, pad.advance, 21, Vector2(154, 50))
 	row.add_child(action)
-	row.add_child(ui.mk_btn("Done", Color.WHITE, ui.close, 19, Vector2(120, 50)))
+	row.add_child(ui.mk_btn("Tricks", Color.WHITE, func(): PetPlay.tricks(ui, pet), 17))
+	row.add_child(ui.mk_btn("Dress-up", Color.WHITE, func(): PetPlay.dress_up(ui, pet), 17))
+	row.add_child(ui.mk_btn("Done", Color.WHITE, ui.close, 19, Vector2(73, 50)))
 	var update = func():
 		hint.text = pad.hint()
 		status.text = "%s  ·  ❤️ %d%%" % [pad.status_text(), int(pet.get("happy", 50))]

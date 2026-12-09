@@ -1,0 +1,184 @@
+extends "res://scripts/tests/test_base.gd"
+
+
+func run(_arg: String) -> void:
+	_demo_save()
+	var old_path := G.save_path
+	G.save_path = "user://flow_town_%s.dat" % Time.get_ticks_usec()
+	var legacy := G.save.duplicate(true)
+	legacy.erase("town_play")
+	legacy.cityLevel = 3
+	var dance := G.place("dance")
+	var daycare := G.place("daycare")
+	var added_width: float = daycare.x + daycare.w * 0.5 - (dance.x + dance.w * 0.5)
+	var farm := G.place("farm")
+	legacy.portable_prop = {"scene": "city", "carrier": -1, "x": farm.x - added_width}
+	var file := FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	_check("an older save keeps a street prop by the same venue after Downtown expands", G.save.portable_prop.x == farm.x)
+	G.no_save = false
+	main.ui.close()
+	main.go("city")
+	await _shops()
+	await _park_and_farm()
+	await _studio_and_daycare()
+	await _neighbors()
+	G.load_game()
+	_check("town activities saved a harvest, collage, loop, and four completed stories", G.save.town_play.harvested == [0, 1, 0]
+		and G.save.town_play.collage[0] == 3 and G.save.town_play.notes == [0, 2]
+		and G.save.town_play.stories == {"mimi": 2, "otto": 2, "juno": 2, "leo": 2})
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.save_path = old_path
+	_demo_save()
+
+
+func _shops() -> void:
+	main.ui.map_screen()
+	await _wait(0.12)
+	var mapped := true
+	for name in ["Bakery", "Grocery", "Salon", "Art and Music Studio", "Daycare"]:
+		mapped = mapped and _find_btn(main.ui.modal, name) != null
+	await _click("Bakery")
+	await _wait(0.65)
+	var bakery: Dictionary = G.place("bakery")
+	_check("new town interiors appear on the map and Bakery travel moves to its door", mapped and absf(main.city.px - bakery.x) < 5.0)
+	await _click_at(main.city.world.get_global_transform_with_canvas() * Vector2(bakery.x, G.GY - 90.0))
+	await _wait(0.15)
+	_check("the street entrance opens the Bakery", main.ui._screen == "town_bakery")
+	await _click("Berry frosting")
+	await _click("Add stars")
+	await _click("Put in display")
+	await _click("Box for customer")
+	_check("bakery cakes can be frosted, displayed, and boxed", _has_label("The customer has their cake"))
+	await _click("Back to street")
+	_check("leaving the Bakery returns to its street", not G.modal and main.scene == "city" and absf(main.city.px - bakery.x) < 5.0)
+	await _open_place("grocery")
+	await _click("Take cart")
+	await _click("Add apple")
+	await _click("Push cart")
+	await _click("Add milk")
+	await _click("Go to checkout")
+	await _click("Weigh produce")
+	var weighed := _has_label("180 g of produce")
+	await _click("Scan items")
+	await _click("Bag groceries")
+	_check("grocery cart carries items across aisles and checks out with a scale, scanner, and bag", weighed and _has_label("Groceries packed!"))
+	var current: Dictionary = G.me().duplicate(true)
+	await _open_place("salon")
+	await _click("Next hairstyle")
+	await _click("Next color")
+	await _click("Wash hair")
+	await _click("Dry hair")
+	var dried := _has_label("All dry!")
+	await _click("Restore saved look")
+	await _click("Keep look")
+	_check("salon washes and dries hair and restores the saved appearance", dried and G.me() == current)
+	await _click("Next hairstyle")
+	await _click("Keep look")
+	G.load_game()
+	_check("a kept salon hairstyle survives reloading", G.me().hair != current.hair and G.me().hairColor == current.hairColor)
+
+
+func _park_and_farm() -> void:
+	await _open_place("park")
+	var old_park := _find_btn(main.ui.modal, "Scavenger hunt") != null
+	await _click("Playground")
+	await _click("Swing")
+	var played := _has_label("on the swings")
+	await _click("Slide")
+	played = played and _has_label("Down the slide")
+	await _click("Dig in sand")
+	played = played and _has_label("hole in the sand")
+	await _click("Blow bubbles")
+	played = played and _has_label("bubbles float")
+	await _click("Park games")
+	_check("the playground supports four activities and returns to the existing park games", old_park and played
+		and _find_btn(main.ui.modal, "Scavenger hunt") != null)
+	await _open_place("farm")
+	var old_farm := _find_btn(main.ui.modal, "pick the veggies") != null
+	await _click("Farm Garden")
+	await _click("Plot 2")
+	await _click("Plant carrot")
+	await _click("Water plant")
+	main.ui.close()
+	G.load_game()
+	_check("the farm keeps the existing game and reloads planted crops without wilting", old_farm
+		and G.save.town_play.garden[1] == {"crop": 1, "stage": 2} and G.save.town_play.garden[0].stage == 0)
+	await _open_place("farm")
+	await _click("Farm Garden")
+	await _click("Plot 2")
+	await _click("Water plant")
+	await _click("Harvest carrot")
+	_check("watering and harvesting grows a crop and clears its plot", G.save.town_play.garden[1].stage == 0
+		and G.save.town_play.harvested[1] == 1)
+
+
+func _studio_and_daycare() -> void:
+	await _open_place("studio")
+	await _click("Heart")
+	var board = main.ui.modal.find_child("CollageBoard", true, false)
+	if board != null:
+		for pressed in [true, false]:
+			var tap := InputEventScreenTouch.new()
+			tap.pressed = pressed
+			tap.position = board.get_global_rect().position + Vector2(114, 50)
+			get_viewport().push_input(tap, true)
+			await get_tree().process_frame
+	_check("a touch tap places a stamp directly on the collage board", G.save.town_play.collage[0] == 3)
+	await _click("Music studio")
+	await _click("Record")
+	await _click("Drum")
+	await _click("High note")
+	await _click("Finish recording")
+	await _click("Play loop")
+	await _wait(0.42)
+	var played := _has_label("Playing loop")
+	await _click("Stop loop")
+	_check("the studio saves stamps and records, plays, and stops a music loop", played and _has_label("Loop stopped")
+		and G.save.town_play.collage[0] == 3 and G.save.town_play.notes == [0, 2])
+	await _open_place("daycare")
+	await _click("Max")
+	await _click("Snack time")
+	var played_daycare := _has_label("Max has apple slices")
+	await _click("Story time")
+	await _click("Story time")
+	played_daycare = played_daycare and _has_label("tied it around a flower pot")
+	await _click("Dress up")
+	played_daycare = played_daycare and _has_label("Max found a wizard hat")
+	await _click("Nap time")
+	_check("saved characters can play all four daycare activities", played_daycare and _has_label("Max is tucked in for a nap"))
+
+
+func _neighbors() -> void:
+	var searches := {"house1": ["window", "flowers"], "house2": ["couch", "hat"],
+		"house3": ["bookshelf", "bookmark"], "house4": ["fridge", "postcard"]}
+	for place in searches:
+		await _open_place(place, 0.65)
+		await _click("Story")
+		await _click("Check %s" % searches[place][0])
+		if place == "house1":
+			main.ui.close()
+			G.load_game()
+			_check("a found neighbor story item survives reloading before delivery", G.save.town_play.stories.get("mimi") == 1)
+			await _click("Story")
+		await _click("Give %s" % searches[place][1])
+		await _click("Back to visit")
+		_check("the %s story returns to its neighbor visit" % place, main.scene == "home" and not G.modal and main.home.place_id == place)
+
+
+func _open_place(id: String, delay := 0.1) -> void:
+	main.ui.close()
+	if main.scene != "city":
+		main.go("city")
+	main.open_place(G.place(id))
+	await _wait(delay)
+
+
+func _has_label(fragment: String) -> bool:
+	for label in main.ui.modal.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree() and fragment in label.text:
+			return true
+	return false

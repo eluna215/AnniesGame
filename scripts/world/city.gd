@@ -7,6 +7,9 @@ const Actor = preload("res://scripts/draw/actor.gd")
 const TinyDoors = preload("res://scripts/draw/tiny_doors.gd")
 const TownEasterEggs = preload("res://scripts/world/town_easter_eggs.gd")
 const PortableProp = preload("res://scripts/world/portable_prop.gd")
+const Discovery = preload("res://scripts/world/discovery.gd")
+const DiscoveryPlay = preload("res://scripts/ui/discovery_play.gd")
+const AdventureData = preload("res://scripts/world/adventure_data.gd")
 
 const NPC_NAMES := ["Mimi", "Otto", "Pip", "Juno", "Bea", "Leo", "Nori", "Zed"]
 const DAY_LINES := [
@@ -209,7 +212,7 @@ func _process(dt: float) -> void:
 		target = null
 	easter_eggs.visible = not title_mode
 	easter_eggs.tick(dt, px, can_use_eggs)
-	player.visible = not title_mode
+	player.visible = not title_mode and not G.save.adventures.driving
 	player.seated = easter_eggs.sitting
 	player.position = Vector2(px, G.GY - 16 if player.seated else G.GY + 32 - hop)
 	player.pose(walk, face)
@@ -333,11 +336,12 @@ func _process(dt: float) -> void:
 			main.ui.set_actions("city:" + b.id, [[label, func(): main.open_place(b)]])
 
 	var night = 1.0 - G.daylight()
-	bld.modulate = Color.WHITE.lerp(Color("#5059a0"), night * 0.85)
-	acts.modulate = Color.WHITE.lerp(Color("#9aa3dc"), night * 0.7)
-	far.modulate = Color("#a6d6f7").lerp(Color("#1c2560"), night)
-	lights.visible = night > 0.02
-	lights.modulate = Color(1, 1, 1, clamp(night * 1.5, 0.0, 1.0))
+	var sky_dark := 1.0 - _sky_light()
+	bld.modulate = Color.WHITE.lerp(Color("#5059a0"), sky_dark * 0.85)
+	acts.modulate = Color.WHITE.lerp(Color("#9aa3dc"), sky_dark * 0.7)
+	far.modulate = Color("#a6d6f7").lerp(Color("#1c2560"), sky_dark)
+	lights.visible = sky_dark > 0.02
+	lights.modulate = Color(1, 1, 1, clamp(sky_dark * 1.5, 0.0, 1.0))
 	# night life: friendly ghosts drift behind the rooftops and the dance floor lights up
 	var gn = clamp((night - 0.6) / 0.4, 0.0, 1.0)
 	ghosts_c.visible = gn > 0.0
@@ -389,9 +393,14 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func tap(wx: float, y: float) -> void:
-	if PortableProp.hit(Vector2(wx, y), _prop_spot()):
-		_handle_prop()
+	if _tap_discovery(Vector2(wx, y)):
 		return
+	var props := G.portable_props()
+	props.reverse()
+	for id in props:
+		if PortableProp.hit(Vector2(wx, y), _prop_spot(id)):
+			_handle_prop(id)
+			return
 	var gy = G.GY
 	var point := Vector2(wx, y)
 	easter_eggs.set_reduced_motion(main.ui.reduced_motion())
@@ -507,7 +516,8 @@ func talk(n: Dictionary) -> void:
 # --------------------------------------------------------------- drawing
 
 func _draw_sky(ci: CanvasItem) -> void:
-	var d = G.daylight()
+	var override: int = G.save.discovery.time if not title_mode else 0
+	var d := _sky_light()
 	var dusk = 4.0 * d * (1.0 - d)
 	var top = Color("#0b1445").lerp(Color("#58b8ff"), d).lerp(Color("#ff9a5c"), dusk * 0.45)
 	var bot = Color("#2c3a7a").lerp(Color("#d6f3ff"), d).lerp(Color("#ffc27a"), dusk * 0.8)
@@ -518,7 +528,7 @@ func _draw_sky(ci: CanvasItem) -> void:
 		var a = 1.0 - d / 0.6
 		for s in stars:
 			Art.circ(ci, s.x * vw, s.y * 300.0 - 20.0, s.z, Color(1, 1, 1, a * (0.6 + 0.4 * sin(t * 2.0 + s.x * 40.0))))
-	var h = G.save.clock / 60.0
+	var h = G.save.clock / 60.0 if override == 0 else [12.0, 12.0, 18.5, 22.0][override]
 	if h > 5.5 and h < 19.5:
 		var p = (h - 5.5) / 14.0
 		var sx = p * vw
@@ -673,13 +683,19 @@ func _draw_disco(ci: CanvasItem) -> void:
 func _draw_over(ci: CanvasItem) -> void:
 	if title_mode:
 		return
+	_draw_discoveries(ci)
+	DiscoveryPlay.weather_marks(ci, Rect2(cam, -position.y, vw, get_viewport_rect().size.y), G.save.discovery.weather, t)
+	if G.save.adventures.driving:
+		Art.draw_car(ci, {"color": AdventureData.PAINT[G.save.adventures.paint]}, Art.xf(px, G.GY + 32 - hop, 1.0, face))
+		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if cer != null:
 		_draw_ceremony(ci)
 	else:
-		var spot = _prop_spot()
-		if spot != null:
-			var label = "Put down" if G.save.portable_prop.carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
-			PortableProp.draw_teddy(ci, spot, label if not G.modal else "")
+		for id in G.portable_props():
+			var spot = _prop_spot(id)
+			if spot != null:
+				var label = "Put down" if G.portable_item(id).carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
+				PortableProp.draw_item(ci, id, spot, label if not G.modal else "")
 	# today's hidden caterpillar
 	if G.save.has("bug") and G.save.bug.day == G.save.day:
 		var bx: float = G.save.bug.x
@@ -934,12 +950,57 @@ func _prop_bounds() -> Vector2:
 	return Vector2(90.0, G.max_x() - 25.0)
 
 
-func _prop_spot():
-	return PortableProp.spot(G.save.portable_prop, "city", G.save.active, player.position, face, G.GY + 32.0, _prop_bounds())
+func _prop_spot(id := "teddy"):
+	return PortableProp.spot(G.portable_item(id), "city", G.save.active, player.position, face, G.GY + 32.0, _prop_bounds())
 
 
-func _handle_prop() -> void:
-	if G.toggle_portable_prop("city", px, face, _prop_bounds()):
+func _handle_prop(id := "") -> void:
+	if id == "":
+		id = G.nearest_portable_prop("city", px, _prop_bounds())
+	if id != "" and G.toggle_portable_prop("city", px, face, _prop_bounds(), id):
 		target = null
 		enter = null
 		over.queue_redraw()
+func _discovery_spot(info: Dictionary, door: bool) -> Vector2:
+	return Vector2(G.place(info.place).x + info.offset, G.GY - (45.0 if door else 70.0))
+
+
+func _tap_discovery(at: Vector2) -> bool:
+	for id in Discovery.DOORS:
+		var info: Dictionary = Discovery.DOORS[id]
+		if not G.place_locked(G.place(info.place)) and at.distance_to(_discovery_spot(info, true)) <= 21.0:
+			G.save.discovery.found[id] = true
+			G.save_game()
+			DiscoveryPlay.bloomy(main.ui, id)
+			return true
+	for id in Discovery.STICKERS:
+		var info: Dictionary = Discovery.STICKERS[id]
+		if (not G.save.discovery.stickers.has(id) and not G.place_locked(G.place(info.place))
+			and at.distance_to(_discovery_spot(info, false)) <= 21.0):
+			G.save.discovery.stickers[id] = true
+			G.save_game()
+			G.say("Sticker saved in your Discovery book!")
+			Snd.sfx("good")
+			return true
+	return false
+
+
+func _draw_discoveries(ci: CanvasItem) -> void:
+	for id in Discovery.DOORS:
+		var info: Dictionary = Discovery.DOORS[id]
+		if not G.place_locked(G.place(info.place)):
+			var p := _discovery_spot(info, true)
+			Art.dome(ci, p.x, p.y - 8, 15, Color(info.color))
+			Art.rr(ci, p.x - 15, p.y - 8, 30, 25, 6, Color(info.color))
+			Art.circ(ci, p.x + 6, p.y + 4, 3, Color("#ffefa9"))
+	for id in Discovery.STICKERS:
+		var info: Dictionary = Discovery.STICKERS[id]
+		if not G.save.discovery.stickers.has(id) and not G.place_locked(G.place(info.place)):
+			var p := _discovery_spot(info, false)
+			Art.circ(ci, p.x, p.y, 14, Color("#fff0bb"))
+			Art.txt(ci, info.art, p.x, p.y, 17, Art.DARK)
+
+
+func _sky_light() -> float:
+	var override: int = G.save.discovery.time if not title_mode else 0
+	return G.daylight() if override == 0 else [1.0, 1.0, 0.42, 0.0][override]

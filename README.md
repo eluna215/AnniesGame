@@ -14,6 +14,10 @@ At home, tap **Groom pet** to brush or bathe your pet, **Fetch** to throw a ball
 
 Open **Grown-up settings** from the title screen or Help to choose relaxed play, adjust music and sound effects, reduce motion, or turn off online access for the device.
 
+Explore the new home rooms, neighborhood shops, playground, garden, discovery book, and outings. Friends in a code-based room can build a fort, decorate a cake, hunt for objects, or visit a home or birthday party together.
+
+In **Grown-up settings → Save tools**, export or restore a backup, recover the previous progress, or choose between conflicting device and cloud copies.
+
 ## Play offline on phones, tablets, and computers
 
 Use Bloomville’s HTTPS game link on Android, iPhone, iPad, Windows, Mac, Linux, or Chromebook. The browser needs WebGL 2 and WebAssembly. Open the game once while connected and leave it open for the first offline download. You can install it from the browser’s **Install** or **Add to Home Screen** menu where available, or reopen the same address in the same browser.
@@ -76,7 +80,7 @@ Tap the 👫 button. One player taps **Start a game** and reads out the code; th
 - **Same Wi-Fi game** works with no setup. The code is the host's local address plus two secret letters, so a wrong code is turned away.
 - **Online game** works over the internet through a small server you run yourself (below). It gives a 7-character code.
 - **Browser players** open the game link in a supported browser. To play together, use an online code on the on-screen keypad.
-- Up to 4 players. Friends are visible in the street (not inside homes, the mall or mini games). Each player keeps their own coins and save.
+- Up to 4 players. Friends are visible in the street and during shared activities and visits. Each player keeps their own coins and save.
 - There is no chat. Players can only send four fixed emotes, and tapping a friend waves at them. Friends do see each other's character name.
 
 ### Games to play together

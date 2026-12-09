@@ -57,6 +57,7 @@ var web_test := false  # test helper: show the browser layout of the friends scr
 var _shop_tab := "hat"
 var btn_l: Button
 var btn_r: Button
+var btn_jump: Button
 var actions: HBoxContainer
 var actions_key := "?"
 var toasts: VBoxContainer
@@ -311,8 +312,19 @@ func _build_hud() -> void:
 	sound_btn = mk_btn("🔊", Color.WHITE, _toggle_sound, 20, Vector2(48, 46))
 	top.add_child(sound_btn)
 
-	btn_l = _arrow("◀", 16, -1)
-	btn_r = _arrow("▶", 108, 1)
+	btn_l = _arrow(16, -1)
+	btn_r = _arrow(108, 1)
+	btn_jump = mk_btn("", Color("#dff5ff"), Callable(), 22, Vector2(76, 64))
+	btn_jump.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	btn_jump.offset_left = 64
+	btn_jump.offset_right = 140
+	btn_jump.offset_top = -170
+	btn_jump.offset_bottom = -106
+	btn_jump.tooltip_text = "Jump (Up arrow)"
+	btn_jump.accessibility_name = "Jump"
+	btn_jump.button_down.connect(_request_jump)
+	btn_jump.add_child(mk_pic(Vector2(76, 64), _draw_control_arrow.bind(Vector2(38, 32), 0.0)))
+	hud.add_child(btn_jump)
 
 	actions = HBoxContainer.new()
 	actions.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -344,19 +356,43 @@ func _build_hud() -> void:
 	root.add_child(toasts)
 
 
-func _arrow(text: String, x: float, dir: int) -> Button:
-	var b = mk_btn(text, Color(1, 1, 1, 0.9), Callable(), 30, Vector2(80, 80))
+func _arrow(x: float, dir: int) -> Button:
+	var b = mk_btn("", Color(1, 1, 1, 0.9), Callable(), 30, Vector2(80, 80))
 	b.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	b.offset_left = x
 	b.offset_right = x + 80
 	b.offset_top = -98
 	b.offset_bottom = -18
+	b.accessibility_name = "Walk left" if dir < 0 else "Walk right"
+	b.add_child(mk_pic(Vector2(80, 80), _draw_control_arrow.bind(Vector2(40, 39), dir * PI * 0.5)))
 	b.button_down.connect(func(): G.move = dir)
 	b.button_up.connect(func():
 		if G.move == dir:
 			G.move = 0)
 	hud.add_child(b)
 	return b
+
+
+func _draw_control_arrow(ci: CanvasItem, center: Vector2, angle: float) -> void:
+	ci.draw_set_transform(center, angle)
+	Art.polyf(ci, [0, -14, 14, 0, 10, 4, 3.5, -2, 3.5, 12, -3.5, 12, -3.5, -2, -10, 4, -14, 0], Color("#2e5672"))
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+func _input(event: InputEvent) -> void:
+	# A second finger can jump while the first finger holds a movement button.
+	if event is InputEventScreenTouch and event.pressed and btn_jump != null and btn_jump.is_visible_in_tree() and not G.modal:
+		var local: InputEventScreenTouch = btn_jump.make_input_local(event)
+		if Rect2(Vector2.ZERO, btn_jump.size).has_point(local.position):
+			_request_jump()
+			get_viewport().set_input_as_handled()
+
+
+func _request_jump() -> void:
+	match mode:
+		"city": main.city.request_jump()
+		"home": main.home.request_jump()
+		"mall": main.mall.request_jump()
 
 
 func _draw_needs(ci: CanvasItem) -> void:
@@ -599,7 +635,7 @@ func _map_tap(b: Dictionary) -> void:
 func help() -> void:
 	var v = open("👋 How to play", true, Vector2(640, 392), "help")
 	var tips = [
-		["👆", "Tap anywhere to walk there, or hold the ◀ ▶ buttons."],
+		["👆", "Tap to walk, hold ◀ ▶ to steer, and tap the up arrow to jump."],
 		["🏠", "Tap a building to walk to it and go inside."],
 		["💼", "Do jobs to earn coins 🪙. The Job Center lists them all."],
 		["🛍️", "Spend coins at the Mall on clothes, furniture and pets."],
@@ -862,6 +898,7 @@ func set_mode(m: String) -> void:
 		gift.queue_free()
 	mode = m
 	hud.visible = m == "city" or m == "home" or m == "mall"
+	btn_jump.visible = m != "home" or not main.home.edit
 	refresh()
 
 
@@ -2109,6 +2146,8 @@ func coin_shop() -> void:
 func show_tray(on: bool) -> void:
 	if tray == null:
 		return
+	if mode == "home":
+		btn_jump.visible = not on
 	var keep := 0
 	if tray.visible and tray.get_child_count() > 0:
 		var old_scroll = tray.get_child(0).get_child(1) as ScrollContainer

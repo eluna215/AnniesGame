@@ -21,13 +21,23 @@ const NIGHT_LINES := ["Look at all the stars!", "Time for bed soon!", "Good nigh
 
 var main
 var sky: Node2D
+var _star_layer: Node2D
+var _sun_and_moon: Node2D
 var far: Node2D
 var world: Node2D
 var bld: Node2D
 var bug: Node2D
 var acts: Node2D
 var lights: Node2D
+var _discoveries: Node2D
+var _door_pointer: Node2D
+var _shown_stickers := {}
+var _shown_discovery_district := -1
 var over: Node2D
+var _over_player_pos := Vector2.INF
+var _over_animated := false
+var _over_modal := false
+var _over_follows_player := false
 var player: Node2D
 var pet: Node2D
 var ghosts_c: Node2D
@@ -40,6 +50,9 @@ var cars := []
 var stars := []
 var skyline := []
 var clouds := []
+var _sky_width := 0.0
+var _sky_minute := -1
+var _sky_override := -1
 
 var px := 330.0
 var target = null
@@ -83,11 +96,21 @@ func _ready() -> void:
 		var w = rng.randf_range(60, 130)
 		skyline.append([x, w, rng.randf_range(60, 210)])
 		x += w + rng.randf_range(0, 30)
-	for i in 5:
-		clouds.append([rng.randf_range(0, 1400), rng.randf_range(30, 170), rng.randf_range(0.7, 1.3)])
-
 	sky = _canvas(self, _draw_sky)
-	far = _canvas(self, _draw_far)
+	_star_layer = _canvas(self, _draw_stars)
+	_sun_and_moon = _canvas(self, _draw_sun_and_moon)
+	for i in 5:
+		var start := rng.randf_range(0, 1400)
+		var height := rng.randf_range(30, 170)
+		var size := rng.randf_range(0.7, 1.3)
+		var cloud := _canvas(self, _draw_cloud)
+		cloud.position.y = height
+		cloud.scale = Vector2.ONE * size
+		clouds.append({"node": cloud, "start": start, "speed": 6.0 * size})
+	far = Node2D.new()
+	add_child(far)
+	for first in range(0, skyline.size(), 6):
+		_canvas(far, _draw_far.bind(first))
 	world = Node2D.new()
 	add_child(world)
 	for i in 6:
@@ -100,8 +123,11 @@ func _ready() -> void:
 	# window and lamp glow sits on the buildings, behind the people walking past
 	lights = Node2D.new()
 	world.add_child(lights)
+	for place in G.places:
+		_canvas(lights, _draw_building_lights.bind(place))
 	for k in _chunks():
 		_canvas(lights, _draw_lights.bind(k))
+	_discoveries = _canvas(world, _draw_discoveries)
 	for id in G.TINY_DOORS:
 		var spec: Dictionary = G.TINY_DOORS[id]
 		var place := G.place(spec.place)
@@ -130,6 +156,7 @@ func _ready() -> void:
 	pet.size = 0.95
 	acts.add_child(pet)
 	player = Actor.new()
+	player.playable = true
 	acts.add_child(player)
 	var car_cols = ["#ff6b6b", "#4d96ff", "#ffd93d"]
 	for i in 3:
@@ -140,6 +167,9 @@ func _ready() -> void:
 		acts.add_child(c)
 		cars.append({"a": c, "x": rng.randf_range(0, G.world_w), "dir": c.face, "speed": rng.randf_range(150, 230)})
 	over = _canvas(world, _draw_over)
+	_door_pointer = _canvas(world, _draw_door_pointer)
+	G.changed.connect(_refresh_overlay)
+	get_viewport().size_changed.connect(over.queue_redraw)
 	refresh_all()
 
 
@@ -150,12 +180,28 @@ func refresh_all() -> void:
 	pet.data = G.my_pet()
 	pet.visible = not pet.data.is_empty()
 	pet.refresh()
+	_refresh_overlay()
 	if _home_type != G.save.home.type or _district != G.save.cityLevel:
 		_home_type = G.save.home.type
 		_district = G.save.cityLevel
 		_redraw_bld()
 		for c in lights.get_children():
 			c.queue_redraw()
+
+
+func _refresh_overlay() -> void:
+	over.queue_redraw()
+	_over_follows_player = G.low_need() != ""
+	for id in G.portable_props():
+		var prop := G.portable_item(id)
+		if not prop.is_empty() and (prop.carrier == G.save.active or (prop.carrier < 0 and prop.scene == "city")):
+			_over_follows_player = true
+			break
+	var stickers: Dictionary = G.save.discovery.stickers
+	if stickers != _shown_stickers or G.save.cityLevel != _shown_discovery_district:
+		_shown_stickers = stickers.duplicate()
+		_shown_discovery_district = G.save.cityLevel
+		_discoveries.queue_redraw()
 
 
 func _process(dt: float) -> void:
@@ -191,11 +237,12 @@ func _process(dt: float) -> void:
 			else:
 				dir = int(sign(dx))
 		if dir != 0:
+			var previous_x := px
 			var step = 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt
 			var destination = target if target != null else px + dir * step
 			px = clampf(move_toward(px, destination, step), 60.0, G.max_x())
 			face = dir
-			walk += dt * 10.0
+			walk = walk + absf(px - previous_x) / 27.0 if px != previous_x else 0.0
 			# walking off the left end of the street opens the town map
 			if dir < 0 and px <= 60.5 and controlling:
 				px = 66.0
@@ -211,10 +258,11 @@ func _process(dt: float) -> void:
 	if not can_use_eggs and easter_eggs.going_to_bench:
 		target = null
 	easter_eggs.visible = not title_mode
+	_discoveries.visible = not title_mode
 	easter_eggs.tick(dt, px, can_use_eggs)
 	player.visible = not title_mode and not G.save.adventures.driving
 	player.seated = easter_eggs.sitting
-	player.position = Vector2(px, G.GY - 16 if player.seated else G.GY + 32 - hop)
+	player.place_player(Vector2(px, G.GY - 16 if player.seated else G.GY + 32 - hop), dt)
 	player.pose(walk, face)
 
 	# the pet trots along behind
@@ -235,12 +283,14 @@ func _process(dt: float) -> void:
 		pet.visible = true
 
 	var party = G.is_night()
+	var talking := false
 	for n in npcs:
 		n.a.visible = _in_view(n.x, 150.0)
 		if n.get("busy", false):
 			continue   # at the ribbon cutting
 		if n.say_t > 0.0:
 			n.say_t -= dt
+			talking = talking or n.a.visible
 			n.a.pose(0.0, n.a.face)
 		elif n.wait > 0.0:
 			n.wait -= dt
@@ -259,7 +309,7 @@ func _process(dt: float) -> void:
 				else:
 					n.target = randf_range(100.0, G.max_x() - 40.0)
 			else:
-				n.x += sign(dx) * n.speed * dt
+				n.x = move_toward(n.x, n.target, n.speed * dt)
 				n.walk += dt * 8.0
 				n.a.pose(n.walk, sign(dx))
 		n.a.position = Vector2(n.x, G.GY + n.lane)
@@ -281,7 +331,6 @@ func _process(dt: float) -> void:
 		if p.a.data != f.char:
 			p.a.data = f.char
 			p.a.refresh()
-		p.a.visible = f.scene == "city" and not title_mode
 		if abs(f.x - p.x) > 700.0:
 			p.x = f.x
 		if abs(f.x - p.x) > 3.0:
@@ -290,6 +339,7 @@ func _process(dt: float) -> void:
 			p.a.pose(p.walk, f.face)
 		else:
 			p.a.pose(0.0, f.face)
+		p.a.visible = f.scene == "city" and not title_mode and _in_view(p.x, 150.0)
 		p.a.position = Vector2(p.x, G.GY + 28)
 	bug_pop = max(0.0, bug_pop - dt)
 	bug.visible = not title_mode and G.bug_hiding()
@@ -303,6 +353,7 @@ func _process(dt: float) -> void:
 			c.x = -300.0
 		elif c.x < -300.0:
 			c.x = G.world_w + 300.0
+		c.a.visible = _in_view(c.x, 150.0)
 		c.a.position = Vector2(c.x, G.GY + (102 if c.dir > 0 else 108))
 
 	# which door are we standing at?
@@ -361,8 +412,17 @@ func _process(dt: float) -> void:
 		disco.queue_redraw()
 	world.position.x = -cam
 	far.position.x = -cam * 0.25
-	sky.queue_redraw()
-	over.queue_redraw()
+	_update_sky(1.0 - sky_dark)
+	_door_pointer.visible = near != null and near.has("id") and not G.modal and not easter_eggs.sitting
+	if _door_pointer.visible:
+		var lift := 0.0 if G.reduced_motion() else sin(t * 5.0) * 6.0
+		_door_pointer.position = Vector2(near.x, G.GY - 178.0 + lift)
+	var animated: bool = cer != null or bug_pop > 0.0 or talking or not pals.is_empty() or Net.my_emote_t > 0.0 or G.save.discovery.weather != 0 or G.save.adventures.driving
+	if animated or _over_animated or (_over_follows_player and player.position != _over_player_pos) or G.modal != _over_modal:
+		over.queue_redraw()
+		_over_player_pos = player.position
+		_over_modal = G.modal
+	_over_animated = animated
 
 
 func _in_view(x: float, margin: float) -> bool:
@@ -370,6 +430,15 @@ func _in_view(x: float, margin: float) -> bool:
 
 
 # ----------------------------------------------------------------- input
+
+func request_jump() -> void:
+	if title_mode or G.modal or not visible or cer != null or G.save.adventures.driving:
+		return
+	if easter_eggs.going_to_bench:
+		target = null
+	easter_eggs.leave_bench()
+	player.jump()
+
 
 func _unhandled_input(e: InputEvent) -> void:
 	if title_mode or G.modal or not visible:
@@ -385,7 +454,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_E:
 			_handle_prop()
-		elif (e.keycode == KEY_ENTER or e.keycode == KEY_SPACE or e.keycode == KEY_UP) and near != null:
+		elif e.keycode == KEY_UP:
+			request_jump()
+			get_viewport().set_input_as_handled()
+		elif (e.keycode == KEY_ENTER or e.keycode == KEY_SPACE) and near != null:
 			if near.has("id"):
 				main.open_place(near)
 			else:
@@ -515,8 +587,31 @@ func talk(n: Dictionary) -> void:
 
 # --------------------------------------------------------------- drawing
 
-func _draw_sky(ci: CanvasItem) -> void:
+func _update_sky(light: float) -> void:
 	var override: int = G.save.discovery.time if not title_mode else 0
+	var minute := int(G.save.clock) if override == 0 else -1
+	if vw != _sky_width:
+		_sky_width = vw
+		_star_layer.queue_redraw()
+		sky.queue_redraw()
+		_sun_and_moon.queue_redraw()
+	if minute != _sky_minute or override != _sky_override:
+		_sky_minute = minute
+		_sky_override = override
+		sky.queue_redraw()
+		_sun_and_moon.queue_redraw()
+	var drift := 0.0 if G.reduced_motion() else t
+	_star_layer.visible = light < 0.6
+	if _star_layer.visible:
+		var alpha := (1.0 - light / 0.6) * (0.88 + 0.10 * sin(drift * 1.1))
+		_star_layer.modulate.a = alpha
+	var cloud_tint := Color("#4a5684").lerp(Color("#f8fcff"), light)
+	for cloud in clouds:
+		cloud.node.position.x = fposmod(cloud.start + drift * cloud.speed - cam * 0.1, vw + 300.0) - 150.0
+		cloud.node.modulate = cloud_tint
+
+
+func _draw_sky(ci: CanvasItem) -> void:
 	var d := _sky_light()
 	var dusk = 4.0 * d * (1.0 - d)
 	var top = Color("#0b1445").lerp(Color("#58b8ff"), d).lerp(Color("#ff9a5c"), dusk * 0.45)
@@ -524,10 +619,16 @@ func _draw_sky(ci: CanvasItem) -> void:
 	var gy = G.GY + 20
 	ci.draw_rect(Rect2(0, -2000, vw, 2000), top)
 	ci.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(vw, 0), Vector2(vw, gy), Vector2(0, gy)]), PackedColorArray([top, top, bot, bot]))
-	if d < 0.6:
-		var a = 1.0 - d / 0.6
-		for s in stars:
-			Art.circ(ci, s.x * vw, s.y * 300.0 - 20.0, s.z, Color(1, 1, 1, a * (0.6 + 0.4 * sin(t * 2.0 + s.x * 40.0))))
+
+
+func _draw_stars(ci: CanvasItem) -> void:
+	for star in stars:
+		var alpha := lerpf(0.40, 1.0, (star.z - 0.8) / 1.4)
+		Art.circ(ci, star.x * vw, star.y * 300.0 - 20.0, star.z, Color(1, 0.96, 0.83, alpha))
+
+
+func _draw_sun_and_moon(ci: CanvasItem) -> void:
+	var override: int = G.save.discovery.time if not title_mode else 0
 	var h = G.save.clock / 60.0 if override == 0 else [12.0, 12.0, 18.5, 22.0][override]
 	if h > 5.5 and h < 19.5:
 		var p = (h - 5.5) / 14.0
@@ -544,16 +645,19 @@ func _draw_sky(ci: CanvasItem) -> void:
 		Art.circ(ci, sx, sy, 26, Color("#f4f1d0"))
 		Art.circ(ci, sx - 8, sy - 6, 5, Color("#dedab0"))
 		Art.circ(ci, sx + 9, sy + 7, 7, Color("#dedab0"))
-	var ca = 0.25 + 0.65 * d
-	for c in clouds:
-		var x = fposmod(c[0] + t * 6.0 * c[2] - cam * 0.1, vw + 300.0) - 150.0
-		Art.ell(ci, x, c[1], 60 * c[2], 20 * c[2], Color(1, 1, 1, ca))
-		Art.ell(ci, x - 34 * c[2], c[1] + 8, 36 * c[2], 15 * c[2], Color(1, 1, 1, ca))
-		Art.ell(ci, x + 36 * c[2], c[1] + 6, 40 * c[2], 16 * c[2], Color(1, 1, 1, ca))
 
 
-func _draw_far(ci: CanvasItem) -> void:
-	for s in skyline:
+func _draw_cloud(ci: CanvasItem) -> void:
+	Art.ell(ci, 0, 10, 67, 15, Color("#e0eefb"))
+	Art.ell(ci, -38, 6, 30, 13, Color.WHITE)
+	Art.ell(ci, -13, -1, 32, 22, Color.WHITE)
+	Art.ell(ci, 25, 0, 32, 20, Color.WHITE)
+	Art.ell(ci, 46, 7, 25, 12, Color.WHITE)
+
+
+func _draw_far(ci: CanvasItem, first: int) -> void:
+	for i in range(first, mini(first + 6, skyline.size())):
+		var s: Array = skyline[i]
 		ci.draw_rect(Rect2(s[0], G.GY - s[2], s[1], s[2] + 40), Color.WHITE)
 		ci.draw_rect(Rect2(s[0] + s[1] * 0.3, G.GY - s[2] - 14, s[1] * 0.4, 14), Color.WHITE)
 
@@ -599,7 +703,7 @@ func _draw_bld(ci: CanvasItem, place: Dictionary) -> void:
 
 
 func _draw_street(ci: CanvasItem, k: int) -> void:
-	var gy = G.GY
+	var gy: float = G.GY
 	if k == 0:
 		# the way to the town map, at the left end of the street
 		Art.rr(ci, 20, gy - 180, 8, 184, 3, Color("#8d6748"))
@@ -610,9 +714,13 @@ func _draw_street(ci: CanvasItem, k: int) -> void:
 	ci.draw_rect(Rect2(x0, gy, x1 - x0, 64), Color("#e6dfd2"))
 	ci.draw_rect(Rect2(x0, gy + 64, x1 - x0, 8), Color("#bdb5a6"))
 	ci.draw_rect(Rect2(x0, gy + 72, x1 - x0, 2500), Color("#6f7480"))
-	for i in range(int(floor(x0 / 140.0)), int(ceil(x1 / 140.0))):
-		if i * 140.0 >= x0 and i * 140.0 < x1:
-			Art.rr(ci, i * 140.0, gy + 122, 70, 8, 4, Color(1, 1, 1, 0.55))
+	var dashes := PackedVector2Array()
+	var dash_y := gy + 126.0
+	for i in range(ceili(maxf(x0, 0.0) / 140.0), ceili(x1 / 140.0)):
+		dashes.append(Vector2(i * 140.0, dash_y))
+		dashes.append(Vector2(i * 140.0 + 70.0, dash_y))
+	if not dashes.is_empty():
+		ci.draw_multiline(dashes, Color(1, 1, 1, 0.55), 8.0)
 	# street lamps and little trees between buildings
 	for i in G.lamps.size():
 		var x = G.lamps[i]
@@ -645,11 +753,14 @@ func _draw_street(ci: CanvasItem, k: int) -> void:
 		Art.sign_board(ci, G.sign_x, gy - 118, "🗺️ Town Map")
 
 
-## Window and lamp glow at night, in stretches like the buildings (see CHUNK).
+## Per-facade lights can be culled with the same granularity as the building art.
+func _draw_building_lights(ci: CanvasItem, place: Dictionary) -> void:
+	if not G.place_locked(place):
+		Art.draw_place_lights(ci, place)
+
+
+## Lamp glow at night, grouped in stretches (see CHUNK).
 func _draw_lights(ci: CanvasItem, k: int) -> void:
-	for b in G.places:
-		if not G.place_locked(b) and _chunk(b.x) == k:
-			Art.draw_place_lights(ci, b)
 	for i in G.lamps.size():
 		if i % 2 == 0 and _chunk(G.lamps[i]) == k:
 			var x = G.lamps[i]
@@ -682,7 +793,6 @@ func _draw_disco(ci: CanvasItem) -> void:
 func _draw_over(ci: CanvasItem) -> void:
 	if title_mode:
 		return
-	_draw_discoveries(ci)
 	DiscoveryPlay.weather_marks(ci, Rect2(cam, -position.y, vw, get_viewport_rect().size.y), G.save.discovery.weather, t)
 	if G.save.adventures.driving:
 		Art.draw_car(ci, {"color": AdventureData.PAINT[G.save.adventures.paint]}, Art.xf(px, G.GY + 32 - hop, 1.0, face))
@@ -716,19 +826,22 @@ func _draw_over(ci: CanvasItem) -> void:
 				Art.circ(ci, pals[id].x, G.GY - 186, 26, Color.WHITE)
 				Art.txt(ci, f.emote, pals[id].x, G.GY - 186, 30, Color.WHITE)
 	if Net.my_emote_t > 0.0:
-		Art.circ(ci, px, G.GY - 176, 26, Color.WHITE)
-		Art.txt(ci, Net.my_emote, px, G.GY - 176, 30, Color.WHITE)
+		var y: float = G.GY - 176.0 - player.jump_height
+		Art.circ(ci, px, y, 26, Color.WHITE)
+		Art.txt(ci, Net.my_emote, px, y, 30, Color.WHITE)
 	var low = G.low_need()
 	if low != "":
-		Art.circ(ci, px + 44, G.GY - 150, 24, Color.WHITE)
-		Art.circ(ci, px + 26, G.GY - 122, 7, Color.WHITE)
-		Art.txt(ci, G.NEED_ICON[low], px + 44, G.GY - 150, 24, Color.WHITE)
-	if near != null and near.has("id") and not G.modal and not easter_eggs.sitting:
-		var y = G.GY - 178.0 + sin(t * 5.0) * 6.0
-		Art.polyf(ci, [near.x - 16, y, near.x + 16, y, near.x, y + 20], Color("#ffd93d"))
+		var y: float = G.GY - 150.0 - player.jump_height
+		Art.circ(ci, px + 44, y, 24, Color.WHITE)
+		Art.circ(ci, px + 26, y + 28, 7, Color.WHITE)
+		Art.txt(ci, G.NEED_ICON[low], px + 44, y, 24, Color.WHITE)
 	for n in npcs:
-		if n.say_t > 0.0:
+		if n.say_t > 0.0 and n.a.visible:
 			bubble(ci, n.x, G.GY - 150.0 + n.lane, n.say)
+
+
+func _draw_door_pointer(ci: CanvasItem) -> void:
+	Art.polyf(ci, [-14, 0, 14, 0, 0, 18], Color("#ffd93d"))
 
 
 # ------------------------------------------------- opening a new part of town
@@ -749,6 +862,7 @@ func start_ceremony(lvl: int) -> void:
 	enter = null
 	G.move = 0
 	hop = 0.0
+	player.reset_jump()
 	if abs(px - gx) > 700.0:
 		px = gx - 520.0
 	# the six nearest townspeople come to watch, lined up behind the player
@@ -959,7 +1073,7 @@ func _handle_prop(id := "") -> void:
 	if id != "" and G.toggle_portable_prop("city", px, face, _prop_bounds(), id):
 		target = null
 		enter = null
-		over.queue_redraw()
+		_refresh_overlay()
 func _discovery_spot(info: Dictionary, door: bool) -> Vector2:
 	return Vector2(G.place(info.place).x + info.offset, G.GY - (45.0 if door else 70.0))
 
@@ -977,6 +1091,7 @@ func _tap_discovery(at: Vector2) -> bool:
 		if (not G.save.discovery.stickers.has(id) and not G.place_locked(G.place(info.place))
 			and at.distance_to(_discovery_spot(info, false)) <= 21.0):
 			G.save.discovery.stickers[id] = true
+			_discoveries.queue_redraw()
 			G.save_game()
 			G.say("Sticker saved in your Discovery book!")
 			Snd.sfx("good")
@@ -989,8 +1104,6 @@ func _draw_discoveries(ci: CanvasItem) -> void:
 		var info: Dictionary = Discovery.DOORS[id]
 		if not G.place_locked(G.place(info.place)):
 			var p := _discovery_spot(info, true)
-			if not _in_view(p.x, 24.0):
-				continue
 			Art.dome(ci, p.x, p.y - 8, 15, Color(info.color))
 			Art.rr(ci, p.x - 15, p.y - 8, 30, 25, 6, Color(info.color))
 			Art.circ(ci, p.x + 6, p.y + 4, 3, Color("#ffefa9"))
@@ -998,8 +1111,6 @@ func _draw_discoveries(ci: CanvasItem) -> void:
 		var info: Dictionary = Discovery.STICKERS[id]
 		if not G.save.discovery.stickers.has(id) and not G.place_locked(G.place(info.place)):
 			var p := _discovery_spot(info, false)
-			if not _in_view(p.x, 24.0):
-				continue
 			Art.circ(ci, p.x, p.y, 14, Color("#fff0bb"))
 			Art.txt(ci, info.art, p.x, p.y, 17, Art.DARK)
 

@@ -4,6 +4,8 @@ extends Node2D
 const Art = preload("res://scripts/draw/art.gd")
 const DURATION := 1.85
 const OPEN_AT := 0.45
+const SETTLED_AT := 1.08
+const FADE_AT := 1.48
 const RIBBON := Color("#ffdc8b")
 const WRAP := Color("#a94d73")
 
@@ -37,16 +39,17 @@ func _process(dt: float) -> void:
 	if not _reduced:
 		if previous < OPEN_AT and age >= OPEN_AT:
 			Snd.sfx("coin")
-		queue_redraw()
+		if previous < SETTLED_AT or age >= FADE_AT:
+			queue_redraw()
 
 
 func _draw() -> void:
 	var motion := clampf(age / OPEN_AT, 0.0, 1.0)
 	var center := _end if _reduced else _start.lerp(_end, 1.0 - pow(1.0 - motion, 3.0))
 	var opened := 1.0 if _reduced else smoothstep(OPEN_AT, OPEN_AT + 0.24, age)
-	var opacity := 1.0 if _reduced else 1.0 - smoothstep(1.48, DURATION, age)
+	var opacity := 1.0 if _reduced else 1.0 - smoothstep(FADE_AT, DURATION, age)
 	var sway := 0.0 if _reduced else sin(motion * PI) * 0.10
-	var box_scale := 1.0 if _reduced else lerpf(0.70, 1.0, motion)
+	var box_scale := 1.0 if _reduced else lerpf(0.70, 1.0, smoothstep(0.0, 1.0, motion))
 	draw_set_transform(center, sway, Vector2.ONE * box_scale)
 	Art.rr(self, -29, -12, 58, 41, 10, Color(WRAP.darkened(0.32), opacity))
 	Art.rr(self, -27, -14, 54, 38, 9, Color(WRAP, opacity))
@@ -60,8 +63,9 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if opened > 0.0:
 		_draw_sparkles(center, opacity)
-	if _reduced or age >= OPEN_AT + 0.12:
-		_draw_reward(center + Vector2(0, 52), opacity)
+	var reward := 1.0 if _reduced else smoothstep(OPEN_AT + 0.10, OPEN_AT + 0.36, age)
+	if reward > 0.0:
+		_draw_reward(center + Vector2(0, lerpf(65.0, 52.0, reward)), opacity * reward)
 
 
 func _draw_sparkles(center: Vector2, opacity: float) -> void:
@@ -70,7 +74,8 @@ func _draw_sparkles(center: Vector2, opacity: float) -> void:
 	var colors := [Color("#ffcf67"), Color("#b3ebcf"), Color("#f7bbd5")]
 	for i in 6:
 		var dir := Vector2.from_angle(PI * (1.03 + 0.18 * i))
-		var point := center + dir * (23.0 + travel * (48.0 + (i % 2) * 12.0))
+		var outward := 1.0 - (1.0 - travel) * (1.0 - travel)
+		var point := center + dir * (23.0 + outward * (48.0 + (i % 2) * 12.0))
 		var tint := Color(colors[i % colors.size()], alpha)
 		Art.star(self, point.x, point.y, 8.0 - travel * 2.5, tint, 4)
 

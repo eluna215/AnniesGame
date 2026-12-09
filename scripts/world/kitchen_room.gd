@@ -240,9 +240,9 @@ func _draw() -> void:
 	if storage != "":
 		for index in Props.SUPPLIES[storage].size():
 			_draw_food(storage, index, Props.SUPPLIES[storage][index])
-	Art.txt(self, "Milk + strawberry → smoothie", 437, 52, 16, INK)
-	Art.txt(self, "Bread + cheese → sandwich", 437, 87, 16, INK)
-	Art.txt(self, "Batter in the oven → cake", 437, 122, 16, INK)
+	Art.txt(self, "Milk + strawberry = smoothie", 437, 52, 16, INK)
+	Art.txt(self, "Bread + cheese = sandwich", 437, 87, 16, INK)
+	Art.txt(self, "Batter in the oven = cake", 437, 122, 16, INK)
 	var person = G.me().duplicate()
 	if not person.is_empty():
 		if reaction != "":

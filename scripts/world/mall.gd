@@ -59,6 +59,7 @@ func _ready() -> void:
 	pet.size = 0.95
 	world.add_child(pet)
 	player = Actor.new()
+	player.playable = true
 	world.add_child(player)
 	over = Canvas.new()
 	over.fn = _draw_over
@@ -66,6 +67,7 @@ func _ready() -> void:
 
 
 func enter(fresh: bool) -> void:
+	player.reset_jump()
 	if fresh:
 		px = 220.0
 		face = 1.0
@@ -125,16 +127,17 @@ func _process(dt: float) -> void:
 		else:
 			dir = int(sign(dx))
 	if dir != 0:
+		var previous_x := px
 		var step = 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt
 		var destination = target if target != null else px + dir * step
 		px = clampf(move_toward(px, destination, step), 70.0, W - 60.0)
 		face = dir
-		walk += dt * 10.0
+		walk = walk + absf(px - previous_x) / 27.0 if px != previous_x else 0.0
 	else:
 		walk = 0.0
 	cam = clamp(px - vw * 0.5, 0.0, max(0.0, W - vw))
 	world.position.x = -cam
-	player.position = Vector2(px, FY + 36)
+	player.place_player(Vector2(px, FY + 36), dt)
 	player.pose(walk, face)
 
 	if pet.visible:
@@ -159,7 +162,7 @@ func _process(dt: float) -> void:
 				n.wait = randf_range(1.0, 5.0)
 				n.target = randf_range(260.0, W - 160.0)
 			else:
-				n.x += sign(dx) * n.speed * dt
+				n.x = move_toward(n.x, n.target, n.speed * dt)
 				n.walk += dt * 8.0
 				n.a.pose(n.walk, sign(dx))
 		n.a.position = Vector2(n.x, FY + n.lane)
@@ -178,6 +181,11 @@ func _process(dt: float) -> void:
 	over.queue_redraw()
 
 
+func request_jump() -> void:
+	if visible and not G.modal:
+		player.jump()
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or G.modal:
 		return
@@ -191,7 +199,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		target = clamp(m.x, 70.0, W - 60.0)
 		goto = null
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if (e.keycode == KEY_ENTER or e.keycode == KEY_SPACE or e.keycode == KEY_UP) and near != null:
+		if e.keycode == KEY_UP:
+			request_jump()
+			get_viewport().set_input_as_handled()
+		elif (e.keycode == KEY_ENTER or e.keycode == KEY_SPACE) and near != null:
 			open_spot(near)
 
 

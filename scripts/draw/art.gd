@@ -285,8 +285,9 @@ const DARK := Color("#2b2b3a")
 static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dictionary = {}) -> void:
 	var ph = o.get("walk", 0.0)
 	var seated: bool = o.get("seated", false)
-	var sw = sin(ph) * 9.0
-	var bob = -abs(sin(ph)) * 3.0 + (15.0 if seated else 0.0)
+	var stride := sin(float(ph))
+	var sw := stride * 9.0
+	var bob := -stride * stride * 3.0 + (15.0 if seated else 0.0)
 	var skin = Color(c.skin)
 	var topc = Color(c.topColor)
 	var botc = Color(c.bottomColor)
@@ -298,20 +299,22 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 	var dress = c.top == "dress"
 
 	ci.draw_set_transform_matrix(base)
-	ell(ci, 0, 0, 36, 7, Color(0, 0, 0, 0.16))
+	if o.get("shadow", true):
+		ell(ci, 0, 0, 36, 7, Color(0, 0, 0, 0.16))
 	var long_legs = (c.bottom == "pants" or c.bottom == "jeans" or c.bottom == "leggings") and not dress
 	var legc = botc if long_legs else skin
 	for i in [-1, 1]:
 		var lx = i * 12 + i * sw * 0.9
-		rr(ci, lx - 8, -22 if seated else -34, 16, 18 if seated else 30, 6, legc)
+		var lift := 0.0 if seated else maxf(0.0, i * stride) * 7.0
+		rr(ci, lx - 8, -22 if seated else -34 - lift * 0.4, 16, 18 if seated else 30 - lift * 0.6, 6, legc)
 		if long_legs and c.bottom == "jeans":
-			rr(ci, lx - 8, -17, 16, 6, 2, botc.lightened(0.45))
+			rr(ci, lx - 8, -17 - lift, 16, 6, 2, botc.lightened(0.45))
 		elif long_legs and c.bottom == "leggings":
 			if not seated:
 				ci.draw_rect(Rect2(lx - 8, -30, 16, 4), Color(1, 1, 1, 0.6))
-			ci.draw_rect(Rect2(lx - 8, -19 if seated else -21, 16, 4), Color(1, 1, 1, 0.6))
-		rr(ci, lx - (5 if seated else 10), -10, 24, 11, 5, shoes)
-		rr(ci, lx - 9, -3, 22, 4, 2, shoes.lightened(0.35))
+			ci.draw_rect(Rect2(lx - 8, -19 if seated else -21 - lift, 16, 4), Color(1, 1, 1, 0.6))
+		rr(ci, lx - (5 if seated else 10), -10 - lift, 24, 11, 5, shoes)
+		rr(ci, lx - 9, -3 - lift, 22, 4, 2, shoes.lightened(0.35))
 	var acc = c.get("acc", "none")
 
 	var b2 = base * Transform2D(0.0, Vector2(0, bob))
@@ -365,7 +368,7 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 
 	# arms
 	for i in [-1, 1]:
-		ci.draw_set_transform_matrix(b2 * Transform2D(-i * 0.12 + sin(ph) * 0.35, Vector2(i * 28, -76)))
+		ci.draw_set_transform_matrix(b2 * Transform2D(-i * (0.12 + stride * 0.30), Vector2(i * 28, -76)))
 		rr(ci, -7, 0, 14, 38, 7, skin)
 		rr(ci, -8, -2, 16, 32 if c.top == "hoodie" else 18, 7, topc)
 	ci.draw_set_transform_matrix(b2)
@@ -791,7 +794,8 @@ static func kart(ci: CanvasItem, driver: Dictionary, x: float, y: float, col: Co
 ## Draws a pet with its feet at the origin of `base`. About 75 px tall.
 static func draw_pet(ci: CanvasItem, p: Dictionary, base: Transform2D, o: Dictionary = {}) -> void:
 	var ph = o.get("walk", 0.0)
-	var hop = -abs(sin(ph)) * 6.0
+	var stride := sin(float(ph))
+	var hop := -stride * stride * 4.0
 	var col = Color(p.color)
 	var dark = col.darkened(0.22)
 	var light = col.lightened(0.55)
@@ -821,8 +825,8 @@ static func draw_pet(ci: CanvasItem, p: Dictionary, base: Transform2D, o: Dictio
 	if p.get("acc", "none") == "cape":
 		polyf(ci, [-2, -46, -30, -42, -44, -8, -10, -18], Color("#e0453a"))
 	var legc = Color("#33333d") if t == "panda" else dark
-	rr(ci, -22, -13, 11, 13, 4, legc)
-	rr(ci, 10, -13, 11, 13, 4, legc)
+	rr(ci, -22 + stride * 5.0, -13, 11, 13 - maxf(0.0, -stride) * 4.0, 4, legc)
+	rr(ci, 10 - stride * 5.0, -13, 11, 13 - maxf(0.0, stride) * 4.0, 4, legc)
 	ell(ci, 0, -26, 30, 20, col)
 	if p.get("spots", false):
 		circ(ci, -14, -32, 6, dark)

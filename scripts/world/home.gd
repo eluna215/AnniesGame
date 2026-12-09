@@ -63,7 +63,7 @@ var vw := 960.0
 var edit := false
 var drag = null
 var t := 0.0
-var redraw_t := 0.0
+var _window_light := -1
 var visit = null          # the neighbor being visited, or null in your own home
 var place_id := "home"    # which building we came in through
 var vitems := []
@@ -101,6 +101,7 @@ func _ready() -> void:
 	host.visible = false
 	world.add_child(host)
 	player = Actor.new()
+	player.playable = true
 	world.add_child(player)
 	_toy = Canvas.new()
 	_toy.fn = _draw_toy
@@ -128,6 +129,7 @@ func enter(neighbor = null, from_place := "home") -> void:
 	visit = neighbor
 	place_id = from_place
 	px = 190.0
+	player.reset_jump()
 	target = null
 	leaving = false
 	face = 1.0
@@ -218,6 +220,7 @@ func set_edit(on: bool) -> void:
 	edit = on
 	if on:
 		cancel_fetch()
+		player.reset_jump()
 	drag = null
 	_stop_toy()
 	_cushion.visible = visit == null and not edit
@@ -295,11 +298,12 @@ func _process(dt: float) -> void:
 			dir = int(sign(dx))
 	host_say_t = max(0.0, host_say_t - dt)
 	if dir != 0:
+		var previous_x := px
 		var step = 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt
 		var destination = target if target != null else px + dir * step
 		px = clampf(move_toward(px, destination, step), 70.0, rw - 50.0)
 		face = dir
-		walk += dt * 10.0
+		walk = walk + absf(px - previous_x) / 27.0 if px != previous_x else 0.0
 	else:
 		walk = 0.0
 	if edit:
@@ -310,7 +314,7 @@ func _process(dt: float) -> void:
 	else:
 		cam = clamp(px - vw * 0.5, 0.0, rw - vw)
 	world.position.x = -cam
-	player.position = Vector2(px, FY + 36)
+	player.place_player(Vector2(px, FY + 36), dt)
 	player.pose(walk, face)
 
 	var using_bowl: bool = _can_use_bowl() and (G.save.pet_bowl_full or G.save.pet_water_full)
@@ -342,17 +346,17 @@ func _process(dt: float) -> void:
 				pet_wait = randf_range(1.0, 4.0)
 				pet_target = randf_range(170.0, rw - 80.0)
 			else:
-				pet_x += sign(dx) * 90.0 * dt
+				pet_x = move_toward(pet_x, pet_target, 90.0 * dt)
 				pet_walk += dt * 11.0
 				pet.pose(pet_walk, sign(dx))
 		pet.asleep = in_bed
-		pet.scale.y = 0.72 if in_bed else 1.0
 		if _pounce_elapsed < 0.0:
+			pet.scale = Vector2(1.0, 0.72 if in_bed else 1.0)
 			pet.position = Vector2(pet_x, FY - 4.0 if in_bed else FY + 26.0)
 
-	redraw_t += dt
-	if redraw_t > 1.0:
-		redraw_t = 0.0
+	var window_light := roundi(G.daylight() * 36.0)
+	if window_light != _window_light:
+		_window_light = window_light
 		room.queue_redraw()
 	over.queue_redraw()
 
@@ -387,6 +391,11 @@ func _finish_drag() -> void:
 		G.save_game()
 
 
+func request_jump() -> void:
+	if visible and not G.modal and not edit and not _toy_held:
+		player.jump()
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or G.modal:
 		return
@@ -411,7 +420,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_B:
 		main.open_pet_grooming()
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode == KEY_ESCAPE and fetch.active():
+		if e.keycode == KEY_UP:
+			request_jump()
+			get_viewport().set_input_as_handled()
+		elif e.keycode == KEY_ESCAPE and fetch.active():
 			cancel_fetch()
 			get_viewport().set_input_as_handled()
 		elif e.keycode == KEY_F:
@@ -519,14 +531,17 @@ func _squish_cushion() -> void:
 	if _cushion_tween != null:
 		_cushion_tween.kill()
 	Snd.tone(190, 0.15, "sine", 0.2)
-	_cushion_tween = _cushion.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_cushion_tween = _cushion.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if main.ui.reduced_motion():
+		_cushion.scale = Vector2.ONE
 		_cushion.modulate = Color("#e7c7ff")
 		_cushion_tween.tween_property(_cushion, "modulate", Color.WHITE, 0.24)
 		return
-	_cushion_tween.tween_property(_cushion, "scale", Vector2(1.21, 0.63), 0.075)
-	_cushion_tween.tween_property(_cushion, "scale", Vector2(0.96, 1.08), 0.16)
-	_cushion_tween.tween_property(_cushion, "scale", Vector2.ONE, 0.17)
+	_cushion.modulate = Color.WHITE
+	_cushion_tween.tween_property(_cushion, "scale", Vector2(1.18, 0.67), 0.09)
+	_cushion_tween.tween_property(_cushion, "scale", Vector2(0.97, 1.09), 0.13)
+	_cushion_tween.tween_property(_cushion, "scale", Vector2(1.02, 0.98), 0.10)
+	_cushion_tween.tween_property(_cushion, "scale", Vector2.ONE, 0.10)
 
 
 func _move_toy(point: Vector2) -> void:
@@ -565,14 +580,15 @@ func _update_pounce(dt: float) -> void:
 	_pounce_elapsed += dt
 	var progress := minf(_pounce_elapsed / POUNCE_DURATION, 1.0)
 	if progress < 0.22:
-		pet.scale = Vector2.ONE.lerp(Vector2(1.12, 0.72), progress / 0.22)
+		pet.scale = Vector2.ONE.lerp(Vector2(1.14, 0.74), smoothstep(0.0, 0.22, progress))
 		return
 	var leap := clampf((progress - 0.22) / 0.63, 0.0, 1.0)
-	var lift := sin(leap * PI)
+	var lift := 4.0 * leap * (1.0 - leap)
 	var distance := clampf(_toy.position.x - pet_x, -20, 20)
-	pet.position += Vector2(distance * leap, -26.0 * lift)
+	pet.position += Vector2(distance * smoothstep(0.0, 1.0, leap), -28.0 * lift)
 	var landing := sin(clampf((progress - 0.85) / 0.15, 0.0, 1.0) * PI)
-	pet.scale = Vector2(1.0 + 0.15 * lift + 0.11 * landing, 1.0 - 0.08 * lift - 0.24 * landing)
+	var push := 1.0 - smoothstep(0.0, 0.27, leap)
+	pet.scale = Vector2(1.0 - 0.08 * lift + 0.14 * push + 0.11 * landing, 1.0 + 0.10 * lift - 0.26 * push - 0.18 * landing)
 	if progress >= 1.0:
 		pet_x += distance
 		_finish_pounce()
@@ -598,8 +614,8 @@ func _toggle_curtain() -> void:
 		if _curtain_open:
 			_chirp_bird()
 	else:
-		_curtain_tween = _curtain.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-		_curtain_tween.tween_method(_set_curtain_slide, _curtain_slide, end, 0.32)
+		_curtain_tween = _curtain.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_curtain_tween.tween_method(_set_curtain_slide, _curtain_slide, end, 0.37)
 		if _curtain_open:
 			_curtain_tween.tween_callback(_chirp_bird)
 	if not _curtain_open:
@@ -656,17 +672,25 @@ func _spin_pinwheel() -> void:
 
 func _draw_curtain(ci: CanvasItem) -> void:
 	var bird := BIRD_POS - Vector2(0.0, _bird_hop)
-	if _curtain_slide > 0.6:
-		Art.ell(ci, BIRD_POS.x, 209, 29, 3, Color("#d5ccbd"))
-		Art.polyf(ci, [bird.x + 10, bird.y + 3, bird.x + 26, bird.y - 5, bird.x + 20, bird.y + 10], Color("#b74e36"))
+	if _curtain_slide > 0.0:
+		Art.ell(ci, BIRD_POS.x, 210, 21 - _bird_hop * 0.4, 3, Color(0.35, 0.27, 0.24, 0.18))
+		Art.line(ci, bird.x - 6, bird.y + 10, bird.x - 7, bird.y + 16, Color("#a95637"), 2)
+		Art.line(ci, bird.x + 2, bird.y + 10, bird.x + 3, bird.y + 16, Color("#a95637"), 2)
+		Art.polyf(ci, [bird.x + 9, bird.y + 1, bird.x + 28, bird.y - 8 - _bird_hop * 0.22, bird.x + 19, bird.y + 9], Color("#a84b39"))
 		Art.ell(ci, bird.x, bird.y + 3, 17, 12, Color("#ce6948"))
 		Art.ell(ci, bird.x - 5, bird.y + 7, 10, 7, Color("#ffe4ae"))
+		ci.draw_set_transform(bird + Vector2(5, 1), -_bird_hop * 0.065)
+		Art.ell(ci, 2, 0, 10, 5, Color("#a84b39"))
+		Art.ell(ci, 0, -2, 6, 2, Color("#f3ad75"))
+		ci.draw_set_transform(Vector2.ZERO)
 		Art.circ(ci, bird.x - 10, bird.y - 6, 11, Color("#ce6948"))
 		Art.polyf(ci, [bird.x - 19, bird.y - 7, bird.x - 28, bird.y - 3, bird.x - 18, bird.y], Color("#ffc454"))
 		Art.circ(ci, bird.x - 13, bird.y - 9, 2.5, Color("#452c35"))
-		Art.line(ci, bird.x - 4, bird.y + 12, bird.x - 5, bird.y + 16, Color("#a95637"), 2.5)
+		Art.circ(ci, bird.x - 13.5, bird.y - 10, 0.85, Color.WHITE)
+		Art.ell(ci, bird.x - 12, bird.y - 4, 3.2, 1.8, Color("#f8a181"))
 	var width := lerpf(63.0, 19.0, _curtain_slide)
 	Art.rr(ci, 226, 87, 148, 9, 4, Color("#8d584f"))
+	Art.line(ci, 231, 89, 369, 89, Color("#bb8b71"), 1.4)
 	for x in [237.0, 363.0 - width]:
 		Art.rr(ci, x, 92, width, 128, 7, Color("#b5526d"))
 		Art.rr(ci, x + 2, 94, width - 4, 122, 6, Color("#df829b"))
@@ -702,6 +726,7 @@ func _draw_cushion(ci: CanvasItem) -> void:
 	Art.rr(ci, -44, -43, 88, 43, 15, Color("#865bad"))
 	Art.rr(ci, -46, -51, 92, 43, 16, Color("#bb91e0"))
 	Art.rr(ci, -37, -45, 74, 29, 12, Color("#cba4eb"))
+	Art.rr(ci, -32, -43, 64, 3, 1.5, Color("#dfbbea"))
 	Art.line(ci, -29, -35, -24, -31, Color("#f1dafa"), 2.5)
 	Art.line(ci, 29, -35, 24, -31, Color("#f1dafa"), 2.5)
 	Art.circ(ci, 0, -30, 5, Color("#a674cb"))
@@ -711,7 +736,9 @@ func _draw_cushion(ci: CanvasItem) -> void:
 func _draw_toy(ci: CanvasItem) -> void:
 	Art.circ(ci, 0, 0, 24, Color("#258486"))
 	Art.circ(ci, 0, -2, 21, Color("#5dd0c0"))
-	Art.star(ci, 1, 0, 12, Color("#fff1ab"))
+	ci.draw_arc(Vector2(0, -2), 17, PI * 0.09, PI * 0.79, 12, Color("#369e9a"), 2.5, true)
+	Art.star(ci, 1, 1, 12, Color("#e1ac5d"))
+	Art.star(ci, 1, -1, 11, Color("#fff1ab"))
 	Art.ell(ci, -10, -13, 5, 3, Color("#bdf0dc"))
 
 
@@ -833,9 +860,10 @@ func _draw_over(ci: CanvasItem) -> void:
 			Art.txt(ci, "↔", it.x, y - 1, 20, Color("#444455"))
 	var low = G.low_need()
 	if low != "" and not edit:
-		Art.circ(ci, px + 44, FY - 146, 24, Color.WHITE)
-		Art.circ(ci, px + 26, FY - 118, 7, Color.WHITE)
-		Art.txt(ci, G.NEED_ICON[low], px + 44, FY - 146, 24, Color.WHITE)
+		var y: float = FY - 146.0 - player.jump_height
+		Art.circ(ci, px + 44, y, 24, Color.WHITE)
+		Art.circ(ci, px + 26, y + 28, 7, Color.WHITE)
+		Art.txt(ci, G.NEED_ICON[low], px + 44, y, 24, Color.WHITE)
 	if heart_t > 0.0:
 		Art.txt(ci, "❤️", pet_x + 20, FY - 80 - (1.2 - heart_t) * 30.0, 30, Color.WHITE)
 	if fetch.active() and not G.modal:

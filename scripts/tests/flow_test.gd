@@ -59,12 +59,23 @@ func _flow() -> void:
 	pr.pressed = true
 	pr.position = main.ui.btn_r.get_global_rect().get_center()
 	get_viewport().push_input(pr, true)
-	await _wait(0.5)
+	var jump_touch := InputEventScreenTouch.new()
+	jump_touch.index = 1
+	jump_touch.pressed = true
+	jump_touch.position = main.ui.btn_jump.get_global_rect().get_center()
+	get_viewport().push_input(jump_touch, true)
+	await _wait(0.19)
+	_check("a second finger can jump while the right arrow is held", main.city.player.jump_height > 20.0 and G.move == 1 and main.city.px > x0)
+	jump_touch.pressed = false
+	get_viewport().push_input(jump_touch, true)
+	await _wait(0.31)
 	var rl = pr.duplicate()
 	rl.pressed = false
 	get_viewport().push_input(rl, true)
 	await _wait(0.1)
 	_check("holding the arrow walks right (%d px)" % int(main.city.px - x0), main.city.px > x0 + 60.0 and G.move == 0)
+	await _wait(0.09)
+	_check("landing returns the player to street level", is_zero_approx(main.city.player.jump_height))
 
 	var b = G.place("school")
 	main.city.px = b.x - 13.0
@@ -73,6 +84,12 @@ func _flow() -> void:
 	main.city._process(0.1)
 	_check("a tap reaches its door even when a frame takes 100 ms", G.modal and is_equal_approx(main.city.px, b.x))
 	main.ui.close()
+	var jump_key := InputEventKey.new()
+	jump_key.keycode = KEY_UP
+	jump_key.pressed = true
+	get_viewport().push_input(jump_key, true)
+	await _wait(0.18)
+	_check("keyboard Up jumps without opening a nearby door", main.city.player.jump_height > 20.0 and not G.modal)
 	main.city.px = b.x - 380.0
 	await _wait(0.1)
 	await _click_at(Vector2(b.x - main.city.cam, 250.0 + main.city.position.y))   # above head height, so no passer-by is in the way
@@ -737,13 +754,13 @@ func _living_room() -> void:
 	_check("the cushion settles back into shape", home._cushion.scale.is_equal_approx(Vector2.ONE))
 
 	await _click_at(home.world.to_global(home.CURTAIN_RECT.get_center()))
-	await _wait(0.34)
+	await _wait(0.43)
 	_check("tapping the curtains reveals the bird", home._curtain_open and is_equal_approx(home._curtain_slide, 1.0))
 	await _click_at(home.world.to_global(home.BIRD_POS))
 	await _wait(0.09)
 	_check("the bird hops when tapped and the curtains stay open", home._bird_hop > 0.0 and home._curtain_open)
 	await _click_at(home.world.to_global(home.CURTAIN_RECT.position + Vector2(15, 60)))
-	await _wait(0.34)
+	await _wait(0.43)
 	_check("the curtain edge closes the window again", not home._curtain_open and is_zero_approx(home._curtain_slide))
 	await _click_at(home.world.to_global(home.CHIME_POS + Vector2(0, 42)))
 	await _click_at(home.world.to_global(home.PINWHEEL_POS))
@@ -767,13 +784,16 @@ func _living_room() -> void:
 	get_viewport().push_input(down, true)
 	var saw_pounce := false
 	var saw_leap := false
+	var saw_crouch := false
 	for frame in 45:
 		await _wait(0.035)
 		saw_pounce = saw_pounce or home._pounce_elapsed >= 0.0
 		saw_leap = saw_leap or home.pet.position.y < home.FY + 10.0
+		saw_crouch = saw_crouch or (home._pounce_elapsed >= 0.0 and home.pet.scale.y < 0.9)
 		if saw_pounce and home._pounce_elapsed < 0.0:
 			break
 	_check("the pet pounces forward and leaves the floor after the drag", saw_pounce and saw_leap)
+	_check("the pet keeps its crouch pose during the pounce", saw_crouch)
 	_check("the pet catches up after the ball is released", not home._toy_held and home._chase_time == 0.0 and absf(home._toy.position.x - home.pet_x) < 44.0)
 	G.save.home.items.erase(lamp)
 

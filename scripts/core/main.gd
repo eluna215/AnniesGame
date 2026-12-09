@@ -152,6 +152,7 @@ func go(s: String, fresh := true) -> void:
 		home.cancel_fetch()
 	scene = s
 	city.end_ceremony(false)
+	city.player.reset_jump()
 	city.visible = s == "title" or s == "city"
 	city.set_process(city.visible)
 	city.title_mode = s == "title"
@@ -309,6 +310,7 @@ func travel(b: Dictionary) -> void:
 		if scene != "city":
 			go("city")
 		city.px = b.x
+		city.player.reset_jump()
 		city.pet_x = b.x - 70.0
 		city.target = null
 		city.enter = null)

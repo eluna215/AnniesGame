@@ -9,6 +9,8 @@ const Actor = preload("res://scripts/draw/actor.gd")
 const PortableProp = preload("res://scripts/world/portable_prop.gd")
 const PetFetch = preload("res://scripts/world/pet_fetch.gd")
 const PetBowl = preload("res://scripts/world/pet_bowl.gd")
+const HomeRooms = preload("res://scripts/ui/home_rooms.gd")
+const TownSocial = preload("res://scripts/ui/town_social.gd")
 
 const FY := 430.0   # floor line
 
@@ -105,6 +107,8 @@ func enter(neighbor = null, from_place := "home") -> void:
 		pet.data = G.my_pet()
 	host.visible = visit != null
 	pet.visible = not pet.data.is_empty()
+	pet.asleep = false
+	pet.scale.y = 1.0
 	pet.refresh()
 	pet_x = min(460.0, room_w() - 100.0)
 	pet_target = pet_x
@@ -122,6 +126,7 @@ func _actions() -> void:
 	if visit != null:
 		main.ui.set_actions("visit", [
 			["👋 Say hi", func(): talk_host()],
+			["Story", func(): _open_neighbor_story()],
 			["🚪 Town", func(): main.leave_home()],
 		])
 		return
@@ -132,6 +137,11 @@ func _actions() -> void:
 		["🛏️ Sleep", func(): main.sleep()],
 		["🚪 Town", func(): main.leave_home()],
 	])
+
+
+func _open_neighbor_story() -> void:
+	if visit != null and not G.modal:
+		TownSocial.story(main.ui, G.place(place_id).get("house", ""))
 
 
 func talk_host() -> void:
@@ -178,6 +188,9 @@ func toggle_item(id: String) -> void:
 	for i in items.size():
 		if items[i].id == id:
 			items.remove_at(i)
+			if id == "petbed" and not is_placed(id):
+				for saved_pet in G.save.pets:
+					saved_pet.erase("asleep")
 			_changed()
 			return
 	var hw = G.FURN[id].w * 0.5
@@ -232,14 +245,18 @@ func _process(dt: float) -> void:
 	player.position = Vector2(px, FY + 36)
 	player.pose(walk, face)
 
-	var eating: bool = _can_use_bowl() and G.save.pet_bowl_full
-	if not eating:
+	var using_bowl: bool = _can_use_bowl() and (G.save.pet_bowl_full or G.save.pet_water_full)
+	if not using_bowl:
 		pet_meal_t = 0.0
 	if pet.visible:
+		var in_bed := false
 		if fetch.active():
 			_update_fetch(dt)
-		elif eating:
-			_update_pet_meal(dt)
+		elif _pet_is_resting():
+			var bed_x := _pet_bed_x()
+			in_bed = _walk_pet_to(bed_x, dt)
+		elif using_bowl:
+			_update_pet_bowl(dt, not G.save.pet_bowl_full)
 		elif heart_t > 0.0:
 			heart_t -= dt
 			pet.pose(t * 14.0, pet.face)
@@ -255,7 +272,9 @@ func _process(dt: float) -> void:
 				pet_x += sign(dx) * 90.0 * dt
 				pet_walk += dt * 11.0
 				pet.pose(pet_walk, sign(dx))
-		pet.position = Vector2(pet_x, FY + 26)
+		pet.asleep = in_bed
+		pet.scale.y = 0.72 if in_bed else 1.0
+		pet.position = Vector2(pet_x, FY - 4.0 if in_bed else FY + 26.0)
 
 	redraw_t += dt
 	if redraw_t > 1.0:
@@ -264,30 +283,69 @@ func _process(dt: float) -> void:
 	over.queue_redraw()
 
 
-func _bowl_center() -> Vector2:
-	return Vector2(300.0, FY + 14.0)
+func _bowl_center(water := false) -> Vector2:
+	return Vector2(420.0 if water else 300.0, FY + 14.0)
 
 
 func _can_use_bowl() -> bool:
 	return visible and _can_play_with_pet() and not fetch.active() and is_same(pet.data, G.my_pet())
 
 
-func _update_pet_meal(dt: float) -> void:
-	var eating_x := _bowl_center().x - 35.0
-	var dx := eating_x - pet_x
-	if absf(dx) > 0.01:
-		pet_x = move_toward(pet_x, eating_x, 200.0 * dt)
-		pet_walk += dt * 11.0
-		pet.pose(pet_walk, signf(dx))
+func _update_pet_bowl(dt: float, water: bool) -> void:
+	if not _walk_pet_to(_bowl_center(water).x - 35.0, dt):
+		pet_meal_t = 0.0
 		return
 	pet.pose(0.0, 1.0)
 	pet_meal_t += dt
-	if pet_meal_t >= 0.65 and G.finish_pet_meal(pet.data):
+	if pet_meal_t >= 0.65 and G.finish_pet_bowl(pet.data, water):
 		pet_target = pet_x
 		pet_wait = 1.0
 		heart_t = 1.2
 		Snd.sfx("good")
-		G.say("%s finished their food!" % pet.data.get("name", "Your pet"))
+		var message := "%s had a drink!" if water else "%s finished their food!"
+		G.say(message % pet.data.get("name", "Your pet"))
+
+
+func _walk_pet_to(x: float, dt: float) -> bool:
+	var dx := x - pet_x
+	if absf(dx) <= 0.01:
+		pet.pose(0.0, pet.face)
+		return true
+	pet_x = move_toward(pet_x, x, 200.0 * dt)
+	pet_walk += dt * 11.0
+	pet.pose(pet_walk, signf(dx))
+	return false
+
+
+func _pet_bed_x() -> float:
+	if visit == null:
+		for item in G.save.home.items:
+			if item.id == "petbed":
+				return float(item.x)
+	return -1.0
+
+
+func _pet_is_resting() -> bool:
+	return pet.visible and pet.data.get("asleep", false) == true and _pet_bed_x() >= 0.0
+
+
+func _pet_bed_button(x: float) -> Rect2:
+	return Rect2(x - 58.0, FY - 180.0, 116.0, 44.0)
+
+
+func _tap_pet_bed(point: Vector2) -> bool:
+	if visit != null or not pet.visible or edit or G.modal or fetch.active():
+		return false
+	var x := _pet_bed_x()
+	var cushion := Rect2(x - 55.0, FY - 35.0, 110.0, 43.0)
+	if x < 0.0 or not (_pet_bed_button(x).has_point(point) or cushion.has_point(point)):
+		return false
+	G.set_pet_asleep(pet.data, not _pet_is_resting())
+	heart_t = 0.0
+	pet_target = pet_x
+	pet_wait = 1.0
+	Snd.sfx("pop")
+	return true
 
 
 func _update_fetch(dt: float) -> void:
@@ -369,10 +427,14 @@ func _unhandled_input(e: InputEvent) -> void:
 				_throw_fetch_ball(px + (260.0 if px < room_w() * 0.5 else -260.0))
 			else:
 				_start_fetch()
+		elif e.keycode == KEY_R:
+			_open_rooms()
 
 
 func tap(wx: float, y: float) -> void:
 	var point := Vector2(wx, y)
+	if _rooms_button().has_point(point) and _open_rooms():
+		return
 	if fetch.active():
 		if _cancel_fetch_rect().has_point(point):
 			cancel_fetch()
@@ -387,13 +449,17 @@ func tap(wx: float, y: float) -> void:
 	if not fetch.active() and _can_play_with_pet() and _brush_button_rect().has_point(point):
 		main.open_pet_grooming()
 		return
-	if visit == null and not edit and PortableProp.hit(point, _prop_spot()):
-		_handle_prop()
-		return
-	if _can_use_bowl() and PetBowl.hit(point, _bowl_center(), not G.save.pet_bowl_full):
-		if G.fill_pet_bowl():
-			heart_t = 0.0
-			Snd.sfx("pop")
+	if visit == null and not edit:
+		var props := G.portable_props()
+		props.reverse()
+		for id in props:
+			if PortableProp.hit(point, _prop_spot(id)):
+				_handle_prop(id)
+				return
+	if _can_use_bowl():
+		if _tap_bowl(point, false) or _tap_bowl(point, true):
+			return
+	if _tap_pet_bed(point):
 		return
 	if wx < 140.0:
 		target = 90.0
@@ -406,7 +472,7 @@ func tap(wx: float, y: float) -> void:
 		heart_t = 1.2
 		Snd.sfx("good")
 		return
-	if pet.visible and abs(wx - pet_x) < 45.0 and y > FY - 70.0:
+	if pet.visible and not _pet_is_resting() and abs(wx - pet_x) < 45.0 and y > FY - 70.0:
 		heart_t = 1.2
 		var p = G.my_pet()
 		p["happy"] = min(100, int(p.get("happy", 50)) + 3)
@@ -419,7 +485,30 @@ func tap(wx: float, y: float) -> void:
 
 
 func _can_play_with_pet() -> bool:
-	return visit == null and pet.visible and not edit and not G.modal
+	return visit == null and pet.visible and not edit and not G.modal and not _pet_is_resting()
+
+
+func _rooms_button() -> Rect2:
+	return Rect2(152.0, FY - 244.0, 108.0, 44.0)
+
+
+func _open_rooms() -> bool:
+	if visit != null or edit or G.modal or fetch.active():
+		return false
+	target = null
+	leaving = false
+	HomeRooms.open(main.ui)
+	return true
+
+
+func _tap_bowl(point: Vector2, water: bool) -> bool:
+	var full: bool = G.save.pet_water_full if water else G.save.pet_bowl_full
+	if not PetBowl.hit(point, _bowl_center(water), not full):
+		return false
+	if G.fill_pet_bowl(water):
+		heart_t = 0.0
+		Snd.sfx("pop")
+	return true
 
 
 func _brush_button_rect() -> Rect2:
@@ -441,12 +530,14 @@ func _prop_bounds() -> Vector2:
 	return Vector2(170.0, room_w() - 65.0)
 
 
-func _prop_spot():
-	return PortableProp.spot(G.save.portable_prop, "home", G.save.active, player.position, face, FY + 36.0, _prop_bounds())
+func _prop_spot(id := "teddy"):
+	return PortableProp.spot(G.portable_item(id), "home", G.save.active, player.position, face, FY + 36.0, _prop_bounds())
 
 
-func _handle_prop() -> void:
-	if G.toggle_portable_prop("home", px, face, _prop_bounds()):
+func _handle_prop(id := "") -> void:
+	if id == "":
+		id = G.nearest_portable_prop("home", px, _prop_bounds())
+	if id != "" and G.toggle_portable_prop("home", px, face, _prop_bounds(), id):
 		target = null
 		leaving = false
 		over.queue_redraw()
@@ -499,6 +590,10 @@ func _draw_room(ci: CanvasItem) -> void:
 				edge - side * 16, 193, edge + side * 3, 190], linen)
 			Art.line(ci, edge - side * 4, 98, edge - side * 6, 145, linen.lightened(0.23), 3)
 			Art.line(ci, edge, 151, edge - side * 10, 153, Color("#ffe5aa"), 4)
+		if visit == null and not G.save.home_play.rooms.living.curtains:
+			Art.rr(ci, wx - 68, 92, 136, 105, 5, linen)
+			for fold in range(-60, 67, 15):
+				Art.line(ci, wx + fold, 97, wx + fold, 191, linen.darkened(0.12), 2)
 		wx += 440.0
 
 	# the door back to town
@@ -523,6 +618,20 @@ func _draw_room(ci: CanvasItem) -> void:
 
 
 func _draw_over(ci: CanvasItem) -> void:
+	var resting := _pet_is_resting()
+	if resting or (visit == null and not G.save.home_play.rooms.living.light):
+		ci.draw_rect(Rect2(cam, -position.y, vw, get_viewport_rect().size.y), Color(0.13, 0.11, 0.3, 0.17))
+	if resting and pet.asleep:
+		Art.txt(ci, "Zzz", pet_x + 33.0, FY - 72.0, 18, Color("#554989"))
+	if visit == null and not edit and not G.modal and not fetch.active():
+		var rooms := _rooms_button()
+		Art.button(ci, {"x": rooms.position.x, "y": rooms.position.y, "w": rooms.size.x, "h": rooms.size.y},
+			Color("#fff5d6"), "Rooms", 16)
+	var bed_x := _pet_bed_x()
+	if bed_x >= 0.0 and pet.visible and not edit and not G.modal and not fetch.active():
+		var bed := _pet_bed_button(bed_x)
+		Art.button(ci, {"x": bed.position.x, "y": bed.position.y, "w": bed.size.x, "h": bed.size.y},
+			Color("#eee4ff"), "Wake pet" if resting else "Pet bedtime", 16)
 	if _can_play_with_pet() and not fetch.active():
 		var brush = _brush_button_rect()
 		Art.button(ci, {"x": brush.position.x, "y": brush.position.y, "w": brush.size.x, "h": brush.size.y},
@@ -532,11 +641,13 @@ func _draw_over(ci: CanvasItem) -> void:
 			Color("#def7ee"), "Fetch", 16)
 	if visit == null and pet.visible:
 		PetBowl.draw(ci, _bowl_center(), G.save.pet_bowl_full, _can_use_bowl() and not G.save.pet_bowl_full)
+		PetBowl.draw(ci, _bowl_center(true), G.save.pet_water_full, _can_use_bowl() and not G.save.pet_water_full, true)
 	if visit == null and not edit:
-		var spot = _prop_spot()
-		if spot != null:
-			var label = "Put down" if G.save.portable_prop.carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
-			PortableProp.draw_teddy(ci, spot, label if not G.modal else "")
+		for id in G.portable_props():
+			var spot = _prop_spot(id)
+			if spot != null:
+				var label = "Put down" if G.portable_item(id).carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
+				PortableProp.draw_item(ci, id, spot, label if not G.modal else "")
 	if edit:
 		for it in G.save.home.items:
 			var y = FY - 20.0 + sin(t * 4.0 + it.x) * 3.0

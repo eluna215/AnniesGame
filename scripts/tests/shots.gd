@@ -112,6 +112,35 @@ func _shot(name: String) -> void:
 		"pet_bowl":
 			main.ui.close()
 			main.go("home")
+		"pet_bedtime":
+			main.ui.close()
+			G.save.home.items.append({"id": "petbed", "x": 560.0})
+			G.set_pet_asleep(G.my_pet(), true)
+			main.go("home")
+			main.home.pet_x = 560.0
+		"pet_tricks":
+			main.ui.close()
+			main.go("home")
+			load("res://scripts/ui/pet_play.gd").tricks(main.ui, G.my_pet())
+		"home_backyard":
+			main.ui.close()
+			main.go("home")
+			G.save.home_play.course = [1, 2, 3]
+			load("res://scripts/ui/home_rooms.gd").open(main.ui, "yard")
+		"town_bakery", "town_grocery", "town_salon", "town_studio", "town_daycare":
+			main.ui.close()
+			main.go("city")
+			var place := name.trim_prefix("town_")
+			main.city.px = G.place(place).x
+			main.open_place(G.place(place))
+		"town_playground", "town_garden":
+			main.ui.close()
+			main.go("city")
+			var outdoors = load("res://scripts/ui/town_outdoors.gd")
+			if name == "town_playground":
+				outdoors.playground(main.ui)
+			else:
+				outdoors.garden(main.ui)
 		"decorate":
 			main.start_city()
 			main.go("home")

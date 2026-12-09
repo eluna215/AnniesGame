@@ -17,6 +17,7 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`draw/characters.gd`](../scripts/draw/characters.gd) | Character bodies, faces, clothes, and accessories |
 | [`draw/pets.gd`](../scripts/draw/pets.gd) | Pet species, markings, and accessories |
 | [`draw/furniture.gd`](../scripts/draw/furniture.gd) | Furniture and decorations for rooms and previews |
+| [`draw/home_room_art.gd`](../scripts/draw/home_room_art.gd) | Playable room panels, party decorations, and backyard obstacles |
 | [`draw/buildings.gd`](../scripts/draw/buildings.gd) | Buildings, signs, trees, and night-time window lights |
 | [`draw/vehicles.gd`](../scripts/draw/vehicles.gd) | Side-view cars and race karts |
 | [`draw/art_class_drawing.gd`](../scripts/draw/art_class_drawing.gd) | Tracing and dot-to-dot outlines, paint rendering, and the scrapbook page format |
@@ -27,6 +28,8 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`world/home.gd`](../scripts/world/home.gd) | Inside the home (and neighbors' homes), decorate mode |
 | [`world/pet_fetch.gd`](../scripts/world/pet_fetch.gd) | Fetch round phases, ball path, and the pet's chase and return |
 | [`world/pet_bowl.gd`](../scripts/world/pet_bowl.gd) | Food bowl art and fill interaction bounds |
+| [`world/home_play.gd`](../scripts/world/home_play.gd) | Room, party, and obstacle course save data |
+| [`world/town_play.gd`](../scripts/world/town_play.gd) | Bounded garden, studio, and neighbor story save data |
 | [`world/kitchen_props.gd`](../scripts/world/kitchen_props.gd) | Bounded kitchen state, moving food, and recipes |
 | [`world/portable_prop.gd`](../scripts/world/portable_prop.gd) | Save validation, hit testing, and drawing for the portable teddy |
 | [`world/kitchen_room.gd`](../scripts/world/kitchen_room.gd) | Kitchen drawing, hit testing, and tap, mouse, and touch interactions |
@@ -43,6 +46,13 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`ui/parent_settings.gd`](../scripts/ui/parent_settings.gd) | Grown-up gate, play mode, audio, motion, and online settings |
 | [`ui/kitchen_menu.gd`](../scripts/ui/kitchen_menu.gd) | Kitchen panel, undo, and reset confirmation |
 | [`ui/pet_grooming.gd`](../scripts/ui/pet_grooming.gd) | Home brushing and bathing panels with shared swipe controls |
+| [`ui/pet_play.gd`](../scripts/ui/pet_play.gd) | Pet trick practice and outfit presets |
+| [`ui/home_rooms.gd`](../scripts/ui/home_rooms.gd) | Room navigation, fort and party controls, toy shelf, and backyard course |
+| [`ui/town_panel.gd`](../scripts/ui/town_panel.gd) | Shared town interior panel, actions, and navigation footer |
+| [`ui/town_shops.gd`](../scripts/ui/town_shops.gd) | Bakery, Grocery, and Salon |
+| [`ui/town_outdoors.gd`](../scripts/ui/town_outdoors.gd) | Playground and Farm Garden |
+| [`ui/town_studio.gd`](../scripts/ui/town_studio.gd) | Collage and looping instruments |
+| [`ui/town_social.gd`](../scripts/ui/town_social.gd) | Daycare and neighbor errands |
 | [`ui/books.gd`](../scripts/ui/books.gd) | The library's twelve stories |
 | **[`scripts/minigames/`](../scripts/minigames/)** | **Jobs, classes and arcade games** |
 | [`minigames/mini.gd`](../scripts/minigames/mini.gd) | Runs the mini-game clock, updates the score bar, handles input, and pays out coins |

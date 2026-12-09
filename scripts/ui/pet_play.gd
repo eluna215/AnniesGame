@@ -1,0 +1,127 @@
+extends RefCounted
+## Practice tricks and manage outfits for the active pet at home.
+
+const Art = preload("res://scripts/draw/art.gd")
+const Pets = preload("res://scripts/draw/pets.gd")
+const TRICKS := ["Sit", "Spin", "High five"]
+const PRACTICE_TARGET := 3
+const OUTFIT_SLOTS := 3
+
+
+static func tricks(ui, pet: Dictionary) -> void:
+	var body = ui.open("Tricks with %s" % pet.name, true, Vector2(430, 360), "pet_tricks")
+	var practice = pet.get("trick_practice", {})
+	if typeof(practice) != TYPE_DICTIONARY:
+		practice = {}
+	var state := {"trick": "", "time": 0.0, "tween": null}
+	var pic = ui.mk_pic(Vector2(410, 120), func(ci): _draw_trick(ci, pet, state))
+	body.add_child(pic)
+	var status = ui.mk_lbl("Choose a trick to practice. Three tries teach the trick.", 16, ui.INK, 410.0)
+	body.add_child(status)
+	var choices = ui.flow()
+	body.add_child(choices)
+	for trick in TRICKS:
+		var action = ui.mk_btn(trick, ui.BLUE, func(): _practice(pet, practice, trick, state, pic, status), 17)
+		choices.add_child(action)
+	var favorite = ui.flow()
+	body.add_child(favorite)
+	for trick in TRICKS:
+		var button = ui.mk_btn("Favorite: %s" % trick, Color.WHITE, func():
+			if is_same(pet, G.my_pet()) and _practice_count(practice, trick) == PRACTICE_TARGET:
+				pet["favorite_trick"] = trick
+				G.save_game()
+				status.text = "%s is %s's favorite!" % [trick, pet.name], 15)
+		favorite.add_child(button)
+		var refresh = func(): button.disabled = _practice_count(practice, trick) < PRACTICE_TARGET
+		for action in choices.get_children():
+			action.pressed.connect(refresh)
+		refresh.call()
+	if pet.get("favorite_trick", "") in TRICKS:
+		status.text = "Favorite trick: %s" % pet.favorite_trick
+	body.add_child(ui.mk_btn("Done", Color.WHITE, ui.close, 17))
+
+
+static func _practice(pet: Dictionary, practice: Dictionary, trick: String, state: Dictionary, pic: Control, status: Label) -> void:
+	if not is_same(pet, G.my_pet()):
+		return
+	var count := mini(_practice_count(practice, trick) + 1, PRACTICE_TARGET)
+	practice[trick] = count
+	pet["trick_practice"] = practice
+	G.save_game()
+	status.text = "%s learned %s!" % [pet.name, trick] if count == PRACTICE_TARGET else "%s practice (%d/%d)" % [trick, count, PRACTICE_TARGET]
+	Snd.sfx("good" if count == PRACTICE_TARGET else "pop")
+	if state.tween and state.tween.is_valid():
+		state.tween.kill()
+	state.trick = trick
+	state.time = 0.5 if G.reduced_motion() else 0.0
+	pic.queue_redraw()
+	if not G.reduced_motion():
+		state.tween = pic.create_tween()
+		state.tween.tween_method(func(value: float):
+			state.time = value
+			pic.queue_redraw(), 0.0, 1.0, 0.65)
+
+
+static func _practice_count(practice: Dictionary, trick: String) -> int:
+	var count = practice.get(trick, 0)
+	return clampi(count, 0, PRACTICE_TARGET) if typeof(count) == TYPE_INT else 0
+
+
+static func _draw_trick(ci: CanvasItem, pet: Dictionary, state: Dictionary) -> void:
+	Art.rr(ci, 0, 0, 410, 120, 16, Color("#e7f4fa"))
+	var step := sin(float(state.time) * PI)
+	var x_scale := cos(float(state.time) * TAU) if state.trick == "Spin" and not G.reduced_motion() else 1.0
+	var y_scale := 1.0 - step * 0.28 if state.trick == "Sit" else 1.0
+	var lift := step * 16.0 if state.trick == "High five" and not G.reduced_motion() else 0.0
+	var pose := Transform2D(Vector2(x_scale * 1.15, 0), Vector2(0, y_scale * 1.15), Vector2(200, 108 - lift))
+	Pets.draw_pet(ci, pet, pose)
+
+
+static func dress_up(ui, pet: Dictionary) -> void:
+	var body = ui.open("Dress up %s" % pet.name, true, Vector2(430, 360), "pet_dress_up")
+	body.add_child(ui.mk_pic(Vector2(410, 110), func(ci): _draw_trick(ci, pet, {"trick": "", "time": 0.0})))
+	var favorites = pet.get("favorite_outfits", {})
+	if typeof(favorites) != TYPE_DICTIONARY:
+		favorites = {}
+	var options = ui.flow()
+	body.add_child(options)
+	for acc in G.PET_ACC:
+		if not _owns_accessory(acc):
+			continue
+		options.add_child(ui.mk_btn(acc.capitalize(), ui.YELLOW if pet.get("acc", "none") == acc else Color.WHITE, func():
+			if is_same(pet, G.my_pet()):
+				pet.acc = acc
+				_save_outfit_change(ui, pet), 16))
+	options.add_child(ui.mk_btn("Spots on" if not pet.get("spots", false) else "Spots off", Color.WHITE, func():
+		if is_same(pet, G.my_pet()):
+			pet["spots"] = not pet.get("spots", false)
+			_save_outfit_change(ui, pet), 16))
+	for slot in range(1, OUTFIT_SLOTS + 1):
+		var row = ui.hbox()
+		body.add_child(row)
+		var key := str(slot)
+		var outfit = favorites.get(key, {})
+		var has_outfit: bool = typeof(outfit) == TYPE_DICTIONARY and _owns_accessory(outfit.get("acc"))
+		row.add_child(ui.mk_btn("Save outfit %d" % slot, ui.GREEN, func():
+			if is_same(pet, G.my_pet()):
+				favorites[key] = {"acc": pet.get("acc", "none"), "spots": pet.get("spots", false) == true}
+				pet["favorite_outfits"] = favorites
+				_save_outfit_change(ui, pet), 16))
+		var wear = ui.mk_btn("Wear outfit %d" % slot, Color.WHITE, func():
+			if is_same(pet, G.my_pet()) and has_outfit:
+				pet.acc = outfit.acc
+				pet["spots"] = outfit.get("spots", false) == true
+				_save_outfit_change(ui, pet), 16)
+		wear.disabled = not has_outfit
+		row.add_child(wear)
+	body.add_child(ui.mk_btn("Done", Color.WHITE, ui.close, 17))
+
+
+static func _owns_accessory(acc) -> bool:
+	return typeof(acc) == TYPE_STRING and G.PET_ACC.has(acc) and (G.PET_ACC[acc] == 0 or G.save.owned.has("petacc:" + acc))
+
+
+static func _save_outfit_change(ui, pet: Dictionary) -> void:
+	G.save_game()
+	ui.main.home.pet.refresh()
+	dress_up(ui, pet)

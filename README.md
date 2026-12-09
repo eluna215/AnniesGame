@@ -2,7 +2,7 @@
 
 A side-scrolling city life game for kids, made with Godot 4.7.
 
-[How to play](#how-to-play-it) · [Multiplayer](#play-together) · [Online server setup](#running-the-online-server-on-your-pc) · [Development guide](docs/development.md)
+[How to play](#how-to-play-it) · [Multiplayer](#play-together) · [Online server setup](#running-the-online-server-on-your-pc) · [Development guide](docs/development.md) · [Roadmap](docs/ROADMAP.md)
 
 ## How to play it
 
@@ -27,6 +27,18 @@ At your own home, tap **Groom pet** above the pet walking with you, or press **B
 Choose **Fetch** next to **Groom pet**, then tap the floor to throw the ball. On a keyboard, press **F** to start and **F** again to throw. Your pet runs after the ball and brings it back. Completed rounds give your pet a happiness boost and save automatically.
 
 Tap **Fill bowl** or the food bowl itself at home. Your active pet comes over to eat and gains happiness. Filling the bowl is free, and the game saves both a filled bowl and the result of a finished meal.
+
+Tap **Fill water** or the blue bowl to give your pet a drink. Place a **Pet bed** through **Decorate**, then tap the bed or **Pet bedtime** to settle your pet in and dim the room. Tap **Wake pet** or the bed again to wake them. Both the water bowl and bedtime state save automatically.
+
+Open **Groom pet**, then choose **Tricks** to practice sit, spin, or high five. Three tries teach a trick, and you can choose one as the pet's favorite. Choose **Dress-up** to try owned accessories and spots and save up to three favorite outfits per pet.
+
+Tap **Rooms** by the home entrance, or press **R**. Visit the bedroom, bathroom, and backyard, change room lights and decorations, and try the curtains, cushion toss, and wind chime. In the living room, **Fort and party** lets you build a fort, invite saved characters, and set a birthday table. In the backyard, pick obstacles in the three slots, then choose **Run course** to watch your pet try them.
+
+Use the living room's **Toy shelf** to put out a picnic basket, toy train, or backpack. Pick them up and put them down with the same controls as the teddy. To hand one over, carry it to the shelf and choose a character who is at home with free hands.
+
+Find the **Bakery**, **Grocery**, **Salon**, **Art and Music Studio**, and **Daycare** on the Downtown map. Decorate a cake, check out a cart of groceries, try a reversible hairstyle, stamp a collage and record a short music loop, or play through snack time, stories, dress-up, and naps with saved characters.
+
+Choose **Playground** at the Park for swings, the slide, the sandbox, and bubbles. Open **Farm Garden** at the Farm to grow flowers, carrots, and tomatoes. Plants wait for you to water them. Tap **Story** while visiting Mimi, Otto, Juno, or Leo to help with an errand. The garden, collage, saved music loop, and neighbor story progress save automatically.
 
 ## What's in the game
 

@@ -10,6 +10,9 @@ const UI = preload("res://scripts/ui/ui.gd")
 const KitchenMenu = preload("res://scripts/ui/kitchen_menu.gd")
 const CharacterTray = preload("res://scripts/ui/character_tray.gd")
 const PetGrooming = preload("res://scripts/ui/pet_grooming.gd")
+const TownShops = preload("res://scripts/ui/town_shops.gd")
+const TownStudio = preload("res://scripts/ui/town_studio.gd")
+const TownSocial = preload("res://scripts/ui/town_social.gd")
 const WebHost = preload("res://scripts/online/webhost.gd")
 
 var city
@@ -212,6 +215,16 @@ func open_place(b: Dictionary) -> void:
 			ui.fade(func(): go("home"))
 		"mall":
 			ui.fade(func(): go("mall"))
+		"bakery":
+			TownShops.bakery(ui)
+		"grocery":
+			TownShops.grocery(ui)
+		"salon":
+			TownShops.salon(ui)
+		"studio":
+			TownStudio.collage(ui)
+		"daycare":
+			TownSocial.daycare(ui)
 		_:
 			ui.menus.place_menu(b)
 
@@ -229,7 +242,7 @@ func open_kitchen() -> void:
 
 
 func open_pet_grooming() -> void:
-	if scene != "home" or home.visit != null or home.edit or G.modal:
+	if scene != "home" or not home._can_play_with_pet():
 		return
 	var pet_info = G.my_pet()
 	if not pet_info.is_empty():

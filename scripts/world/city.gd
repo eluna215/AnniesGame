@@ -354,9 +354,12 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func tap(wx: float, y: float) -> void:
-	if PortableProp.hit(Vector2(wx, y), _prop_spot()):
-		_handle_prop()
-		return
+	var props := G.portable_props()
+	props.reverse()
+	for id in props:
+		if PortableProp.hit(Vector2(wx, y), _prop_spot(id)):
+			_handle_prop(id)
+			return
 	var gy = G.GY
 	if G.bug_hiding() and abs(wx - G.save.bug.x) < 34.0 and abs(y - (G.save.bug.y - 5.0)) < 34.0:
 		bug_pop = 1.6
@@ -397,12 +400,14 @@ func _prop_bounds() -> Vector2:
 	return Vector2(90.0, G.max_x() - 25.0)
 
 
-func _prop_spot():
-	return PortableProp.spot(G.save.portable_prop, "city", G.save.active, player.position, face, G.GY + 32.0, _prop_bounds())
+func _prop_spot(id := "teddy"):
+	return PortableProp.spot(G.portable_item(id), "city", G.save.active, player.position, face, G.GY + 32.0, _prop_bounds())
 
 
-func _handle_prop() -> void:
-	if G.toggle_portable_prop("city", px, face, _prop_bounds()):
+func _handle_prop(id := "") -> void:
+	if id == "":
+		id = G.nearest_portable_prop("city", px, _prop_bounds())
+	if id != "" and G.toggle_portable_prop("city", px, face, _prop_bounds(), id):
 		target = null
 		enter = null
 		over.queue_redraw()
@@ -593,10 +598,11 @@ func _draw_over(ci: CanvasItem) -> void:
 	if cer != null:
 		_draw_ceremony(ci)
 	else:
-		var spot = _prop_spot()
-		if spot != null:
-			var label = "Put down" if G.save.portable_prop.carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
-			PortableProp.draw_teddy(ci, spot, label if not G.modal else "")
+		for id in G.portable_props():
+			var spot = _prop_spot(id)
+			if spot != null:
+				var label = "Put down" if G.portable_item(id).carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
+				PortableProp.draw_item(ci, id, spot, label if not G.modal else "")
 	# today's hidden caterpillar
 	if G.save.has("bug") and G.save.bug.day == G.save.day:
 		var bx: float = G.save.bug.x

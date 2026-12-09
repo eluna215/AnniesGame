@@ -5,6 +5,7 @@ const Art = preload("res://scripts/draw/art.gd")
 const Characters = preload("res://scripts/draw/characters.gd")
 const Pets = preload("res://scripts/draw/pets.gd")
 const Games = preload("res://scripts/minigames/games.gd")
+const TownOutdoors = preload("res://scripts/ui/town_outdoors.gd")
 
 const MAP_W := 650.0
 const MAP_H := 396.0
@@ -138,7 +139,7 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 			Art.rr(ci, p.x - 6, p.y + 4, 12, 14, 4, col.darkened(0.4))
 		Art.txt(ci, b.icon, p.x, p.y - 2 if b.roof != "none" else p.y + 2, 20, Color.WHITE)
 		# the name on a little tag
-		var nm: String = b.name.replace(" Beach House", "").replace("'s House", "'s")
+		var nm: String = b.get("map_name", b.name).replace(" Beach House", "").replace("'s House", "'s")
 		var tw = Art.txt_w(nm, 12) + 12.0
 		Art.rr(ci, p.x - tw * 0.5, p.y + 38, tw, 18, 9, Color(1, 1, 1, 0.92))
 		Art.txt(ci, nm, p.x, p.y + 47, 12, ui.INK)
@@ -184,8 +185,9 @@ func map_screen() -> void:
 			mb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			mb.add_theme_color_override(k, Color(0, 0, 0, 0))
-		mb.position = Vector2(p.x - 40, p.y - 40)
-		mb.size = Vector2(80, 98)
+		var width := 66.0 if b.lvl == 1 else 80.0
+		mb.position = Vector2(p.x - width * 0.5, p.y - 40)
+		mb.size = Vector2(width, 98)
 		mb.pressed.connect(func():
 			Snd.sfx("tap")
 			_map_tap(b))
@@ -332,6 +334,10 @@ func place_menu(b: Dictionary) -> void:
 				f.add_child(ui.mk_btn(j[0], cols[i % 3], func(): job_pick(j[0], gid), 20, Vector2(270, 50)))
 		return
 	var list = G.PLACE_GAMES.get(b.id, [])
+	if b.id == "park":
+		v.add_child(ui.mk_btn("Playground", ui.GREEN, func(): TownOutdoors.playground(ui), 20, Vector2(430, 48)))
+	elif b.id == "farm":
+		v.add_child(ui.mk_btn("Farm Garden", ui.GREEN, func(): TownOutdoors.garden(ui), 20, Vector2(430, 48)))
 	for i in list.size():
 		var gid = list[i][1]
 		v.add_child(ui.mk_btn(list[i][0], cols[i % 3], func(): game_intro(gid), 21, Vector2(430, 58)))

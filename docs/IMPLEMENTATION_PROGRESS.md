@@ -1,5 +1,7 @@
 # Bloomville implementation progress
 
+See the [Bloomville roadmap](ROADMAP.md) for planned phases and their first playable updates.
+
 Work began on `codex/game-file-organization` at `7f19d16`. This branch already had the reorganized drawing and mini-game scripts. It did not contain the brief's newer tiny-door, town-sticker, or living-room interaction code. No new versions of those features were added.
 
 ## P0 — Relaxed play and grown-up settings
@@ -25,14 +27,29 @@ Work began on `codex/game-file-organization` at `7f19d16`. This branch already h
 - At the player's home, **Groom pet** opens brushing and bathing for the active pet. Three strokes finish brushing. Bathing goes through wetting, soaping, rinsing, and drying. Both activities support swipes or buttons and save independent grooming days and a happiness boost. Existing pets can use them immediately.
 - **Fetch** lets players throw a ball across their home and watch the active pet bring it back. The save records finished rounds and happiness for that pet. Older saves can play fetch as soon as they load.
 - At home, **Fill bowl** serves food for free. The active pet comes over, eats, and gains happiness. A bowl that is still full and a finished meal both survive saving and reloading.
+- Roadmap Run 1 adds a separate water bowl and makes the existing Pet bed interactive. The active pet can drink for a small happiness boost or settle into the bed while the room dims. The save keeps the water bowl and each pet's bedtime state.
+
+## Roadmap Phases 1 and 2 — Pet practice and home play
+
+- Pets practice sit, spin, and high five through the home grooming menu. Learned tricks, one favorite trick, and up to three accessory and spots presets save for each pet.
+- **Rooms** opens the living room, bedroom, bathroom, and backyard. Players can change room colors, lights, and decorations, use curtains, toss cushions, or ring a chime. The selected room and settings save as they play.
+- The living room supports a cushion and blanket fort, a birthday table with candles, and invited characters from the player's roster. The backyard has three slots for hoops, tunnels, and ramps, and saves completed courses for the active pet.
+- The toy shelf introduces a picnic basket, toy train, and backpack. These toys can be carried between home and town, handed to another character at home, and saved with their carrier or resting spot.
+
+## Roadmap Phase 3 — Places to go around town
+
+- Five Downtown front doors and map entries open the Bakery, Grocery, Salon, Art and Music Studio, and Daycare. The Bakery lets players frost, decorate, display, and box cakes. The Grocery has aisles, a cart, and checkout steps for weighing produce, scanning, and bagging.
+- Players can try hairstyles and colors, wash and dry hair in the Salon, and restore or keep the look. At the studio, players stamp their collage and record and loop up to twelve instrument taps. Daycare lets saved characters try snacks, stories, dress-up, and naps.
+- The Park has swings, a slide, a sandbox, and bubbles. The Farm Garden has three plots for flowers, carrots, and tomatoes. Crops grow through watering and keep their progress between visits. The existing Park games and Farm jobs still use the same menus.
+- Mimi, Otto, Juno, and Leo each have an errand available from **Story** during a visit. The game saves the item you found and whether you returned it.
 
 ## Verification
 
 | Check | Result |
 |---|---|
 | Baseline `godot --headless --fixed-fps 60 --path . -- --flow` | 243 passed |
-| Updated `godot --headless --fixed-fps 60 --path . -- --flow` | 336 passed, including 93 focused feature checks |
-| Focused `godot --headless --fixed-fps 60 --path . -- --flow=features` | 93 passed, including older saved pets, interrupted fetch and feeding, and reloading completed activities |
+| Updated `godot --headless --fixed-fps 60 --path . -- --flow` | 375 passed, including 132 focused feature checks |
+| Focused `godot --headless --fixed-fps 60 --path . -- --flow=features` | 132 passed, including town access, checkout, touch collage, old street saves, garden progress, and four neighbor stories |
 | Isolated local relay `--relay=24899` and `--proftest` | 12 profile checks passed |
 | Isolated local relay `--relay=25599`, `--partyhost=ttt,net`, and `--partyjoin=net` with `--server=127.0.0.1:25599` | 12 two-player checks passed across host and guest |
 | Windows compatibility renderer `--shot=home`, `--shot=kitchen`, `--shot=settings` | Captured before and after home views, the new settings, and landscape and portrait kitchen views. Rechecked the revised home action row at 960 × 540. |
@@ -40,6 +57,9 @@ Work began on `codex/game-file-organization` at `7f19d16`. This branch already h
 | Windows compatibility renderer `--shot=pet_brushing`, `--shot=pet_bath` | Checked the grooming panels and controls at 960 × 540. |
 | Windows compatibility renderer `--shot=pet_fetch` | Checked the fetch prompt, ball, and cancel button at 960 × 540. |
 | Windows compatibility renderer `--shot=pet_bowl` | Checked the bowl and Fill bowl button in the home at 960 × 540. |
+| Windows compatibility renderer `--shot=pet_bedtime` | Checked the dimmed room, sleeping pet, and wake button at 960 × 540. |
+| Windows compatibility renderer `--shot=pet_tricks`, `--shot=home_backyard` | Checked trick controls, room navigation, and the backyard course layout at 960 × 540. |
+| Windows compatibility renderer `--shot=town_bakery` and other `town_*` panels | Captured the new town interiors, playground, and garden at 1024 × 768. |
 | Windows compatibility renderer `--perf` at 960 × 540 | Average frame time before → after was 15.02 → 13.47 ms on the title, 61.31 → 59.32 ms standing in town, 100.06 → 93.21 ms walking, 97.19 → 93.17 ms at night, and 7.77 → 8.12 ms in a mini-game. This is one desktop comparison. |
 
 Godot can emit an audio cleanup warning on shutdown. The tests above completed. Native iPad testing requires a device.
@@ -47,7 +67,8 @@ Godot can emit an audio cleanup warning on shutdown. The tests above completed. 
 ### Web build and offline reload
 
 - `godot --headless --path . --export-release Web <local-output>/index.html` built with Godot 4.7.2's matching Web templates. The build ran on a loopback server with an isolated Chrome profile.
-- The focused `/?flow=features` browser suite passed all 87 checks, including fetch with an existing pet and reloading its save within the same session. Godot logged IndexedDB sync warnings during the run.
+- At 1024 × 768 with touch emulation, all 20 Phase 3 checks passed, including a direct touchscreen event on the collage board. The wider suite recorded a kitchen reopen failure and a missing close button afterward. Godot also logged IndexedDB sync warnings.
+- At 960 × 540, all 132 focused Chrome checks passed, including the kitchen reopen check. A filesystem warning and a JavaScript exception appeared after `FLOW DONE`.
 - Separate Chrome restart checks verified that a completed fetch round, a filled food bowl, and a finished meal survived closing Chrome and reopening the same isolated profile. The older saved pets kept their earlier activities and the new happiness boosts.
 - The full Web play-through reached 158 passing checks before the browser run timed out. The complete Windows headless play-through passed.
 - Reloading with networking disabled returned `ERR_INTERNET_DISCONNECTED`. The branch's Web preset has no PWA service worker enabled, so offline reload is still pending. The build was tested locally.

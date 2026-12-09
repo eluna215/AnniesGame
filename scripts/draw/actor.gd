@@ -11,6 +11,11 @@ var walk := 0.0
 var face := 1.0
 var hat := ""
 var size := 1.0
+var asleep := false:
+	set(value):
+		if asleep != value:
+			asleep = value
+			queue_redraw()
 
 
 ## The walk is shown in 16 steps per stride: smooth enough to look like walking, and about a
@@ -38,6 +43,6 @@ func _draw() -> void:
 		"char":
 			Characters.draw_char(self, data, base, {"walk": walk, "hat": hat})
 		"pet":
-			Pets.draw_pet(self, data, base, {"walk": walk})
+			Pets.draw_pet(self, data, base, {"walk": walk, "asleep": asleep})
 		"car":
 			Vehicles.draw_car(self, data, base)

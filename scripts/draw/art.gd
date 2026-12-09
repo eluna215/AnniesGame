@@ -4,6 +4,8 @@ extends RefCounted
 const DARK := Color("#2b2b3a")
 
 static var _font: Font
+static var _disks := {}
+static var _rounded_masks := {}
 
 
 static func font() -> Font:
@@ -42,7 +44,17 @@ static func _clean(pts: PackedVector2Array) -> PackedVector2Array:
 static func poly(ci: CanvasItem, pts: PackedVector2Array, col: Color) -> void:
 	pts = _clean(pts)
 	if pts.size() >= 3:
-		ci.draw_colored_polygon(pts, col)
+		_fill_polygon(ci, pts, col)
+
+
+static func _fill_polygon(ci: CanvasItem, pts: PackedVector2Array, col: Color) -> void:
+	ci.draw_colored_polygon(pts, col)
+	# Web and iOS use the Compatibility renderer, which has no 2D MSAA.
+	# Keep translucent fills in one layer so the outline cannot darken them.
+	if col.a >= 0.999:
+		var rim := pts.duplicate()
+		rim.append(rim[0])
+		ci.draw_polyline(rim, col, 0.85, true)
 
 
 ## Polygon from a flat list: [x1, y1, x2, y2, ...]
@@ -69,10 +81,7 @@ static func quad_pts(p0: Vector2, p1: Vector2, p2: Vector2, n := 8) -> PackedVec
 	return pts
 
 
-## Outlines of rounded boxes and ovals, worked out once for each size and then only moved
-## into place. Characters are drawn from dozens of these every frame, so this matters a lot
-## on tablets. Sizes that keep changing (a shrinking timer bar) would fill it up, so it is
-## emptied now and then.
+## Cache outlines for unusually large corners that use the geometry path.
 static var _shapes := {}
 const SHAPES_MAX := 6000
 
@@ -89,6 +98,9 @@ static func rr(ci: CanvasItem, x: float, y: float, w: float, h: float, r: float,
 	if r < 0.5:
 		ci.draw_rect(Rect2(x, y, w, h), col)
 		return
+	if r <= 64.0:
+		_draw_rounded_mask(ci, Rect2(x, y, w, h), r, col)
+		return
 	var key = Vector3(w, h, r)
 	var pts = _shapes.get(key)
 	if pts == null:
@@ -101,23 +113,66 @@ static func rr(ci: CanvasItem, x: float, y: float, w: float, h: float, r: float,
 				pts.append(Vector2(c[0] + cos(a) * r, c[1] + sin(a) * r))
 		pts = _keep(key, _clean(pts))
 	if pts.size() >= 3:
-		ci.draw_colored_polygon(Transform2D(0.0, Vector2(x, y)) * pts, col)
+		_fill_polygon(ci, Transform2D(0.0, Vector2(x, y)) * pts, col)
+
+
+## Stretch the flat portions of a white mask and leave its smooth corners at their original size.
+static func _draw_rounded_mask(ci: CanvasItem, rect: Rect2, radius: float, col: Color) -> void:
+	var key := maxi(2, floori(radius * 4.0))
+	var texture: ImageTexture = _rounded_masks.get(key)
+	var margin := ceili(key * 0.25 + 1.0)
+	if texture == null:
+		texture = _make_rounded_mask(key * 0.25, margin)
+		_rounded_masks[key] = texture
+	var corner := Vector2(margin, margin)
+	RenderingServer.canvas_item_add_nine_patch(ci.get_canvas_item(), rect.grow(1.0),
+		Rect2(Vector2.ZERO, texture.get_size()), texture.get_rid(), corner, corner,
+		RenderingServer.NINE_PATCH_STRETCH, RenderingServer.NINE_PATCH_STRETCH, true, col)
+
+
+static func _make_rounded_mask(radius: float, margin: int) -> ImageTexture:
+	var side := margin * 2 + 2
+	var center := side * 0.5
+	var flat_extent := center - 1.0 - radius
+	var pixels := PackedByteArray()
+	pixels.resize(side * side * 4)
+	pixels.fill(255)
+	for y in side:
+		for x in side:
+			var dx := absf(x + 0.5 - center) - flat_extent
+			var dy := absf(y + 0.5 - center) - flat_extent
+			var distance := Vector2(maxf(dx, 0.0), maxf(dy, 0.0)).length() + minf(maxf(dx, dy), 0.0) - radius
+			pixels[(y * side + x) * 4 + 3] = roundi(255.0 * clampf(0.5 - distance, 0.0, 1.0))
+	return ImageTexture.create_from_image(Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, pixels))
 
 
 static func circ(ci: CanvasItem, x: float, y: float, r: float, col: Color) -> void:
-	ci.draw_circle(Vector2(x, y), r, col)
+	ell(ci, x, y, r, r, col)
 
 
 static func ell(ci: CanvasItem, x: float, y: float, rx: float, ry: float, col: Color) -> void:
-	var key = Vector2(rx, ry)
-	var pts = _shapes.get(key)
-	if pts == null:
-		pts = PackedVector2Array()
-		for i in 24:
-			var a = TAU * i / 24.0
-			pts.append(Vector2(cos(a) * rx, sin(a) * ry))
-		pts = _keep(key, pts)
-	ci.draw_colored_polygon(Transform2D(0.0, Vector2(x, y)) * pts, col)
+	if rx <= 0.0 or ry <= 0.0:
+		return
+	var side := clampi(nearest_po2(ceili(2.0 * maxf(rx, ry))), 16, 256)
+	var texture: ImageTexture = _disks.get(side)
+	if texture == null:
+		texture = _make_disk(side)
+		_disks[side] = texture
+	var half_size := Vector2(rx, ry) * (float(side) / (side - 2.0))
+	ci.draw_texture_rect(texture, Rect2(Vector2(x, y) - half_size, half_size * 2.0), false, col)
+
+
+## A disk close to the size of the drawing keeps the coverage ramp about a pixel wide.
+static func _make_disk(side: int) -> ImageTexture:
+	var center := (side - 1) * 0.5
+	var pixels = PackedByteArray()
+	pixels.resize(side * side * 4)
+	pixels.fill(255)
+	for y in side:
+		for x in side:
+			var distance := Vector2(x - center, y - center).length()
+			pixels[(y * side + x) * 4 + 3] = roundi(255.0 * clampf(center - distance, 0.0, 1.0))
+	return ImageTexture.create_from_image(Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, pixels))
 
 
 static func dome(ci: CanvasItem, cx: float, cy: float, r: float, col: Color) -> void:

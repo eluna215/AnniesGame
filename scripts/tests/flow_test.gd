@@ -10,6 +10,7 @@ func run(arg: String) -> void:
 		await _flow_kitchen()
 		await _flow_character_tray()
 		await _flow_portable_prop()
+		await _flow_pet_brushing()
 		print("FLOW DONE")
 		get_tree().quit()
 	else:
@@ -562,6 +563,7 @@ func _flow() -> void:
 	await _flow_kitchen()
 	await _flow_character_tray()
 	await _flow_portable_prop()
+	await _flow_pet_brushing()
 	print("FLOW DONE")
 	get_tree().quit()
 
@@ -693,9 +695,9 @@ func _flow_kitchen() -> void:
 	await _click_at(origin + Vector2(144, 120))
 	await _click_at(origin + Vector2(309, 205))
 	_check("bread and cheese make a sandwich on the plate", G.save.kitchen.plate == ["sandwich"])
-	await _kitchen_drag(origin + Vector2(242, 120), origin + Vector2(534, 205))
+	await _drag_at(origin + Vector2(242, 120), origin + Vector2(534, 205))
 	_check("dragging batter into the oven makes cake", G.save.kitchen.oven == ["cake"])
-	await _kitchen_drag(origin + Vector2(534, 248), origin + Vector2(20, 350))
+	await _drag_at(origin + Vector2(534, 248), origin + Vector2(20, 350))
 	_check("dropping outside the worktop preserves the prop", G.save.kitchen.oven == ["cake"])
 	await _touch_kitchen(origin + Vector2(80, 42))
 	await _touch_kitchen(origin + Vector2(242, 120))
@@ -858,7 +860,62 @@ func _tap_tray_destination(index: int, destination: String) -> void:
 		await get_tree().process_frame
 
 
-func _kitchen_drag(start: Vector2, finish: Vector2) -> void:
+func _flow_pet_brushing() -> void:
+	_demo_save()
+	var old_path = G.save_path
+	G.save_path = "user://flow_pet_grooming_%s.dat" % Time.get_ticks_usec()
+	var existing_pet = {"type": "dog", "name": "Biscuit", "color": "#c98f5a", "acc": "collar", "spots": true, "happy": 82}
+	var legacy = G.save.duplicate(true)
+	legacy.pets = [{"type": "cat", "name": "Peach", "color": "#fff4d5", "acc": "none", "happy": 45}, existing_pet.duplicate()]
+	legacy.activePet = 1
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	G.no_save = false
+	_check("an existing saved pet can be brushed without new fields", G.my_pet() == existing_pet and not G.pet_brushed_today(G.my_pet()))
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._brush_button_rect().get_center())
+	var pad = main.ui.modal.find_child("PetBrushPad", true, false)
+	_check("the home Brush pet button opens the saved active pet's panel", main.ui._screen == "pet_grooming"
+		and pad != null and pad.pet.name == "Biscuit")
+	if pad != null:
+		var at: Vector2 = pad.get_global_rect().position
+		await _drag_at(at + Vector2(150, 120), at + Vector2(285, 120))
+		await _click("Brush")
+		_check("a swipe and a button tap each count one stroke without an early reward", pad.strokes == 2 and G.my_pet().happy == 82)
+		await _click("Brush")
+		_check("finishing a brush gives happiness to the existing active pet", pad.strokes == 3 and G.my_pet().happy == 94
+			and G.pet_brushed_today(G.my_pet()) and G.save.pets[0] == legacy.pets[0] and G.save.coins == legacy.coins)
+		await _click("Done")
+		G.load_game()
+		var groomed = G.my_pet().duplicate(true)
+		_check("reloading keeps the grooming day and restores the happiness boost", groomed.happy == 94 and G.pet_brushed_today(groomed))
+		groomed.erase("brushed_day")
+		groomed.happy = existing_pet.happy
+		_check("brushing preserves the saved pet's appearance and name", groomed == existing_pet and G.save.activePet == 1)
+		main.go("home")
+		main.open_pet_grooming()
+		await _wait(0.1)
+		var labels = main.ui.modal.find_children("*", "Label", true, false)
+		_check("the reopened panel shows today's saved brush status", labels.any(func(label): return "Brushed today" in label.text))
+		for i in 3:
+			await _click("Brush")
+		_check("brushing again caps happiness at 100", G.my_pet().happy == 100)
+		await _click("Done")
+		main._visit = G.NEIGHBORS.otto
+		main.go("home")
+		main.open_pet_grooming()
+		_check("grooming is available only at the player's own home", main.ui._screen != "pet_grooming" and not main.home._can_brush_pet())
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.save_path = old_path
+	_demo_save()
+
+
+func _drag_at(start: Vector2, finish: Vector2) -> void:
 	var down = InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
 	down.pressed = true

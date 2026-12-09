@@ -274,9 +274,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		room.queue_redraw()
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E and visit == null and not edit:
 		_handle_prop()
+	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_B:
+		main.open_pet_grooming()
 
 
 func tap(wx: float, y: float) -> void:
+	if _can_brush_pet() and _brush_button_rect().has_point(Vector2(wx, y)):
+		main.open_pet_grooming()
+		return
 	if visit == null and not edit and PortableProp.hit(Vector2(wx, y), _prop_spot()):
 		_handle_prop()
 		return
@@ -301,6 +306,14 @@ func tap(wx: float, y: float) -> void:
 		return
 	target = clamp(wx, 70.0, room_w() - 50.0)
 	leaving = false
+
+
+func _can_brush_pet() -> bool:
+	return visit == null and pet.visible and not edit and not G.modal
+
+
+func _brush_button_rect() -> Rect2:
+	return Rect2(pet_x - 53.0, FY - 124.0, 106.0, 44.0)
 
 
 func _prop_bounds() -> Vector2:
@@ -367,6 +380,10 @@ func _draw_room(ci: CanvasItem) -> void:
 
 
 func _draw_over(ci: CanvasItem) -> void:
+	if _can_brush_pet():
+		var brush = _brush_button_rect()
+		Art.button(ci, {"x": brush.position.x, "y": brush.position.y, "w": brush.size.x, "h": brush.size.y},
+			Color("#fff5d6"), "Brush pet", 16)
 	if visit == null and not edit:
 		var spot = _prop_spot()
 		if spot != null:

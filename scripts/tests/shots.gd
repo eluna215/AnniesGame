@@ -94,6 +94,10 @@ func _shot(name: String) -> void:
 			main.start_city()
 			G.remember_character_place(1, "home")
 			main.character_menu()
+		"pet_brushing":
+			main.ui.close()
+			main.go("home")
+			main.open_pet_grooming()
 		"decorate":
 			main.start_city()
 			main.go("home")

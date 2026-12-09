@@ -707,6 +707,23 @@ func my_pet() -> Dictionary:
 	return save.pets[clampi(save.activePet, 0, save.pets.size() - 1)]
 
 
+func pet_brushed_today(pet: Dictionary) -> bool:
+	var day = pet.get("brushed_day")
+	return typeof(day) == TYPE_INT and day == save.day
+
+
+func finish_pet_brushing(pet: Dictionary) -> void:
+	if pet.is_empty() or not is_same(pet, my_pet()):
+		return
+	var happy = pet.get("happy", 50)
+	if typeof(happy) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(happy):
+		happy = 50
+	pet["happy"] = mini(100, clampi(int(happy), 0, 100) + 12)
+	pet["brushed_day"] = save.day
+	save_game()
+	changed.emit()
+
+
 func owns(slot: String, id: String) -> bool:
 	return WEAR[slot][id] == 0 or save.owned.has(slot + ":" + id)
 

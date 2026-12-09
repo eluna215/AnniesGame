@@ -9,6 +9,7 @@ const Mall = preload("res://scripts/world/mall.gd")
 const UI = preload("res://scripts/ui/ui.gd")
 const KitchenMenu = preload("res://scripts/ui/kitchen_menu.gd")
 const CharacterTray = preload("res://scripts/ui/character_tray.gd")
+const PetGrooming = preload("res://scripts/ui/pet_grooming.gd")
 const WebHost = preload("res://scripts/online/webhost.gd")
 
 var city
@@ -223,6 +224,14 @@ func leave_mall() -> void:
 func open_kitchen() -> void:
 	if scene == "home" and home.visit == null:
 		KitchenMenu.open(ui)
+
+
+func open_pet_grooming() -> void:
+	if scene != "home" or home.visit != null or home.edit or G.modal:
+		return
+	var pet_info = G.my_pet()
+	if not pet_info.is_empty():
+		PetGrooming.open(ui, pet_info)
 
 
 func eat_meal() -> void:

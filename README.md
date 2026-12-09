@@ -22,6 +22,8 @@ Tap **👤** at home or on the street to open the **Character tray**. Choose **H
 
 Find the teddy at home. Walk close and tap it to pick it up, then head out to the street. Tap it again to put it down, or press **E** to pick it up or put it down. The teddy stays with the character holding it when you switch characters, and the game saves where you leave it.
 
+At your own home, tap **Brush pet** above the pet walking with you, or press **B**. Swipe across its fur or tap **Brush** three times. Brushing is free, gives the pet a happiness boost, and saves the result.
+
 ## What's in the game
 
 - Character creator with up to 6 characters: 14 hairstyles, 7 eyes, 7 mouths, cheek marks, 11 tops, 6 bottoms, 16 hats, 8 glasses and 9 extras (backpack, cape, wings, balloon...)

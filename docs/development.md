@@ -40,6 +40,7 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`ui/art_class.gd`](../scripts/ui/art_class.gd) | Art class menus, saving pictures, and the scrapbook |
 | [`ui/parent_settings.gd`](../scripts/ui/parent_settings.gd) | Grown-up gate, play mode, audio, motion, and online settings |
 | [`ui/kitchen_menu.gd`](../scripts/ui/kitchen_menu.gd) | Kitchen panel, undo, and reset confirmation |
+| [`ui/pet_grooming.gd`](../scripts/ui/pet_grooming.gd) | Home grooming panel and its swipe and button controls |
 | [`ui/books.gd`](../scripts/ui/books.gd) | The library's twelve stories |
 | **[`scripts/minigames/`](../scripts/minigames/)** | **Jobs, classes and arcade games** |
 | [`minigames/mini.gd`](../scripts/minigames/mini.gd) | Runs the mini-game clock, updates the score bar, handles input, and pays out coins |
@@ -113,7 +114,7 @@ The flow test uses a fixed frame rate so timing-sensitive checks run consistentl
 
 ```sh
 godot --headless --fixed-fps 60 --path . -- --flow  # runs the automated play-through
-godot --headless --fixed-fps 60 --path . -- --flow=features  # runs settings, kitchen, character tray, and portable prop checks
+godot --headless --fixed-fps 60 --path . -- --flow=features  # runs settings, kitchen, tray, portable prop, and grooming checks
 godot --path . -- --shot=city     # saves a picture of one screen into shots/
 godot --path . -- --perf          # how long a frame takes in the street and a mini game (--perf=parts: which layer costs most)
 godot --path . -- --mphost        # play-together test: start this one first...

@@ -558,10 +558,8 @@ func _draw_far(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(s[0] + s[1] * 0.3, G.GY - s[2] - 14, s[1] * 0.4, 14), Color.WHITE)
 
 
-## The street is drawn in stretches (CHUNK wide) instead of as one long picture. Godot skips
-## any drawing that is off the screen, so only the two or three stretches in view are drawn
-## each frame. There are two layers of stretches: the buildings, and in front of them the
-## pavement, road, lamps and signs.
+## Each building has its own canvas so Godot can skip offscreen facades.
+## Pavement, street fixtures and night lighting are grouped in stretches.
 const CHUNK := 1200.0
 
 
@@ -576,11 +574,14 @@ func _chunks() -> int:
 func _make_bld() -> void:
 	bld = Node2D.new()
 	world.add_child(bld)
-	for layer in [_draw_bld, _draw_street]:
-		var l = Node2D.new()
-		bld.add_child(l)
-		for k in _chunks():
-			_canvas(l, layer.bind(k))
+	var buildings := Node2D.new()
+	bld.add_child(buildings)
+	for place in G.places:
+		_canvas(buildings, _draw_bld.bind(place))
+	var street := Node2D.new()
+	bld.add_child(street)
+	for k in _chunks():
+		_canvas(street, _draw_street.bind(k))
 	# Lamps and trees can hide part of the caterpillar. Its daily move is just a transform.
 	bug = _canvas(bld, func(ci): Art.caterpillar(ci, 0.0, 0.0, 0.0, 0.3))
 	bld.move_child(bug, 1)
@@ -593,10 +594,8 @@ func _redraw_bld() -> void:
 			c.queue_redraw()
 
 
-func _draw_bld(ci: CanvasItem, k: int) -> void:
-	for b in G.places:
-		if _chunk(b.x) == k:
-			Art.draw_place(ci, b, G.place_locked(b))
+func _draw_bld(ci: CanvasItem, place: Dictionary) -> void:
+	Art.draw_place(ci, place, G.place_locked(place))
 
 
 func _draw_street(ci: CanvasItem, k: int) -> void:
@@ -693,7 +692,7 @@ func _draw_over(ci: CanvasItem) -> void:
 	else:
 		for id in G.portable_props():
 			var spot = _prop_spot(id)
-			if spot != null:
+			if spot != null and _in_view(spot.x, 120.0):
 				var label = "Put down" if G.portable_item(id).carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
 				PortableProp.draw_item(ci, id, spot, label if not G.modal else "")
 	# today's hidden caterpillar
@@ -990,6 +989,8 @@ func _draw_discoveries(ci: CanvasItem) -> void:
 		var info: Dictionary = Discovery.DOORS[id]
 		if not G.place_locked(G.place(info.place)):
 			var p := _discovery_spot(info, true)
+			if not _in_view(p.x, 24.0):
+				continue
 			Art.dome(ci, p.x, p.y - 8, 15, Color(info.color))
 			Art.rr(ci, p.x - 15, p.y - 8, 30, 25, 6, Color(info.color))
 			Art.circ(ci, p.x + 6, p.y + 4, 3, Color("#ffefa9"))
@@ -997,6 +998,8 @@ func _draw_discoveries(ci: CanvasItem) -> void:
 		var info: Dictionary = Discovery.STICKERS[id]
 		if not G.save.discovery.stickers.has(id) and not G.place_locked(G.place(info.place)):
 			var p := _discovery_spot(info, false)
+			if not _in_view(p.x, 24.0):
+				continue
 			Art.circ(ci, p.x, p.y, 14, Color("#fff0bb"))
 			Art.txt(ci, info.art, p.x, p.y, 17, Art.DARK)
 

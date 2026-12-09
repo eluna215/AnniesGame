@@ -451,6 +451,12 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 		var p: Vector2 = spots[b.id]
 		var locked = G.place_locked(b)
 		var col = Color(b.color)
+		if locked:
+			# Leave headroom for the district sign and keep each landmark recognizable.
+			var scale_factor := 0.66
+			var offset := p * (1.0 - scale_factor) + Vector2(0, 6)
+			ci.draw_set_transform(offset, 0, Vector2.ONE * scale_factor)
+			col = col.lerp(Color("#ede1bd"), 0.35)
 		if b.id == here:
 			Art.circ(ci, p.x, p.y - 4, 36, Color("#ffd93d"))
 			Art.circ(ci, p.x, p.y - 4, 32, Color("#fff6cf"))
@@ -468,6 +474,8 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 				Art.rr(ci, p.x - 27, p.y - 22, 54, 10, 4, rc)
 			Art.rr(ci, p.x - 6, p.y + 4, 12, 14, 4, col.darkened(0.4))
 		Art.txt(ci, b.icon, p.x, p.y - 2 if b.roof != "none" else p.y + 2, 20, Color.WHITE)
+		if locked:
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 		# the name on a little tag
 		var nm: String = b.get("map_name", b.name).replace(" Beach House", "").replace("'s House", "'s")
 		var tw = Art.txt_w(nm, 12) + 12.0
@@ -475,16 +483,24 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 		Art.txt(ci, nm, p.x, p.y + 39, 12, INK)
 		if b.id == "dance" and not locked:
 			Art.txt(ci, "✨" if G.is_night() else "🌙", p.x + 26, p.y - 18, 14, Color.WHITE)
-	# parts of town that are still closed are greyed out, with their price
 	for lvl in [2, 3]:
-		if lvl > G.save.cityLevel:
-			var y0 = MAP_UP if lvl == 2 else MAP_SEA
-			Art.rr(ci, 0, y0, MAP_W, MAP_H - y0 if lvl == 3 else MAP_SEA - MAP_UP, 22 if lvl == 3 else 0, Color(0.55, 0.58, 0.66, 0.72))
-			var d = G.DISTRICTS[lvl]
-			var s = "🔒 %s  ·  open it at the gate for %d 🪙" % [d.name, d.cost]
-			var tw = Art.txt_w(s, 17) + 30.0
-			Art.rr(ci, MAP_W * 0.5 - tw * 0.5, y0 + 30, tw, 34, 17, Color.WHITE)
-			Art.txt(ci, s, MAP_W * 0.5, y0 + 47, 17, INK)
+		if lvl <= G.save.cityLevel:
+			continue
+		var seaside: bool = lvl == 3
+		var gx := 620.0 if seaside else 30.0
+		var gy := MAP_SEA + 11.0 if seaside else MAP_UP + 11.0
+		var trim := Color("#346f75") if seaside else Color("#477452")
+		var timber := Color("#976840")
+		for dx in [-10, 10]:
+			Art.rr(ci, gx + dx - 2.5, gy - 7, 5, 16, 2, timber)
+		Art.line(ci, gx - 10, gy - 3, gx + 10, gy + 3, Color("#ffefc4"), 4)
+		Art.line(ci, gx - 10, gy + 3, gx + 10, gy - 3, timber, 3)
+		var district = G.DISTRICTS[lvl]
+		var label := "🔒 %s gate · %d coins" % [district.name, district.cost]
+		var width := Art.txt_w(label, 13) + 20.0
+		var left := gx - width - 16.0 if seaside else gx + 16.0
+		Art.rr(ci, left, gy - 10, width, 20, 8, trim)
+		Art.txt(ci, label, left + width * 0.5, gy, 13, Color("#fff8df"))
 	# you are here
 	if spots.has(here):
 		var p: Vector2 = spots[here]

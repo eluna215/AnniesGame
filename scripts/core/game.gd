@@ -707,19 +707,26 @@ func my_pet() -> Dictionary:
 	return save.pets[clampi(save.activePet, 0, save.pets.size() - 1)]
 
 
-func pet_brushed_today(pet: Dictionary) -> bool:
-	var day = pet.get("brushed_day")
+const PET_GROOMING := {
+	"brush": {"day_key": "brushed_day", "gain": 12},
+	"bath": {"day_key": "bathed_day", "gain": 15},
+}
+
+
+func pet_groomed_today(pet: Dictionary, activity: String) -> bool:
+	var day = pet.get(PET_GROOMING[activity].day_key)
 	return typeof(day) == TYPE_INT and day == save.day
 
 
-func finish_pet_brushing(pet: Dictionary) -> void:
+func finish_pet_grooming(pet: Dictionary, activity: String) -> void:
 	if pet.is_empty() or not is_same(pet, my_pet()):
 		return
 	var happy = pet.get("happy", 50)
 	if typeof(happy) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(happy):
 		happy = 50
-	pet["happy"] = mini(100, clampi(int(happy), 0, 100) + 12)
-	pet["brushed_day"] = save.day
+	var result: Dictionary = PET_GROOMING[activity]
+	pet["happy"] = mini(100, clampi(int(happy), 0, 100) + int(result.gain))
+	pet[result.day_key] = save.day
 	save_game()
 	changed.emit()
 

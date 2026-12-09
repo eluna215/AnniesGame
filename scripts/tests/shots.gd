@@ -98,6 +98,13 @@ func _shot(name: String) -> void:
 			main.ui.close()
 			main.go("home")
 			main.open_pet_grooming()
+		"pet_bath":
+			main.ui.close()
+			main.go("home")
+			load("res://scripts/ui/pet_grooming.gd").open(main.ui, G.my_pet(), true)
+			var bath = main.ui.modal.find_child("PetBathPad", true, false)
+			bath.advance()
+			bath.advance()
 		"decorate":
 			main.start_city()
 			main.go("home")

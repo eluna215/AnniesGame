@@ -40,7 +40,7 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`ui/art_class.gd`](../scripts/ui/art_class.gd) | Art class menus, saving pictures, and the scrapbook |
 | [`ui/parent_settings.gd`](../scripts/ui/parent_settings.gd) | Grown-up gate, play mode, audio, motion, and online settings |
 | [`ui/kitchen_menu.gd`](../scripts/ui/kitchen_menu.gd) | Kitchen panel, undo, and reset confirmation |
-| [`ui/pet_grooming.gd`](../scripts/ui/pet_grooming.gd) | Home grooming panel and its swipe and button controls |
+| [`ui/pet_grooming.gd`](../scripts/ui/pet_grooming.gd) | Home brushing and bathing panels with shared swipe controls |
 | [`ui/books.gd`](../scripts/ui/books.gd) | The library's twelve stories |
 | **[`scripts/minigames/`](../scripts/minigames/)** | **Jobs, classes and arcade games** |
 | [`minigames/mini.gd`](../scripts/minigames/mini.gd) | Runs the mini-game clock, updates the score bar, handles input, and pays out coins |

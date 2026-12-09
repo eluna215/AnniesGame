@@ -11,6 +11,7 @@ func run(arg: String) -> void:
 		await _flow_character_tray()
 		await _flow_portable_prop()
 		await _flow_pet_brushing()
+		await _flow_pet_bathing()
 		print("FLOW DONE")
 		get_tree().quit()
 	else:
@@ -564,6 +565,7 @@ func _flow() -> void:
 	await _flow_character_tray()
 	await _flow_portable_prop()
 	await _flow_pet_brushing()
+	await _flow_pet_bathing()
 	print("FLOW DONE")
 	get_tree().quit()
 
@@ -873,13 +875,13 @@ func _flow_pet_brushing() -> void:
 	file.close()
 	G.load_game()
 	G.no_save = false
-	_check("an existing saved pet can be brushed without new fields", G.my_pet() == existing_pet and not G.pet_brushed_today(G.my_pet()))
+	_check("an existing saved pet can be brushed without new fields", G.my_pet() == existing_pet and not G.pet_groomed_today(G.my_pet(), "brush"))
 	main.ui.close()
 	main.go("home")
 	await _wait(0.1)
 	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._brush_button_rect().get_center())
 	var pad = main.ui.modal.find_child("PetBrushPad", true, false)
-	_check("the home Brush pet button opens the saved active pet's panel", main.ui._screen == "pet_grooming"
+	_check("the home Groom pet button opens the saved active pet's panel", main.ui._screen == "pet_grooming"
 		and pad != null and pad.pet.name == "Biscuit")
 	if pad != null:
 		var at: Vector2 = pad.get_global_rect().position
@@ -888,11 +890,11 @@ func _flow_pet_brushing() -> void:
 		_check("a swipe and a button tap each count one stroke without an early reward", pad.strokes == 2 and G.my_pet().happy == 82)
 		await _click("Brush")
 		_check("finishing a brush gives happiness to the existing active pet", pad.strokes == 3 and G.my_pet().happy == 94
-			and G.pet_brushed_today(G.my_pet()) and G.save.pets[0] == legacy.pets[0] and G.save.coins == legacy.coins)
+			and G.pet_groomed_today(G.my_pet(), "brush") and G.save.pets[0] == legacy.pets[0] and G.save.coins == legacy.coins)
 		await _click("Done")
 		G.load_game()
 		var groomed = G.my_pet().duplicate(true)
-		_check("reloading keeps the grooming day and restores the happiness boost", groomed.happy == 94 and G.pet_brushed_today(groomed))
+		_check("reloading keeps the grooming day and restores the happiness boost", groomed.happy == 94 and G.pet_groomed_today(groomed, "brush"))
 		groomed.erase("brushed_day")
 		groomed.happy = existing_pet.happy
 		_check("brushing preserves the saved pet's appearance and name", groomed == existing_pet and G.save.activePet == 1)
@@ -909,6 +911,71 @@ func _flow_pet_brushing() -> void:
 		main.go("home")
 		main.open_pet_grooming()
 		_check("grooming is available only at the player's own home", main.ui._screen != "pet_grooming" and not main.home._can_brush_pet())
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.save_path = old_path
+	_demo_save()
+
+
+func _flow_pet_bathing() -> void:
+	_demo_save()
+	var old_path = G.save_path
+	G.save_path = "user://flow_pet_bath_%s.dat" % Time.get_ticks_usec()
+	var existing_pet = {"type": "cat", "name": "Peach", "color": "#fff4d5", "acc": "bow", "spots": true,
+		"happy": 61, "brushed_day": G.save.day}
+	var legacy = G.save.duplicate(true)
+	legacy.pets.append(existing_pet.duplicate())
+	legacy.activePet = 1
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	G.no_save = false
+	_check("an existing saved pet can start a bath with no bathing field", G.my_pet() == existing_pet
+		and G.pet_groomed_today(G.my_pet(), "brush") and not G.pet_groomed_today(G.my_pet(), "bath"))
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._brush_button_rect().get_center())
+	await _click("Bath time")
+	var pad = main.ui.modal.find_child("PetBathPad", true, false)
+	_check("Bath time opens for the saved active pet alongside brushing", pad != null and pad.pet.name == "Peach")
+	if pad != null:
+		await _click("Wet fur")
+		var origin: Vector2 = pad.get_global_rect().position
+		await _drag_at(origin + Vector2(145, 118), origin + Vector2(284, 118))
+		_check("wetting and soaping advance through the bath without an early reward", pad.step == 2
+			and G.my_pet().happy == 61 and not G.pet_groomed_today(G.my_pet(), "bath"))
+		await _click("Rinse")
+		await _click("Done")
+		G.load_game()
+		_check("leaving before drying does not save an unfinished bath", G.my_pet() == existing_pet)
+		main.go("home")
+		main.open_pet_grooming()
+		await _wait(0.1)
+		await _click("Bath time")
+		for label in ["Wet fur", "Add soap", "Rinse", "Dry off"]:
+			await _click(label)
+		_check("finishing the bath boosts happiness without changing brushing, coins, or the other pet", G.my_pet().happy == 76
+			and G.pet_groomed_today(G.my_pet(), "bath") and G.my_pet().brushed_day == existing_pet.brushed_day
+			and G.save.coins == legacy.coins and G.save.pets[0] == legacy.pets[0])
+		await _click("Done")
+		G.load_game()
+		var bathed = G.my_pet().duplicate(true)
+		_check("reloading restores the bath day and its happiness boost", bathed.happy == 76 and G.pet_groomed_today(bathed, "bath"))
+		bathed.erase("bathed_day")
+		bathed.happy = existing_pet.happy
+		_check("bathing preserves the saved pet's name and appearance", bathed == existing_pet and G.save.activePet == 1)
+		main.go("home")
+		main.open_pet_grooming()
+		await _wait(0.1)
+		await _click("Bath time")
+		var labels = main.ui.modal.find_children("*", "Label", true, false)
+		_check("the reopened bath panel shows its saved status", labels.any(func(label): return "Bathed today" in label.text))
+		await _click("Fur care")
+		labels = main.ui.modal.find_children("*", "Label", true, false)
+		_check("switching back still shows the pet's brushing status", labels.any(func(label): return "Brushed today" in label.text))
+		await _click("Done")
 	G.no_save = true
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
 	G.save_path = old_path

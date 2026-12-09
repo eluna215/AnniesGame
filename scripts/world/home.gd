@@ -383,7 +383,7 @@ func _draw_over(ci: CanvasItem) -> void:
 	if _can_brush_pet():
 		var brush = _brush_button_rect()
 		Art.button(ci, {"x": brush.position.x, "y": brush.position.y, "w": brush.size.x, "h": brush.size.y},
-			Color("#fff5d6"), "Brush pet", 16)
+			Color("#fff5d6"), "Groom pet", 16)
 	if visit == null and not edit:
 		var spot = _prop_spot()
 		if spot != null:

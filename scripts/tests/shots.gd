@@ -86,6 +86,12 @@ func _shot(name: String) -> void:
 		"gate":
 			main.start_city()
 			main.city.px = G.gate_x - 110.0
+		"kitchen":
+			main.start_city()
+			main.go("home")
+			G.save.kitchen = {"plate": ["sandwich"], "blender": ["smoothie"], "oven": ["cake"]}
+			preload("res://scripts/ui/kitchen_menu.gd").open(main.ui)
+			main.ui.modal.find_child("KitchenRoom", true, false).storage = "fridge"
 		"home":
 			main.start_city()
 			main.go("home")

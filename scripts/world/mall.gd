@@ -209,7 +209,10 @@ func _draw_room(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(0, FY, W, 6), Color("#cfc6b8"))
 	# ceiling lights
 	for i in range(0, int(W / 300.0) + 1):
-		Art.rr(ci, 120 + i * 300.0, 74, 90, 12, 6, Color("#fff3a6"))
+		var cx = 165 + i * 300
+		Art.line(ci, cx, 35, cx, 68, Color("#947977"), 3)
+		Art.dome(ci, cx, 83, 23, Color("#bc836b"))
+		Art.ell(ci, cx, 84, 23, 4, Color("#ffe5a4"))
 		Art.polyf(ci, [130 + i * 300.0, 86, 200 + i * 300.0, 86, 250 + i * 300.0, 190, 80 + i * 300.0, 190], Color(1, 1, 0.8, 0.12))
 
 	# the door back to town
@@ -217,6 +220,10 @@ func _draw_room(ci: CanvasItem) -> void:
 	Art.rr(ci, 50, FY - 152, 100, 152, 4, Color("#8d6748"))
 	Art.dome(ci, 100, FY - 138, 38, Color("#bfe9ff"))
 	Art.rr(ci, 62, FY - 140, 76, 140, 4, Color("#bfe9ff"))
+	ci.draw_rect(Rect2(97, FY - 174, 6, 165), Color("#8d6748"))
+	ci.draw_rect(Rect2(62, FY - 130, 76, 6), Color("#8d6748"))
+	Art.rr(ci, 68, FY - 76, 64, 7, 3, Color("#667887"))
+	ci.draw_rect(Rect2(62, FY - 16, 76, 16), Color("#8d6748"))
 	Art.sign_board(ci, 100, FY - 226, "🚪 Town", 15)
 
 	for s in SPOTS:
@@ -248,20 +255,36 @@ func _shop_front(ci: CanvasItem, s: Dictionary) -> void:
 	Art.rr(ci, x - 150, FY - 250, 300, 260, 16, col)
 	# shop window
 	Art.rr(ci, x - 134, FY - 196, 166, 150, 10, Color.WHITE)
-	Art.rr(ci, x - 128, FY - 190, 154, 138, 6, Color("#e3f4ff"))
+	Art.rr(ci, x - 128, FY - 190, 154, 138, 6, col.lerp(Color("#fff2d7"), 0.77))
+	Art.rr(ci, x - 127, FY - 66, 152, 13, 3, Color("#c59778"))
 	match s.id:
 		"clothes":
+			Art.line(ci, x - 118, FY - 167, x - 74, FY - 167, Color("#977467"), 3)
+			for k in 2:
+				var peg = x - 110 + 21 * k
+				Art.line(ci, peg, FY - 166, peg, FY - 158, Color("#977467"), 2)
+				Art.polyf(ci, [peg - 6, FY - 158, peg + 6, FY - 158, peg + 12, FY - 149,
+					peg + 7, FY - 145, peg + 7, FY - 133, peg - 7, FY - 133, peg - 7, FY - 145,
+					peg - 12, FY - 149], Color("#729caa") if k == 0 else Color("#d89585"))
 			Art.draw_char(ci, MANNEQUIN, Art.xf(x - 52, FY - 58, 0.62))
 		"furn":
+			Art.draw_furn(ci, "picture", Art.xf(x - 41, FY - 54, 0.45))
 			Art.draw_furn(ci, "sofa", Art.xf(x - 52, FY - 58, 0.62))
 			Art.draw_furn(ci, "lamp", Art.xf(x - 112, FY - 58, 0.62))
 		"pets":
+			for k in 3:
+				var paw_x = x - 98 + 44 * k
+				Art.ell(ci, paw_x, FY - 155, 6, 4, col.darkened(0.18))
+				for toe in [-1, 0, 1]:
+					Art.circ(ci, paw_x + toe * 5, FY - 162 + abs(toe) * 2, 2.5, col.darkened(0.18))
 			Art.draw_pet(ci, {"type": "cat", "color": "#f2a65a", "acc": "bow"}, Art.xf(x - 92, FY - 60, 1.0))
 			Art.draw_pet(ci, {"type": "bunny", "color": "#ffffff", "acc": "none"}, Art.xf(x - 22, FY - 60, 0.9, -1.0))
 	Art.rr(ci, x - 134, FY - 52, 166, 8, 3, col.darkened(0.25))
 	# door
 	Art.rr(ci, x + 50, FY - 170, 84, 170, 8, col.darkened(0.4))
 	Art.rr(ci, x + 58, FY - 162, 68, 100, 5, Color("#e3f4ff"))
+	ci.draw_rect(Rect2(x + 58, FY - 140, 68, 5), col.darkened(0.4))
+	Art.rr(ci, x + 61, FY - 26, 62, 17, 3, col.darkened(0.28))
 	Art.circ(ci, x + 64, FY - 44, 5, Color("#ffd93d"))
 	# striped awning
 	var n = 11

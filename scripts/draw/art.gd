@@ -264,6 +264,7 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 				ci.draw_rect(Rect2(lx - 8, -30, 16, 4), Color(1, 1, 1, 0.6))
 			ci.draw_rect(Rect2(lx - 8, -19 if seated else -21, 16, 4), Color(1, 1, 1, 0.6))
 		rr(ci, lx - (5 if seated else 10), -10, 24, 11, 5, shoes)
+		rr(ci, lx - 9, -3, 22, 4, 2, shoes.lightened(0.35))
 	var acc = c.get("acc", "none")
 
 	var b2 = base * Transform2D(0.0, Vector2(0, bob))
@@ -374,9 +375,10 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 			rr(ci, 13, -56, 10, 9, 2, topc.darkened(0.2))
 
 	# head
-	circ(ci, -39, hy + 4, 8, skin)
-	circ(ci, 39, hy + 4, 8, skin)
-	circ(ci, 0, hy, 40, skin)
+	for side in [-1, 1]:
+		circ(ci, side * 40, hy + 6, 8, skin)
+		ell(ci, side * 42, hy + 7, 3.5, 4, skin.lerp(Color("#ce7677"), 0.45))
+	ell(ci, 0, hy, 42, 40, skin)
 
 	# things worn around the neck
 	match acc:
@@ -444,23 +446,23 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 
 	# face (shifted a little toward where the character is looking)
 	var fx = 6.0
-	var ey = hy + 2
+	var ey = hy + 4
 	for i in [-1, 1]:
 		var ex = fx + i * 15
 		match c.eyes:
 			"big":
 				circ(ci, ex, ey, 8.5, Color.WHITE)
-				circ(ci, ex + 1, ey, 5, DARK)
+				ell(ci, ex + 1, ey, 6.5, 7.5, DARK)
 				circ(ci, ex + 3, ey - 2, 1.8, Color.WHITE)
 			"happy":
 				ci.draw_arc(Vector2(ex, ey + 3), 7, PI * 1.1, PI * 1.9, 10, DARK, 3.2, true)
 			"lash":
-				circ(ci, ex, ey, 4.5, DARK)
+				_draw_bright_eye(ci, ex, ey)
 				line(ci, ex + i * 4, ey - 4, ex + i * 8, ey - 8, DARK, 1.6)
 				line(ci, ex + i * 1, ey - 5, ex + i * 2, ey - 10, DARK, 1.6)
 			"wink":
 				if i < 0:
-					circ(ci, ex, ey, 4.5, DARK)
+					_draw_bright_eye(ci, ex, ey)
 				else:
 					ci.draw_arc(Vector2(ex, ey + 3), 7, PI * 1.1, PI * 1.9, 10, DARK, 3.2, true)
 			"sleepy":
@@ -470,8 +472,10 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 				circ(ci, ex + 3, ey - 3, 3.4, Color.WHITE)
 				circ(ci, ex - 3, ey + 3.5, 1.7, Color.WHITE)
 			_:
-				circ(ci, ex, ey, 4.5, DARK)
-		circ(ci, fx + i * 25, hy + 15, 7, Color(1, 0.4, 0.5, 0.28))
+				_draw_bright_eye(ci, ex, ey)
+		ell(ci, fx + i * 25, hy + 15, 8, 4.8, skin.lerp(Color("#ec818a"), 0.52))
+	if c.get("face", "none") != "whiskers":
+		ell(ci, fx + 1, hy + 12, 3.2, 2.2, skin.lerp(Color("#a96153"), 0.52))
 	match c.get("face", "none"):
 		"freckles":
 			for i in [-1, 1]:
@@ -546,6 +550,12 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 
 	_draw_hat(ci, hat, hy)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+static func _draw_bright_eye(ci: CanvasItem, x: float, y: float) -> void:
+	ell(ci, x, y, 5.4, 6.7, DARK)
+	ell(ci, x + 0.7, y + 3, 2.8, 1.7, Color("#866354"))
+	circ(ci, x - 1.6, y - 2.5, 2.0, Color.WHITE)
 
 
 ## A little heart centred on (x, y). s = 1 is about 22 px wide.
@@ -816,9 +826,12 @@ static func draw_pet(ci: CanvasItem, p: Dictionary, base: Transform2D, o: Dictio
 		circ(ci, hx - 13, hy + 8, 7, light)
 		circ(ci, hx + 13, hy + 8, 7, light)
 	ell(ci, hx, hy + 8, 11, 8, light)
-	var eyec = Color.WHITE if t == "panda" else DARK
-	circ(ci, hx - 8, hy - 3, 3.2, eyec)
-	circ(ci, hx + 8, hy - 3, 3.2, eyec)
+	for side in [-1, 1]:
+		var ex = hx + side * 8
+		ell(ci, ex, hy - 3, 3.9, 4.5, Color("#241f30"))
+		circ(ci, ex - 1, hy - 4.5, 1.4, Color.WHITE)
+		ell(ci, hx + side * 13, hy + 5, 3.8, 2.2, Color(1, 0.54, 0.57, 0.55))
+		ci.draw_arc(Vector2(hx + side * 2.8, hy + 6), 2.8, 0, PI, 7, Color("#59404a"), 1.4, true)
 	ell(ci, hx, hy + 4, 4, 3, Color("#3a2a2a"))
 	if t == "cat":
 		for i in [-1, 1]:
@@ -978,14 +991,22 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D, lamp_on := 
 			rr(ci, -74, -58, 150, 26, 10, Color.WHITE)
 			rr(ci, -70, -72, 42, 20, 8, Color("#fff4d6"))
 			rr(ci, -26, -62, 104, 32, 10, Color("#6fa8ff"))
+			rr(ci, -26, -62, 16, 32, 5, Color("#bad9fa"))
+			for x in [2, 27, 52]:
+				polyf(ci, [x, -54, x + 7, -48, x, -42, x - 7, -48], Color("#d4e7ff"))
+			rr(ci, -78, -22, 156, 6, 2, wood.lightened(0.24))
 		"lamp":
 			ell(ci, 0, -3, 20, 5, Color("#6a7288"))
 			rr(ci, -3, -124, 6, 122, 2, Color("#6a7288"))
 			polyf(ci, [-14, -150, 14, -150, 24, -112, -24, -112], Color("#fff5b9") if lamp_on else Color("#ffd93d"))
+			ell(ci, 0, -112, 24, 4, Color("#fff1b0"))
+			line(ci, 13, -110, 13, -92, wood, 1.7)
+			circ(ci, 13, -90, 3, wood)
 		"plant":
 			for a in [-0.9, -0.3, 0.3, 0.9]:
 				ci.draw_set_transform_matrix(base * Transform2D(a, Vector2(0, -34)))
 				ell(ci, 0, -30, 11, 32, Color("#4fb86a"))
+				line(ci, 0, -6, 0, -48, Color("#38915e"), 2)
 			ci.draw_set_transform_matrix(base)
 			polyf(ci, [-24, -40, 24, -40, 18, 0, -18, 0], Color("#d9774a"))
 			rr(ci, -27, -46, 54, 10, 4, Color("#e88a5c"))
@@ -1005,6 +1026,9 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D, lamp_on := 
 		"rug":
 			rr(ci, -105, -3, 210, 14, 7, Color("#ff8ac4"))
 			rr(ci, -90, 0, 180, 7, 3, Color("#ffd0e6"))
+			for side in [-1, 1]:
+				for y in [0, 5, 10]:
+					line(ci, side * 101, y, side * 110, y + 1, Color("#e79bb5"), 2)
 		"toybox":
 			circ(ci, -20, -62, 16, Color("#ff6b6b"))
 			circ(ci, 18, -58, 12, Color("#4d96ff"))
@@ -1020,8 +1044,14 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D, lamp_on := 
 		"beanbag":
 			ell(ci, 0, -28, 54, 30, Color("#9b5de5"))
 			ell(ci, -6, -44, 30, 16, Color("#b583f0"))
+			ci.draw_polyline(quad_pts(Vector2(-37, -39), Vector2(-18, -19), Vector2(34, -32)), Color("#8356b4"), 2, true)
 		"sofa":
 			rr(ci, -84, -98, 168, 66, 18, Color("#e06767"))
+			for x in [-73, 2]:
+				rr(ci, x, -92, 71, 44, 13, Color("#f18b86"))
+				circ(ci, x + 35, -76, 2.8, Color("#cc6d6c"))
+			rr(ci, -65, -81, 31, 30, 8, Color("#ffdfaa"))
+			polyf(ci, [-50, -74, -42, -66, -50, -58, -58, -66], Color("#e8a56e"))
 			rr(ci, -90, -52, 180, 52, 14, Color("#ff8a8a"))
 			rr(ci, -70, -62, 66, 24, 10, Color("#ffa3a3"))
 			rr(ci, 4, -62, 66, 24, 10, Color("#ffa3a3"))
@@ -1035,6 +1065,7 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D, lamp_on := 
 				for k in 6:
 					var bh = 30 + ((k * 7 + r * 5) % 4) * 4
 					rr(ci, -46 + k * 15.5, -122 + r * 56 - bh, 12, bh, 2, Color(cols[(k + r * 2) % 6]))
+					ci.draw_rect(Rect2(-44 + k * 15.5, -119 + r * 56 - bh, 8, 3), Color("#fff0cb"))
 		"fridge":
 			rr(ci, -42, -166, 84, 166, 10, Color("#e8f1f5"))
 			rr(ci, -42, -106, 84, 4, 0, Color("#c5d3da"))
@@ -1043,6 +1074,9 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D, lamp_on := 
 			rr(ci, -30, -146, 18, 14, 3, Color("#ffd93d"))
 		"tv":
 			rr(ci, -54, -42, 108, 42, 6, wood.darkened(0.2))
+			rr(ci, -45, -33, 90, 21, 3, wood.darkened(0.44))
+			rr(ci, -37, -23, 37, 7, 2, Color("#c9a57c"))
+			rr(ci, 8, -23, 28, 7, 2, Color("#87a49d"))
 			rr(ci, -66, -126, 132, 82, 8, Color("#2b2b3a"))
 			rr(ci, -59, -119, 118, 68, 5, Color("#5cc8ff"))
 			circ(ci, 30, -98, 11, Color("#ffd93d"))
@@ -1056,6 +1090,10 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D, lamp_on := 
 			ell(ci, 24, -70, 10, 6, Color("#ff6b6b"))
 			polyf(ci, [34, -70, 43, -76, 43, -64], Color("#ff6b6b"))
 			rr(ci, -6, -72, 5, 22, 2, Color("#4fb86a"))
+			circ(ci, -12, -87, 1.8, DARK)
+			circ(ci, 19, -71, 1.5, DARK)
+			for bubble in [Vector2(-7,-98), Vector2(-3,-106), Vector2(9,-81)]:
+				ci.draw_arc(bubble, 2.5, 0, TAU, 10, Color("#e2f8ff"), 1.3, true)
 		"piano":
 			rr(ci, -74, -86, 148, 86, 8, Color("#3d3d5c"))
 			rr(ci, -66, -64, 132, 20, 3, Color.WHITE)
@@ -1078,6 +1116,8 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D, lamp_on := 
 			rr(ci, -54, -14, 108, 14, 7, Color("#9b5de5"))
 		"cattree":
 			rr(ci, -8, -152, 16, 152, 4, Color("#d9b38c"))
+			for y in range(-143, -12, 8):
+				line(ci, -7, y + 4, 7, y, Color("#bd916c"), 2)
 			rr(ci, -48, -10, 96, 10, 4, wood)
 			rr(ci, -46, -84, 64, 11, 5, Color("#9be3b0"))
 			rr(ci, -12, -160, 62, 12, 6, Color("#9be3b0"))
@@ -1121,6 +1161,8 @@ static func place_windows(b: Dictionary) -> Array:
 		for c in cols:
 			var wx = b.x - d.w * 0.5 + cw * c + cw * 0.5
 			var wy = G.GY - d.h + 38 + r * 88
+			if rows == 2 and r == 1 and cols == 2:
+				wx = b.x + (c * 2 - 1) * (d.w * 0.5 - 40)
 			if rows == 2 and r == 1 and abs(wx - b.x) < 62:
 				continue   # leave room for the door
 			out.append({"x": wx - 24, "y": wy, "w": 48, "h": 52, "lit": (c * 7 + r * 13 + int(b.x)) % 3 != 0})
@@ -1232,25 +1274,64 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	var x = b.x - d.w * 0.5
 	var y = gy - d.h
 	var col = Color("#b9bfcc") if locked else Color(d.color)
+	var trim = col.lerp(Color("#514050"), 0.56)
+	var ivory = Color("#fff2d8")
+	rr(ci, x, y, d.w, d.h + 9, 5, col)
+	var residential = b.id == "home" or b.has("house")
+	if residential:
+		for board_y in range(22, int(d.h) - 14, 19):
+			ci.draw_rect(Rect2(x + 8, y + board_y, d.w - 16, 2), col.darkened(0.08))
+	for side_x in [x + 4, x + d.w - 15]:
+		ci.draw_rect(Rect2(side_x, y + 8, 11, d.h - 8), col.lightened(0.22))
+	ci.draw_rect(Rect2(x, gy - 14, d.w, 18), col.darkened(0.21))
 	if d.roof == "tri":
-		polyf(ci, [x - 18, y + 16, b.x, y - 74, x + d.w + 18, y + 16], col.darkened(0.28))
-	rr(ci, x, y, d.w, d.h + 14, 18, col)
+		rr(ci, x + 41, y - 54, 24, 62, 2, trim)
+		rr(ci, x + 37, y - 58, 32, 8, 2, trim.lightened(0.22))
+		polyf(ci, [x - 13, y + 14, b.x, y - 67, x + d.w + 13, y + 14], ivory)
+		polyf(ci, [x - 18, y + 7, b.x, y - 76, x + d.w + 18, y + 7], trim)
+		polyf(ci, [b.x - 76, y + 7, b.x, y - 41, b.x + 76, y + 7], col.lightened(0.24))
+	elif d.h >= 230:
+		ci.draw_rect(Rect2(x, y + 108, d.w, 6), col.lightened(0.32))
 	if d.roof == "flat":
 		rr(ci, x - 10, y - 16, d.w + 20, 30, 10, col.darkened(0.2))
+		rr(ci, x - 13, y - 19, d.w + 26, 8, 3, trim)
+		ci.draw_rect(Rect2(x - 5, y + 7, d.w + 10, 5), ivory)
 	elif d.roof == "awning":
 		var n = int((d.w + 20) / 28.0)
 		var sw = (d.w + 20) / float(n)
 		for k in n:
-			rr(ci, x - 10 + k * sw, y - 14, sw + 0.5, 30, 6, Color.WHITE if k % 2 == 0 else col.darkened(0.25))
+			var stripe = ivory if k % 2 == 0 else trim
+			var sx = x - 10 + k * sw
+			polyf(ci, [sx + 6, y - 23, sx + sw + 6, y - 23, sx + sw, y + 5, sx, y + 5], stripe)
+			rr(ci, sx, y + 2, sw, 14, 6, stripe.darkened(0.08))
 	for w in place_windows(b):
 		rr(ci, w.x - 5, w.y - 5, w.w + 10, w.h + 10, 10, Color.WHITE)
-		rr(ci, w.x, w.y, w.w, w.h, 7, Color("#9ad8ff"))
+		_window_glass(ci, w, Color("#83c9dc"))
 		rr(ci, w.x - 8, w.y + w.h + 4, w.w + 16, 7, 3, col.darkened(0.2))
-	var dc = col.darkened(0.38)
-	dome(ci, b.x, gy - 74, 32, dc)
-	rr(ci, b.x - 32, gy - 76, 64, 76, 4, dc)
-	circ(ci, b.x + 18, gy - 38, 4.5, Color("#ffd93d"))
+		if residential and d.roof == "tri":
+			for sprig in 5:
+				var stem_x = w.x + 4 + sprig * 10
+				var stem_y = w.y + w.h + 3 - (sprig % 2) * 3
+				ell(ci, stem_x, stem_y, 5, 4, Color("#638e70"))
+				if sprig % 2 == 1:
+					circ(ci, stem_x, stem_y - 3, 3.4, Color("#ffdf92"))
+			rr(ci, w.x - 4, w.y + w.h + 3, w.w + 8, 9, 2, Color("#a96d57"))
+	rr(ci, b.x - 38, gy - 104, 76, 106, 5, ivory)
+	rr(ci, b.x - 32, gy - 99, 64, 99, 3, trim)
+	rr(ci, b.x - 24, gy - 91, 48, 37, 3, Color("#aedee5"))
+	ci.draw_rect(Rect2(b.x - 2, gy - 91, 4, 37), trim)
+	rr(ci, b.x - 24, gy - 44, 48, 34, 3, trim.darkened(0.21))
+	rr(ci, b.x - 21, gy - 41, 42, 28, 2, trim.lightened(0.11))
+	circ(ci, b.x + 21, gy - 49, 4.5, Color("#ffda83"))
+	rr(ci, b.x - 45, gy, 90, 7, 3, ivory)
 	sign_board(ci, b.x, y - (16 if d.roof == "tri" else 1), ("🔒 " if locked else b.icon + " ") + b.name)
+
+
+static func _window_glass(ci: CanvasItem, w: Dictionary, glass: Color) -> void:
+	rr(ci, w.x, w.y, w.w, w.h, 4, glass)
+	polyf(ci, [w.x + 6, w.y + 5, w.x + 20, w.y + 5, w.x + 5, w.y + 24, w.x + 5, w.y + 8], glass.lightened(0.36))
+	ci.draw_rect(Rect2(w.x + w.w * 0.5 - 2, w.y, 4, w.h), Color("#fff2d8"))
+	ci.draw_rect(Rect2(w.x, w.y + 19, w.w, 4), Color("#fff2d8"))
 
 
 static func draw_place_lights(ci: CanvasItem, b: Dictionary) -> void:
@@ -1259,4 +1340,4 @@ static func draw_place_lights(ci: CanvasItem, b: Dictionary) -> void:
 	for w in place_windows(b):
 		if w.lit:
 			rr(ci, w.x - 8, w.y - 8, w.w + 16, w.h + 16, 12, Color(1, 0.9, 0.45, 0.25))
-			rr(ci, w.x, w.y, w.w, w.h, 7, Color("#ffe27a"))
+			_window_glass(ci, w, Color("#ffce73"))

@@ -4,7 +4,15 @@ extends "res://scripts/tests/test_base.gd"
 ## "FLOW ok" lines are checks that passed, "FLOW FAIL" lines need looking at.
 
 func run(arg: String) -> void:
-	if arg == "--flow=features":
+	if arg == "--flow=saves":
+		await _flow_save_tools()
+		print("FLOW DONE")
+		main.quit_game(1 if failures > 0 else 0)
+	elif arg == "--flow=outings":
+		await _flow_outings()
+		print("FLOW DONE")
+		main.quit_game(1 if failures > 0 else 0)
+	elif arg == "--flow=features":
 		_demo_save()
 		await _flow_settings()
 		await _flow_kitchen()
@@ -14,6 +22,11 @@ func run(arg: String) -> void:
 		await _flow_pet_bathing()
 		await _flow_pet_fetch()
 		await _flow_pet_feeding()
+		await _flow_pet_water_and_bedtime()
+		await _flow_home_phases()
+		await _flow_town_phase()
+		await _flow_outings()
+		await _flow_save_tools()
 		print("FLOW DONE")
 		main.quit_game(1 if failures > 0 else 0)
 	else:
@@ -620,6 +633,11 @@ func _flow() -> void:
 	await _flow_pet_bathing()
 	await _flow_pet_fetch()
 	await _flow_pet_feeding()
+	await _flow_pet_water_and_bedtime()
+	await _flow_home_phases()
+	await _flow_town_phase()
+	await _flow_outings()
+	await _flow_save_tools()
 	print("FLOW DONE")
 	main.quit_game(1 if failures > 0 else 0)
 
@@ -1979,3 +1997,100 @@ func _remove_test_save() -> void:
 		var path: String = G.save_path + suffix
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+func _flow_pet_water_and_bedtime() -> void:
+	_demo_save()
+	var old_path = G.save_path
+	G.save_path = "user://flow_pet_water_bed_%s.dat" % Time.get_ticks_usec()
+	var existing_pet = {"type": "cat", "name": "Peach", "color": "#fff4d5", "acc": "bow",
+		"happy": 61, "fed_day": G.save.day, "fetch_rounds": 2}
+	var legacy = G.save.duplicate(true)
+	legacy.erase("pet_water_full")
+	legacy.pets.append(existing_pet.duplicate())
+	legacy.activePet = 1
+	legacy.home.items.append({"id": "petbed", "x": 555.0})
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	G.no_save = false
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	var home = main.home
+	_check("an older saved pet starts awake with an empty water bowl", not home._pet_is_resting()
+		and not G.save.pet_water_full and G.my_pet() == existing_pet)
+	var water: Vector2 = home.PetBowl.fill_button(home._bowl_center(true)).get_center()
+	await _click_at(home.world.get_global_transform_with_canvas() * water)
+	var bed: Vector2 = home._pet_bed_button(home._pet_bed_x()).get_center()
+	await _click_at(home.world.get_global_transform_with_canvas() * bed)
+	for _attempt in range(60):
+		if home.pet.asleep:
+			break
+		await _wait(0.05)
+	_check("the active pet settles in its bed while the water waits", home._pet_is_resting()
+		and home.pet.asleep and G.save.pet_water_full and not G.save.pet_bowl_full and G.my_pet().happy == 61)
+	main.go("city")
+	G.load_game()
+	main.go("home")
+	await _wait(0.1)
+	_check("a full water bowl and the active pet's bedtime survive reload", home._pet_is_resting()
+		and G.save.pet_water_full and not G.save.pets[0].has("asleep"))
+	await _click_at(home.world.get_global_transform_with_canvas() * bed)
+	for _attempt in range(80):
+		if not G.save.pet_water_full:
+			break
+		await _wait(0.05)
+	_check("waking the pet lets it drink and gain happiness", not home._pet_is_resting()
+		and not G.save.pet_water_full and G.my_pet().happy == 66)
+	G.load_game()
+	var expected = existing_pet.duplicate()
+	expected.happy = 66
+	expected["drank_day"] = G.save.day
+	_check("reloading keeps the drink, happiness, and the pet's earlier progress", G.my_pet() == expected
+		and not G.save.pet_water_full and G.save.pets[0] == legacy.pets[0] and G.save.coins == legacy.coins)
+	main.go("home")
+	await _wait(0.1)
+	await _click_at(home.world.get_global_transform_with_canvas() * bed)
+	home.toggle_item("petbed")
+	G.load_game()
+	_check("putting the bed away clears bedtime in the save", not G.my_pet().has("asleep") and not home.is_placed("petbed"))
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.save_path = old_path
+	_demo_save()
+
+
+func _flow_home_phases() -> void:
+	var test = load("res://scripts/tests/home_phases.gd").new()
+	test.main = main
+	add_child(test)
+	await test.run("")
+	failures += test.failures
+	test.queue_free()
+
+
+func _flow_town_phase() -> void:
+	var test = load("res://scripts/tests/town_phase.gd").new()
+	test.main = main
+	add_child(test)
+	await test.run("")
+	failures += test.failures
+	test.queue_free()
+
+
+func _flow_outings() -> void:
+	var test = load("res://scripts/tests/outings_flow.gd").new()
+	test.main = main
+	add_child(test)
+	await test.run("")
+	failures += test.failures
+	test.queue_free()
+
+
+func _flow_save_tools() -> void:
+	var test = load("res://scripts/tests/save_tools_flow.gd").new()
+	test.main = main
+	add_child(test)
+	await test.run("")
+	failures += test.failures
+	test.queue_free()

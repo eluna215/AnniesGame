@@ -119,12 +119,13 @@ func handle(what: String, body) -> Dictionary:
 				return {"ok": false, "why": "storage"}
 			made.append(now)
 			print("profiles: new profile made (%d in all)" % count())
-			return {"ok": true, "name": n}
+			return {"ok": true, "name": n, "revision": sv.sha256_text()}
 		"load":
 			var d = _open(n, pin, why)
 			if d.is_empty():
 				return {"ok": false, "why": why[0]}
-			return {"ok": true, "name": n, "save": str(d.get("save", ""))}
+			var current := str(d.get("save", ""))
+			return {"ok": true, "name": n, "save": current, "revision": current.sha256_text()}
 		"save":
 			var sv = _clean_save(body.get("save"))
 			if sv == "":
@@ -132,9 +133,15 @@ func handle(what: String, body) -> Dictionary:
 			var d = _open(n, pin, why)
 			if d.is_empty():
 				return {"ok": false, "why": why[0]}
+			var current := str(d.get("save", ""))
+			var revision := current.sha256_text()
+			if sv == current:
+				return {"ok": true, "name": n, "revision": revision}
+			if body.get("revision") != revision:
+				return {"ok": false, "why": "conflict", "save": current, "revision": revision}
 			d["save"] = sv
 			d["saved"] = Time.get_unix_time_from_system()
 			if not _write(n, d):
 				return {"ok": false, "why": "storage"}
-			return {"ok": true, "name": n}
+			return {"ok": true, "name": n, "revision": sv.sha256_text()}
 	return {"ok": false, "why": "bad"}

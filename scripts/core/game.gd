@@ -12,6 +12,11 @@ const DEVICE_SETTINGS_PATH := "user://device_settings.cfg"
 const DEVICE_DEFAULTS := {"reduced_motion": false, "online": true}
 const KitchenProps = preload("res://scripts/world/kitchen_props.gd")
 const PortableProp = preload("res://scripts/world/portable_prop.gd")
+const HomePlay = preload("res://scripts/world/home_play.gd")
+const TownPlay = preload("res://scripts/world/town_play.gd")
+const Discovery = preload("res://scripts/world/discovery.gd")
+const AdventureData = preload("res://scripts/world/adventure_data.gd")
+const SaveFiles = preload("res://scripts/core/save_files.gd")
 const DAY_SECONDS := 300.0        # real seconds for one in-game day
 const MAX_CHARS := 6
 
@@ -308,6 +313,11 @@ var places := [
 	{"id": "park", "name": "Park", "icon": "🌳", "w": 440, "h": 200, "color": "#7fd18b", "roof": "none", "lvl": 1},
 	{"id": "track", "name": "Race Track", "icon": "🏁", "w": 460, "h": 200, "color": "#8a8f9c", "roof": "none", "lvl": 1},
 	{"id": "dance", "name": "Dance Floor", "icon": "💃", "w": 400, "h": 210, "color": "#3d3d5c", "roof": "none", "lvl": 1},
+	{"id": "bakery", "name": "Bakery", "icon": "🧁", "w": 290, "h": 202, "color": "#f7b2bb", "roof": "awning", "lvl": 1},
+	{"id": "grocery", "name": "Grocery", "icon": "🛒", "w": 320, "h": 210, "color": "#a9d799", "roof": "awning", "lvl": 1},
+	{"id": "salon", "name": "Salon", "icon": "✂️", "w": 270, "h": 206, "color": "#cab6eb", "roof": "flat", "lvl": 1},
+	{"id": "studio", "name": "Art and Music Studio", "map_name": "Studio", "icon": "🎨", "w": 355, "h": 224, "color": "#90cbd8", "roof": "flat", "lvl": 1},
+	{"id": "daycare", "name": "Daycare", "icon": "🧸", "w": 290, "h": 208, "color": "#f5d593", "roof": "tri", "lvl": 1},
 	{"id": "hospital", "name": "Hospital", "icon": "🏥", "w": 340, "h": 260, "color": "#f4f7fb", "roof": "flat", "lvl": 2},
 	{"id": "dentist", "name": "Dentist", "icon": "🦷", "w": 250, "h": 200, "color": "#a8ecf0", "roof": "tri", "lvl": 2},
 	{"id": "house3", "name": "Juno's House", "icon": "🏡", "w": 250, "h": 200, "color": "#d6c2ff", "roof": "tri", "lvl": 2, "house": "juno"},
@@ -531,11 +541,16 @@ func new_save() -> Dictionary:
 		"homes": {"apartment": true},
 		"door_stickers": {},
 		"town_stickers": {},
-		"pets": [], "activePet": 0, "pet_bowl_full": false,
+		"pets": [], "activePet": 0, "pet_bowl_full": false, "pet_water_full": false,
 		"clock": 480.0, "day": 1, "cityLevel": 1, "jobs": 0, "gifts": {}, "sound": true,
 		"play_mode": "challenge", "music": true, "effects": true,
 		"kitchen": KitchenProps.empty(),
 		"portable_prop": PortableProp.fresh(),
+		"extra_props": {},
+		"home_play": HomePlay.fresh(),
+		"town_play": TownPlay.fresh(),
+		"discovery": Discovery.fresh(),
+		"adventures": AdventureData.fresh(),
 		"needs": {"food": 80.0, "sleep": 80.0, "fun": 80.0},
 	}
 
@@ -590,7 +605,6 @@ func save_game(sync_profile := true, replace_identity := false) -> bool:
 	return true
 
 
-## Replaces the whole save (used when a profile is opened). False if it is not a real save.
 func use_save(data) -> bool:
 	var prepared = _prepare_save(data)
 	if prepared.is_empty():
@@ -612,6 +626,20 @@ func _prepare_save(data) -> Dictionary:
 			data.character_places.append("home" if location is String and location == "home" else "city")
 	data.kitchen = KitchenProps.prepare(data.get("kitchen"))
 	data.portable_prop = PortableProp.prepare(data.get("portable_prop"), mini(data.chars.size(), MAX_CHARS), world_w)
+	var legacy_street: bool = not data.has("town_play")
+	data.home_play = HomePlay.prepare(data.get("home_play"), mini(data.chars.size(), MAX_CHARS))
+	data.town_play = TownPlay.prepare(data.get("town_play"))
+	data.discovery = Discovery.prepare(data.get("discovery"))
+	data.adventures = AdventureData.prepare(data.get("adventures"))
+	var saved_props = data.get("extra_props", {})
+	data.extra_props = {}
+	if typeof(saved_props) == TYPE_DICTIONARY:
+		for id in PortableProp.EXTRA_NAMES:
+			if saved_props.has(id):
+				data.extra_props[id] = PortableProp.prepare(saved_props[id], mini(data.chars.size(), MAX_CHARS), world_w)
+	if legacy_street:
+		_shift_legacy_street_positions(data)
+	data.pet_water_full = data.get("pet_water_full", false) if data.get("pet_water_full") is bool else false
 	data.pet_bowl_full = data.get("pet_bowl_full", false) if data.get("pet_bowl_full") is bool else false
 	data.play_mode = "relaxed" if data.get("play_mode") is String and data.play_mode == "relaxed" else "challenge"
 	for key in ["sound", "music", "effects"]:
@@ -849,11 +877,13 @@ func remember_character_place(index: int, location: String) -> void:
 
 
 func remove_character(index: int) -> void:
-	var prop = save.portable_prop
-	if prop.carrier == index:
-		prop.carrier = -1
-	elif prop.carrier > index:
-		prop.carrier -= 1
+	for id in portable_props():
+		var prop := portable_item(id)
+		if prop.carrier == index:
+			prop.carrier = -1
+		elif prop.carrier > index:
+			prop.carrier -= 1
+	HomePlay.remove_guest(save.home_play, index)
 	save.chars.remove_at(index)
 	if index < save.character_places.size():
 		save.character_places.remove_at(index)
@@ -864,17 +894,22 @@ func remove_character(index: int) -> void:
 	save_game()
 
 
-func toggle_portable_prop(scene: String, position_x: float, face: float, bounds: Vector2) -> bool:
+func toggle_portable_prop(scene: String, position_x: float, face: float, bounds: Vector2, id := "teddy") -> bool:
 	if save.active < 0 or save.active >= mini(save.chars.size(), MAX_CHARS):
 		return false
-	var prop = save.portable_prop
+	var prop := portable_item(id)
+	if prop.is_empty():
+		return false
 	if prop.carrier == save.active:
 		prop.scene = scene
 		prop.x = clampf(position_x + face * 57.0, bounds.x, bounds.y)
 		prop.carrier = -1
 	elif prop.carrier == -1 and prop.scene == scene:
 		if absf(PortableProp.resting_x(prop, bounds) - position_x) > PortableProp.REACH:
-			say("Walk closer to pick up the teddy.")
+			say("Walk closer to pick it up.")
+			return false
+		if carried_prop(save.active) != "":
+			say("Put down what you're holding first.")
 			return false
 		prop.carrier = save.active
 	else:
@@ -884,28 +919,13 @@ func toggle_portable_prop(scene: String, position_x: float, face: float, bounds:
 	return true
 
 
-func fill_pet_bowl() -> bool:
-	if save.pet_bowl_full or my_pet().is_empty():
+func fill_pet_bowl(water := false) -> bool:
+	var key := "pet_water_full" if water else "pet_bowl_full"
+	if save[key] or my_pet().is_empty():
 		return false
-	save.pet_bowl_full = true
+	save[key] = true
 	save_game()
 	return true
-
-
-func finish_pet_meal(pet: Dictionary) -> bool:
-	if not save.pet_bowl_full or not _reward_active_pet(pet, 10):
-		return false
-	save.pet_bowl_full = false
-	pet["fed_day"] = save.day
-	save_game()
-	changed.emit()
-	return true
-
-
-const PET_GROOMING := {
-	"brush": {"day_key": "brushed_day", "gain": 12},
-	"bath": {"day_key": "bathed_day", "gain": 15},
-}
 
 
 func pet_groomed_today(pet: Dictionary, activity: String) -> bool:
@@ -942,3 +962,121 @@ func _reward_active_pet(pet: Dictionary, gain: int) -> bool:
 		happy = 50
 	pet["happy"] = mini(100, clampi(int(happy), 0, 100) + gain)
 	return true
+func _shift_legacy_street_positions(prepared: Dictionary) -> void:
+	# The new shops are between the Dance Floor and the old Uptown gate.
+	var dance := place("dance")
+	var daycare := place("daycare")
+	var old_end: float = dance.x + dance.w * 0.5
+	var added_width: float = daycare.x + daycare.w * 0.5 - old_end
+	var props: Array = [prepared.portable_prop] + prepared.extra_props.values()
+	for prop in props:
+		if prop.scene == "city" and prop.x > old_end:
+			prop.x += added_width
+	var bug = prepared.get("bug")
+	if typeof(bug) == TYPE_DICTIONARY:
+		var x = bug.get("x")
+		if typeof(x) in [TYPE_INT, TYPE_FLOAT] and is_finite(x) and x > old_end:
+			prepared.bug = bug.duplicate()
+			prepared.bug.x += added_width
+
+
+func recovery_progress() -> Dictionary:
+	return SaveFiles.read_game(save_path + ".recovery", SaveFiles.WEB_RECOVERY if save_path == SAVE_PATH else "")
+
+
+func keep_recovery(data: Dictionary) -> bool:
+	var key := SaveFiles.WEB_RECOVERY if save_path == SAVE_PATH else ""
+	return no_save or SaveFiles.write_game(save_path + ".recovery", data, key)
+
+
+func replace_local_progress(data: Dictionary) -> bool:
+	if not SaveFiles.valid_progress(data):
+		return false
+	var progress := _prepare_save(data)
+	if progress.is_empty() or not keep_recovery(save):
+		return false
+	var previous = save
+	save = progress
+	if not save_game(false, true):
+		save = previous
+		return false
+	changed.emit()
+	return true
+
+
+func portable_props() -> Array:
+	return ["teddy"] + save.extra_props.keys()
+
+
+func portable_item(id: String) -> Dictionary:
+	return save.portable_prop if id == "teddy" else save.extra_props.get(id, {})
+
+
+func carried_prop(character: int) -> String:
+	for id in portable_props():
+		if portable_item(id).carrier == character:
+			return id
+	return ""
+
+
+func nearest_portable_prop(scene: String, x: float, bounds: Vector2) -> String:
+	var held := carried_prop(save.active)
+	if held != "":
+		return held
+	var nearest := ""
+	var distance := PortableProp.REACH
+	for id in portable_props():
+		var prop := portable_item(id)
+		if prop.carrier == -1 and prop.scene == scene:
+			var gap := absf(PortableProp.resting_x(prop, bounds) - x)
+			if gap <= distance:
+				nearest = id
+				distance = gap
+	return nearest
+
+
+func put_out_prop(id: String, x: float) -> void:
+	if not PortableProp.EXTRA_NAMES.has(id) or save.extra_props.has(id):
+		return
+	var prop := PortableProp.fresh()
+	prop.x = x
+	save.extra_props[id] = prop
+	save_game()
+
+
+func hand_over_prop(id: String, recipient: int) -> bool:
+	var prop := portable_item(id)
+	if prop.is_empty() or prop.carrier != save.active or recipient == save.active:
+		return false
+	if recipient < 0 or recipient >= save.chars.size() or character_place(recipient) != "home" or carried_prop(recipient) != "":
+		return false
+	prop.carrier = recipient
+	save_game()
+	return true
+
+
+func finish_pet_bowl(pet: Dictionary, water: bool) -> bool:
+	var key := "pet_water_full" if water else "pet_bowl_full"
+	if not save[key] or not _reward_active_pet(pet, 5 if water else 10):
+		return false
+	save[key] = false
+	pet["drank_day" if water else "fed_day"] = save.day
+	save_game()
+	changed.emit()
+	return true
+
+
+func set_pet_asleep(pet: Dictionary, asleep: bool) -> void:
+	if pet.is_empty() or not is_same(pet, my_pet()):
+		return
+	if asleep:
+		pet["asleep"] = true
+	else:
+		pet.erase("asleep")
+	save_game()
+
+
+const PET_GROOMING := {
+	"brush": {"day_key": "brushed_day", "gain": 12},
+	"bath": {"day_key": "bathed_day", "gain": 15},
+}

@@ -5,6 +5,7 @@ const Art = preload("res://scripts/draw/art.gd")
 const Buildings = preload("res://scripts/draw/buildings.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
+const PortableProp = preload("res://scripts/world/portable_prop.gd")
 
 const NPC_NAMES := ["Mimi", "Otto", "Pip", "Juno", "Bea", "Leo", "Nori", "Zed"]
 const DAY_LINES := [
@@ -343,7 +344,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		var m = world.make_input_local(e).position
 		tap(m.x, m.y)
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if (e.keycode == KEY_ENTER or e.keycode == KEY_SPACE or e.keycode == KEY_UP) and near != null:
+		if e.keycode == KEY_E:
+			_handle_prop()
+		elif (e.keycode == KEY_ENTER or e.keycode == KEY_SPACE or e.keycode == KEY_UP) and near != null:
 			if near.has("id"):
 				main.open_place(near)
 			else:
@@ -351,6 +354,9 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func tap(wx: float, y: float) -> void:
+	if PortableProp.hit(Vector2(wx, y), _prop_spot()):
+		_handle_prop()
+		return
 	var gy = G.GY
 	if G.bug_hiding() and abs(wx - G.save.bug.x) < 34.0 and abs(y - (G.save.bug.y - 5.0)) < 34.0:
 		bug_pop = 1.6
@@ -385,6 +391,21 @@ func tap(wx: float, y: float) -> void:
 			return
 	target = clamp(wx, 60.0, G.max_x())
 	enter = null
+
+
+func _prop_bounds() -> Vector2:
+	return Vector2(90.0, G.max_x() - 25.0)
+
+
+func _prop_spot():
+	return PortableProp.spot(G.save.portable_prop, "city", G.save.active, player.position, face, G.GY + 32.0, _prop_bounds())
+
+
+func _handle_prop() -> void:
+	if G.toggle_portable_prop("city", px, face, _prop_bounds()):
+		target = null
+		enter = null
+		over.queue_redraw()
 
 
 func talk(n: Dictionary) -> void:
@@ -571,6 +592,11 @@ func _draw_over(ci: CanvasItem) -> void:
 		return
 	if cer != null:
 		_draw_ceremony(ci)
+	else:
+		var spot = _prop_spot()
+		if spot != null:
+			var label = "Put down" if G.save.portable_prop.carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
+			PortableProp.draw_teddy(ci, spot, label if not G.modal else "")
 	# today's hidden caterpillar
 	if G.save.has("bug") and G.save.bug.day == G.save.day:
 		var bx: float = G.save.bug.x

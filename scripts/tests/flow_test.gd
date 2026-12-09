@@ -9,6 +9,7 @@ func run(arg: String) -> void:
 		await _flow_settings()
 		await _flow_kitchen()
 		await _flow_character_tray()
+		await _flow_portable_prop()
 		print("FLOW DONE")
 		get_tree().quit()
 	else:
@@ -560,6 +561,7 @@ func _flow() -> void:
 	await _flow_settings()
 	await _flow_kitchen()
 	await _flow_character_tray()
+	await _flow_portable_prop()
 	print("FLOW DONE")
 	get_tree().quit()
 
@@ -785,6 +787,65 @@ func _flow_character_tray() -> void:
 	G.remove_character(0)
 	_check("deleting another character keeps the selected character and their location", G.me().name == "Max"
 		and G.save.active == 0 and G.character_place(0) == "home")
+
+
+func _flow_portable_prop() -> void:
+	_demo_save()
+	var legacy = G.save.duplicate(true)
+	legacy.erase("portable_prop")
+	G.use_save(legacy)
+	_check("older saves add a teddy at home", G.save.portable_prop == {"scene": "home", "x": 680.0, "carrier": -1})
+	var invalid = legacy.duplicate(true)
+	invalid.portable_prop = {"scene": "mall", "x": INF, "carrier": 6}
+	G.use_save(invalid)
+	_check("invalid teddy locations and carriers fall back safely", G.save.portable_prop == {"scene": "home", "x": 680.0, "carrier": -1})
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._prop_spot())
+	_check("a character must be close to pick up the teddy", G.save.portable_prop.carrier == -1)
+	main.home.px = 640.0
+	await _wait(0.1)
+	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._prop_spot())
+	_check("tapping the teddy at home picks it up", G.save.portable_prop.carrier == 0 and G.me().name == "Annie")
+	await _click("Town")
+	await _wait(0.5)
+	_check("Annie carries the teddy through the home door to the street", main.scene == "city"
+		and G.save.portable_prop.carrier == 0 and main.city._prop_spot() != null)
+	await _click("👤")
+	await _tap_tray_destination(1, "Street")
+	_check("switching to Max keeps the teddy with Annie", G.me().name == "Max" and G.save.portable_prop.carrier == 0
+		and main.city._prop_spot() == null and not G.toggle_portable_prop("city", main.city.px, 1.0, main.city._prop_bounds()))
+	var old_path = G.save_path
+	G.save_path = "user://flow_portable_%s.dat" % Time.get_ticks_usec()
+	G.no_save = false
+	G.save_game()
+	G.load_game()
+	_check("reloading with Max selected keeps Annie as the carrier", G.me().name == "Max"
+		and G.save.portable_prop.carrier == 0 and main.city._prop_spot() == null)
+	await _click("👤")
+	await _tap_tray_destination(0, "Street")
+	await _click_at(main.city.world.get_global_transform_with_canvas() * main.city._prop_spot())
+	var dropped = G.save.portable_prop.duplicate()
+	_check("tapping the held teddy puts it down on the street", dropped.scene == "city" and dropped.carrier == -1
+		and absf(dropped.x - main.city.px) <= 57.0)
+	main.go("home")
+	_check("going home leaves the teddy on the street", main.home._prop_spot() == null)
+	G.load_game()
+	_check("a dropped teddy reloads in the same place", G.save.portable_prop == dropped)
+	main.move_character(1, "city")
+	main.city.px = dropped.x - 40.0
+	await _wait(0.1)
+	await _click_at(main.city.world.get_global_transform_with_canvas() * main.city._prop_spot())
+	_check("Max can pick up the teddy after Annie puts it down", G.me().name == "Max" and G.save.portable_prop.carrier == 1)
+	G.remove_character(0)
+	_check("removing another character keeps the teddy with the same carrier", G.me().name == "Max" and G.save.portable_prop.carrier == 0)
+	G.remove_character(0)
+	_check("removing the carrier returns the teddy to its last resting spot", G.save.portable_prop == dropped)
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.save_path = old_path
+	_demo_save()
 
 
 func _tap_tray_destination(index: int, destination: String) -> void:

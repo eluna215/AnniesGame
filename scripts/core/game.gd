@@ -9,6 +9,7 @@ const SAVE_PATH := "user://save.dat"
 const DEVICE_SETTINGS_PATH := "user://device_settings.cfg"
 const DEVICE_DEFAULTS := {"reduced_motion": false, "online": true}
 const KitchenProps = preload("res://scripts/world/kitchen_props.gd")
+const PortableProp = preload("res://scripts/world/portable_prop.gd")
 const DAY_SECONDS := 300.0        # real seconds for one in-game day
 const MAX_CHARS := 6
 
@@ -509,6 +510,7 @@ func new_save() -> Dictionary:
 		"clock": 480.0, "day": 1, "cityLevel": 1, "jobs": 0, "gifts": {}, "sound": true,
 		"play_mode": "challenge", "music": true, "effects": true,
 		"kitchen": KitchenProps.empty(),
+		"portable_prop": PortableProp.fresh(),
 		"needs": {"food": 80.0, "sleep": 80.0, "fun": 80.0},
 	}
 
@@ -533,6 +535,7 @@ func _prepare_save(data: Dictionary) -> Dictionary:
 		var location = places[i]
 		prepared.character_places.append("home" if typeof(location) == TYPE_STRING and location == "home" else "city")
 	prepared.kitchen = KitchenProps.prepare(prepared.kitchen)
+	prepared.portable_prop = PortableProp.prepare(prepared.portable_prop, mini(prepared.chars.size(), MAX_CHARS), world_w)
 	if typeof(prepared.needs) == TYPE_DICTIONARY:
 		for key in needs:
 			var value = prepared.needs.get(key)
@@ -657,6 +660,11 @@ func remember_character_place(index: int, location: String) -> void:
 
 
 func remove_character(index: int) -> void:
+	var prop = save.portable_prop
+	if prop.carrier == index:
+		prop.carrier = -1
+	elif prop.carrier > index:
+		prop.carrier -= 1
 	save.chars.remove_at(index)
 	if index < save.character_places.size():
 		save.character_places.remove_at(index)
@@ -665,6 +673,26 @@ func remove_character(index: int) -> void:
 	elif save.active == index:
 		save.active = mini(index, maxi(0, save.chars.size() - 1))
 	save_game()
+
+
+func toggle_portable_prop(scene: String, position_x: float, face: float, bounds: Vector2) -> bool:
+	if save.active < 0 or save.active >= mini(save.chars.size(), MAX_CHARS):
+		return false
+	var prop = save.portable_prop
+	if prop.carrier == save.active:
+		prop.scene = scene
+		prop.x = clampf(position_x + face * 57.0, bounds.x, bounds.y)
+		prop.carrier = -1
+	elif prop.carrier == -1 and prop.scene == scene:
+		if absf(PortableProp.resting_x(prop, bounds) - position_x) > PortableProp.REACH:
+			say("Walk closer to pick up the teddy.")
+			return false
+		prop.carrier = save.active
+	else:
+		return false
+	save_game()
+	Snd.sfx("pop")
+	return true
 
 
 func me() -> Dictionary:

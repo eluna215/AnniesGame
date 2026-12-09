@@ -6,6 +6,7 @@ const Buildings = preload("res://scripts/draw/buildings.gd")
 const Furniture = preload("res://scripts/draw/furniture.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
+const PortableProp = preload("res://scripts/world/portable_prop.gd")
 
 const FY := 430.0   # floor line
 
@@ -271,9 +272,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		var hw = G.FURN[drag.id].w * 0.5
 		drag.x = clamp(m.x, 150.0 + hw, room_w() - 20.0 - hw)
 		room.queue_redraw()
+	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E and visit == null and not edit:
+		_handle_prop()
 
 
 func tap(wx: float, y: float) -> void:
+	if visit == null and not edit and PortableProp.hit(Vector2(wx, y), _prop_spot()):
+		_handle_prop()
+		return
 	if wx < 140.0:
 		target = 90.0
 		leaving = true
@@ -295,6 +301,21 @@ func tap(wx: float, y: float) -> void:
 		return
 	target = clamp(wx, 70.0, room_w() - 50.0)
 	leaving = false
+
+
+func _prop_bounds() -> Vector2:
+	return Vector2(170.0, room_w() - 65.0)
+
+
+func _prop_spot():
+	return PortableProp.spot(G.save.portable_prop, "home", G.save.active, player.position, face, FY + 36.0, _prop_bounds())
+
+
+func _handle_prop() -> void:
+	if G.toggle_portable_prop("home", px, face, _prop_bounds()):
+		target = null
+		leaving = false
+		over.queue_redraw()
 
 
 # --- Drawing ---
@@ -346,6 +367,11 @@ func _draw_room(ci: CanvasItem) -> void:
 
 
 func _draw_over(ci: CanvasItem) -> void:
+	if visit == null and not edit:
+		var spot = _prop_spot()
+		if spot != null:
+			var label = "Put down" if G.save.portable_prop.carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
+			PortableProp.draw_teddy(ci, spot, label if not G.modal else "")
 	if edit:
 		for it in G.save.home.items:
 			var y = FY - 20.0 + sin(t * 4.0 + it.x) * 3.0

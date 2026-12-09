@@ -16,19 +16,20 @@ Work began on `codex/game-file-organization` at `7f19d16`. This branch already h
 - Tap a prop and a destination, or drag the prop. The three recipes make smoothies, sandwiches, and cake. Unmatched ingredients stay on the worktop, and sharing a lemon gives the character a silly face.
 - Props save locally in bounded slots, travel with the player's save, and stay inside their kitchen in gameplay. Undo covers the latest move and can also restore a confirmed reset during the same visit.
 
-## P2 — Character tray
+## P2 — Character tray and portable teddy
 
 - The character button opens a tray at the player's home and on the street. Each card shows the character's saved location and lets the player move them to Home or Street and take control.
 - Play resumes the selected character at their saved location. Walking home or back outside also updates the tray. The existing character editor is available from the tray.
 - Locations are saved separately from character appearance. Older saves start on the street, and deleting a character keeps the remaining locations paired with the right people.
+- Players can pick up the teddy at home, carry it outside, and put it down. It stays with its carrier when players switch characters, and either a carrier or a resting spot survives save and reload. Deleting the carrier returns it to its last resting spot so it can still be picked up.
 
 ## Verification
 
 | Check | Result |
 |---|---|
 | Baseline `godot --headless --fixed-fps 60 --path . -- --flow` | 243 passed |
-| Updated `godot --headless --fixed-fps 60 --path . -- --flow` | 289 passed, including 46 settings, kitchen, and character tray checks |
-| Focused `godot --headless --fixed-fps 60 --path . -- --flow=features` | 46 passed, including touch dispatch, tray travel, save/reload, and roster deletion |
+| Updated `godot --headless --fixed-fps 60 --path . -- --flow` | 304 passed, including 61 settings, kitchen, character tray, and portable prop checks |
+| Focused `godot --headless --fixed-fps 60 --path . -- --flow=features` | 61 passed, including pickup and placement, switching carriers, save/reload, and roster deletion |
 | Isolated local relay `--relay=24899` and `--proftest` | 12 profile checks passed |
 | Isolated local relay `--relay=25599`, `--partyhost=ttt,net`, and `--partyjoin=net` with `--server=127.0.0.1:25599` | 12 two-player checks passed across host and guest |
 | Windows compatibility renderer `--shot=home`, `--shot=kitchen`, `--shot=settings` | Captured before and after home views, the new settings, and landscape and portrait kitchen views. Rechecked the revised home action row at 960 × 540. |
@@ -40,10 +41,10 @@ Godot can emit an audio cleanup warning on shutdown. The tests above completed. 
 ### Web build and offline reload
 
 - `godot --headless --path . --export-release Web <local-output>/index.html` built with Godot 4.7.2's matching Web templates. The build ran on a loopback server with an isolated Chrome profile.
-- The focused `/?flow=features` browser suite passed all 46 settings, kitchen, and character tray checks.
+- The focused `/?flow=features` browser suite passed all 61 settings, kitchen, character tray, and portable prop checks.
 - The full Web play-through reached 158 passing checks before the browser run timed out. The complete Windows headless play-through passed.
 - Reloading with networking disabled returned `ERR_INTERNET_DISCONNECTED`. The branch's Web preset has no PWA service worker enabled, so offline reload is still pending. The build was tested locally.
 
 ## Next implementation step
 
-Add one explicitly portable prop that can travel with a character between home and the street. Test placing it back down, switching characters, and resuming from a save.
+Start the pet grooming slice with one brushing interaction that works with the player's saved pet.

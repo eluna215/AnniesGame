@@ -20,6 +20,8 @@ At your own home, tap **Kitchen** to cook for free. Open the fridge or cupboard 
 
 Tap **👤** at home or on the street to open the **Character tray**. Choose **Home** or **Street** on a character's card to move them there and play as them. The game remembers where each character was, so you can pick up at home or on the street next time. Use **Edit characters** to create or change a character.
 
+Find the teddy at home. Walk close and tap it to pick it up, then head out to the street. Tap it again to put it down, or press **E** to pick it up or put it down. The teddy stays with the character holding it when you switch characters, and the game saves where you leave it.
+
 ## What's in the game
 
 - Character creator with up to 6 characters: 14 hairstyles, 7 eyes, 7 mouths, cheek marks, 11 tops, 6 bottoms, 16 hats, 8 glasses and 9 extras (backpack, cape, wings, balloon...)

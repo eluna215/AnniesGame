@@ -6,6 +6,7 @@ extends Node
 signal changed
 
 const FILE := "user://profile.cfg"
+const SaveFile = preload("res://scripts/core/save_file.gd")
 const SAVE_EVERY := 15.0
 const WHY := {
 	"taken": "That name is taken. Try another one!",
@@ -13,6 +14,7 @@ const WHY := {
 	"locked": "Too many tries. Wait a few minutes and try again.",
 	"full": "No more room for new profiles right now.",
 	"bad": "Pick a name (2 letters or more) and a 4-digit secret number.",
+	"storage": "The server couldn't save your game. Try again later.",
 }
 
 var main
@@ -21,6 +23,7 @@ var pin := ""
 var busy := false
 var msg := ""          # last problem, shown on the profile screen
 var dirty := false
+var switching := false
 var wait := 0.0
 var http: HTTPRequest
 var _what := ""
@@ -54,13 +57,22 @@ func _remembered() -> void:
 	if not available() or OS.get_cmdline_user_args().size() > 0 or (main != null and not main._args().is_empty()):
 		return
 	var cfg = ConfigFile.new()
-	if cfg.load(FILE) != OK:
+	var remembered = SaveFile.browser_copy(FILE)
+	if (remembered.is_empty() or cfg.parse(remembered.get_string_from_utf8()) != OK) and cfg.load(FILE) != OK:
 		return
 	var n = str(cfg.get_value("profile", "name", ""))
 	var p = str(cfg.get_value("profile", "pin", ""))
 	if n != "" and p != "":
+		if cfg.get_value("profile", "server", Net.server_url()) != Net.server_url():
+			return
+		var has_copy = G.local_save_loaded
+		if has_copy:
+			who = n
+			pin = p
+			dirty = cfg.get_value("profile", "pending", false)
 		_auto = true
-		_send("load", {"name": n, "pin": p})
+		http.timeout = 5.0
+		_send("save" if dirty else "load", {"name": n, "pin": p, "save": _pack()} if dirty else {"name": n, "pin": p})
 
 
 func _remember() -> void:
@@ -70,7 +82,13 @@ func _remember() -> void:
 	if who != "":
 		cfg.set_value("profile", "name", who)
 		cfg.set_value("profile", "pin", pin)
-	cfg.save(FILE)
+		cfg.set_value("profile", "pending", dirty)
+		cfg.set_value("profile", "server", Net.server_url())
+	var contents = cfg.encode_to_text().to_utf8_buffer()
+	if SaveFile.replace(FILE, contents) != OK:
+		G.say("This device couldn't remember your profile.")
+	else:
+		SaveFile.remember_in_browser(FILE, contents)
 
 
 func _pack() -> String:
@@ -81,14 +99,19 @@ func _send(what: String, body: Dictionary) -> void:
 	if busy:
 		return
 	busy = true
-	msg = ""
+	if what != "save":
+		msg = ""
 	_what = what
 	_try = body
 	_sent = _edits
 	if http.request(_base() + "/api/" + what, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(body)) != OK:
-		busy = false
-		msg = "Could not reach the server."
-	changed.emit()
+		_done(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
+	else:
+		changed.emit()
+
+
+func blocks_play() -> bool:
+	return switching or (busy and (_auto or _what != "save"))
 
 
 ## Makes a new profile that starts with the game as it is on this device right now.
@@ -101,25 +124,39 @@ func sign_in(n: String, p: String) -> void:
 
 
 func sign_out() -> void:
-	if who != "" and dirty and not busy:
+	if who == "" or switching:
+		return
+	switching = true
+	if busy:
+		changed.emit()
+	elif dirty:
 		push()
-	var had = who != ""
+	else:
+		_finish_sign_out()
+
+
+func _finish_sign_out() -> void:
+	var previous = G.save
+	G.save = G.new_save()
+	if not G.save_game(false, true):
+		G.save = previous
+		_failed("This device couldn't switch profiles. Try again.")
+		return
 	who = ""
 	pin = ""
 	dirty = false
+	switching = false
 	_remember()
-	# the next player on this device starts fresh instead of inheriting this profile's game
-	if had and (main == null or main.scene == "title"):
-		G.use_save(G.new_save())
-		G.save_game()
+	G.changed.emit()
 	changed.emit()
 
 
 ## Called whenever the game saves.
 func mark() -> void:
 	_edits += 1
-	if who != "":
+	if who != "" and not dirty:
 		dirty = true
+		_remember()
 
 
 func push() -> void:
@@ -140,48 +177,71 @@ func _done(result: int, code: int, _headers: PackedStringArray, body: PackedByte
 	busy = false
 	var auto = _auto
 	_auto = false
+	http.timeout = 15.0
 	var r = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else null
 	if typeof(r) != TYPE_DICTIONARY:
-		if not auto:
-			msg = "Could not reach the server. Try again!"
-		changed.emit()
+		_failed("Could not reach the server. Try again!")
 		return
 	if not r.get("ok", false):
+		var reason = str(r.get("why", ""))
 		if _what == "save":
-			# the secret number no longer matches (or the profile is gone): stop trying
-			if str(r.get("why", "")) == "wrong":
+			if reason == "wrong":
 				who = ""
 				pin = ""
-				G.say("☁️ Your profile was closed. Open it again to keep saving.")
-		elif not auto:
-			msg = WHY.get(str(r.get("why", "")), "That didn't work. Try again!")
-		changed.emit()
+				dirty = false
+				_remember()
+				_failed("Your profile was closed. Your game is still on this device.")
+				return
+			if reason == "bad":
+				_failed("This game is too big to sync. Your progress is saved on this device.")
+				return
+		_failed(WHY.get(reason, "That didn't work. Try again!"))
 		return
 	match _what:
 		"new":
 			who = str(r.get("name", ""))
 			pin = str(_try.get("pin", ""))
-			dirty = false
+			dirty = _edits != _sent
 			_remember()
 			G.say("☁️ Profile %s is ready!" % who)
 		"load":
-			# never swap the game under a player who is already walking around town
-			var at_title = main == null or main.scene == "title"
-			if at_title:
-				var raw = Marshalls.base64_to_raw(str(r.get("save", "")))
-				var data = bytes_to_var(raw) if raw.size() > 0 else null
-				if not G.use_save(data):
-					msg = "That profile could not be opened."
-					changed.emit()
-					return
-				G.save_game()
+			if main != null and main.scene != "title":
+				_failed("Return to the title screen to open a profile.")
+				return
+			var raw = Marshalls.base64_to_raw(str(r.get("save", "")))
+			var data = bytes_to_var(raw) if raw.size() > 0 else null
+			var previous = G.save
+			if not G.use_save(data):
+				_failed("That profile could not be opened.")
+				return
+			if not G.save_game(false, not auto):
+				G.use_save(previous)
+				_failed("This device couldn't open your profile. Try again.")
+				return
 			who = str(r.get("name", ""))
 			pin = str(_try.get("pin", ""))
-			dirty = not at_title
+			dirty = false
 			_remember()
 			if not auto:
 				G.say("☁️ Welcome back, %s!" % who)
 		"save":
+			msg = ""
 			if _edits == _sent:
 				dirty = false
+				_remember()
+	if switching:
+		if dirty:
+			push()
+		else:
+			_finish_sign_out()
+		return
+	changed.emit()
+
+
+func _failed(message: String) -> void:
+	var show_toast = switching or (_what == "save" and (main == null or main.scene != "title") and message != msg)
+	switching = false
+	msg = message
+	if show_toast:
+		G.say(message)
 	changed.emit()

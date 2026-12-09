@@ -6,7 +6,7 @@ extends Node
 ##  - Same Wi-Fi ("lan"): the code holds the host's local address plus a secret key, and
 ##    the friends connect straight to the host.
 ##  - Online ("net"): everyone connects by WebSocket to a relay server (this same game
-##    started with --relay, see serve()). The relay hands out a 7-letter room code and passes
+##    started with --relay, see serve()). The relay hands out a 7-character room code and passes
 ##    messages between the players in a room. Players never connect to each other directly.
 ##    This is the only way that works in the browser version (iPads).
 ## There is no chat: players can only send one of a few fixed emotes.
@@ -54,6 +54,8 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(func(): _fail("The online server stopped." if mode == "net" else "The game was closed by the host."))
 	if FileAccess.file_exists(SERVER_FILE):
 		server = _clean_server(FileAccess.get_file_as_string(SERVER_FILE))
+	elif OS.has_feature("bloomville_testflight"):
+		server = _clean_server(str(ProjectSettings.get_setting("bloomville/beta_profile_server", "")))
 
 
 static func _clean_server(s: String) -> String:
@@ -89,6 +91,9 @@ func server_url() -> String:
 
 
 func set_server(s: String) -> void:
+	if Prof.who != "":
+		G.say("Switch out of your profile before changing the server.")
+		return
 	server = _clean_server(s)
 	var f = FileAccess.open(SERVER_FILE, FileAccess.WRITE)
 	if f != null:
@@ -313,6 +318,8 @@ func _friend_gone(id: int) -> void:
 
 func _friend_seen(id: int, c) -> bool:
 	var ch = _clean_char(c)
+	if main != null and main.ui != null:
+		main.ui.prepare_friend_name(ch.name)
 	var is_new = not friends.has(id)
 	if is_new:
 		friends[id] = {"char": ch, "name": ch.name, "x": 330.0, "face": 1.0, "walking": false, "scene": "", "emote": "", "emote_t": 0.0}
@@ -539,14 +546,21 @@ func _relay_drop(id: int) -> void:
 			print("relay: room closed (%d open)" % rooms.size())
 		else:
 			for m in rooms[room]:
-				r_bye.rpc_id(m, id)
+				if _relay_connected(m):
+					r_bye.rpc_id(m, id)
+
+
+func _relay_connected(id: int) -> bool:
+	var transport = multiplayer.multiplayer_peer as WebSocketMultiplayerPeer
+	var socket = transport.get_peer(id)
+	return socket != null and socket.get_ready_state() == WebSocketPeer.STATE_OPEN
 
 
 func _others(id: int) -> Array:
 	var room = peers[id].room
 	if room == "" or not rooms.has(room):
 		return []
-	return rooms[room].filter(func(m): return m != id)
+	return rooms[room].filter(func(m): return m != id and _relay_connected(m))
 
 
 @rpc("any_peer", "call_remote", "reliable")

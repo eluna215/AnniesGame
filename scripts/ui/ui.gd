@@ -7,14 +7,19 @@ const Preview = preload("res://scripts/draw/preview.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 const Books = preload("res://scripts/ui/books.gd")
 const ArtGames = preload("res://scripts/minigames/games_art.gd")
+const TinyDoors = preload("res://scripts/draw/tiny_doors.gd")
+const TownStickerArt = preload("res://scripts/draw/town_stickers.gd")
+const GiftAnimation = preload("res://scripts/ui/gift_animation.gd")
 
 const YELLOW := Color("#ffd93d")
 const GREEN := Color("#6bcb77")
 const BLUE := Color("#4d96ff")
 const RED := Color("#ff6b6b")
 const PURPLE := Color("#9b5de5")
-const INK := Color("#444455")
-const CREAM := Color("#fffaf0")
+const INK := Color("#283449")
+const CREAM := Color("#fffaf2")
+const SCRIM := Color(0.09, 0.13, 0.24, 0.55)
+const BUTTON_INK := Color("#09111d")
 
 const TABS := {
 	"Skin": [["skin", "color", "skin"]],
@@ -38,6 +43,7 @@ var sound_btn: Button
 var needs_pic: Control
 var goals_btn: Button
 var friends_btn: Button
+var _friends_online := false
 var code_edit: LineEdit
 var prof_new := true    # profile screen: making a new profile, or opening an old one
 var prof_name: LineEdit
@@ -51,12 +57,14 @@ var btn_r: Button
 var actions: HBoxContainer
 var actions_key := "?"
 var toasts: VBoxContainer
+var _gifts: Node2D
 var tray: PanelContainer
 var modal: Control
 var fade_rect: ColorRect
 var mode := "menu"
 var _scroll: ScrollContainer
 var _screen := ""
+var _motion_query
 
 # character creator state
 var cr_c := {}
@@ -89,9 +97,6 @@ func mk_btn(text: String, col: Color, cb: Callable, fs := 18, minsize := Vector2
 	b.custom_minimum_size = minsize
 	b.focus_mode = Control.FOCUS_NONE
 	_style_btn(b, col)
-	var fc = Color.WHITE if col.get_luminance() < 0.55 else INK
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
-		b.add_theme_color_override(k, fc)
 	b.add_theme_font_size_override("font_size", fs)
 	if cb.is_valid():
 		b.pressed.connect(func():
@@ -101,11 +106,32 @@ func mk_btn(text: String, col: Color, cb: Callable, fs := 18, minsize := Vector2
 
 
 func _style_btn(b: Button, col: Color) -> void:
+	var hover := col.lightened(0.08)
+	var pressed := col.darkened(0.12)
+	var disabled := col.lerp(Color("#d5d5dd"), 0.6)
 	b.add_theme_stylebox_override("normal", sbox(col))
-	b.add_theme_stylebox_override("hover", sbox(col))
-	b.add_theme_stylebox_override("pressed", sbox(col.darkened(0.12)))
-	b.add_theme_stylebox_override("disabled", sbox(col.lerp(Color("#d5d5dd"), 0.6)))
+	b.add_theme_stylebox_override("hover", sbox(hover))
+	var down := sbox(pressed)
+	down.border_width_bottom = 2
+	down.set_content_margin(SIDE_TOP, 12)
+	down.set_content_margin(SIDE_BOTTOM, 8)
+	b.add_theme_stylebox_override("pressed", down)
+	b.add_theme_stylebox_override("disabled", sbox(disabled))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var backgrounds := {"font_color": col, "font_hover_color": hover, "font_pressed_color": pressed,
+		"font_focus_color": col, "font_disabled_color": disabled}
+	for key in backgrounds:
+		var background: Color = backgrounds[key]
+		b.add_theme_color_override(key, Color.WHITE if background.get_luminance() < 0.19 else BUTTON_INK)
+
+
+func reduced_motion() -> bool:
+	return _motion_query != null and _motion_query.matches
+
+
+func _center_pivot(control: Control) -> void:
+	control.resized.connect(func(): control.pivot_offset = control.size * 0.5)
+	control.pivot_offset = control.size * 0.5
 
 
 func mk_lbl(text: String, fs := 18, col := INK, wrap_w := 0.0) -> Label:
@@ -153,7 +179,7 @@ func opt_btn(selected: bool, locked: bool, size: Vector2, draw_fn: Callable, cb:
 	if selected:
 		# a bright ring, so the picture inside keeps its own colors
 		for st in ["normal", "hover", "pressed"]:
-			var ring = sbox(Color("#fff6cf"), 16, 10, false)
+			var ring = sbox(Color("#f6dfa0") if st == "pressed" else Color("#fff6cf"), 16, 10, false)
 			ring.set_border_width_all(4)
 			ring.border_color = Color("#ffb400")
 			b.add_theme_stylebox_override(st, ring)
@@ -196,6 +222,8 @@ func card(pic: Control, title: String, btns: Array, width := 150.0) -> PanelCont
 
 func _ready() -> void:
 	layer = 10
+	if OS.has_feature("web"):
+		_motion_query = JavaScriptBridge.get_interface("window").matchMedia("(prefers-reduced-motion: reduce)")
 	var th = Theme.new()
 	th.default_font = Art.font()
 	th.default_font_size = 18
@@ -205,6 +233,8 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 	_build_hud()
+	_gifts = Node2D.new()
+	root.add_child(_gifts)
 	modal = Control.new()
 	modal.set_anchors_preset(Control.PRESET_FULL_RECT)
 	modal.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -217,6 +247,7 @@ func _ready() -> void:
 	root.add_child(fade_rect)
 	root.move_child(toasts, -1)   # messages stay readable on top of open menus
 	G.changed.connect(refresh)
+	G.emoji_font_changed.connect(func(): root.theme.default_font = Art.font())
 	G.toast.connect(show_toast)
 
 
@@ -429,8 +460,8 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 		# the name on a little tag
 		var nm: String = b.name.replace(" Beach House", "").replace("'s House", "'s")
 		var tw = Art.txt_w(nm, 12) + 12.0
-		Art.rr(ci, p.x - tw * 0.5, p.y + 38, tw, 18, 9, Color(1, 1, 1, 0.92))
-		Art.txt(ci, nm, p.x, p.y + 47, 12, INK)
+		Art.rr(ci, p.x - tw * 0.5, p.y + 30, tw, 18, 9, Color(1, 1, 1, 0.92))
+		Art.txt(ci, nm, p.x, p.y + 39, 12, INK)
 		if b.id == "dance" and not locked:
 			Art.txt(ci, "✨" if G.is_night() else "🌙", p.x + 26, p.y - 18, 14, Color.WHITE)
 	# parts of town that are still closed are greyed out, with their price
@@ -452,7 +483,11 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 
 
 func map_screen() -> void:
-	var v = open("🗺️ Town Map", true, Vector2.ZERO, "map")
+	var remaining := _unfound_door_clues().size()
+	var clues: Button
+	if remaining > 0:
+		clues = mk_btn("Door clues  %d" % remaining, YELLOW, _map_door_clues, 17, Vector2(0, 44))
+	var v = open("🗺️ Town Map", true, Vector2.ZERO, "map", clues)
 	var here = _here_id()
 	var spots = _map_spots()
 	var holder = Control.new()
@@ -473,8 +508,8 @@ func map_screen() -> void:
 			mb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			mb.add_theme_color_override(k, Color(0, 0, 0, 0))
-		mb.position = Vector2(p.x - 40, p.y - 40)
-		mb.size = Vector2(80, 98)
+		mb.position = Vector2(p.x - 43, p.y - 33)
+		mb.size = Vector2(86, 82)
 		mb.pressed.connect(func():
 			Snd.sfx("tap")
 			_map_tap(b))
@@ -483,6 +518,40 @@ func map_screen() -> void:
 	if spots.has(here):
 		tip = "📍 You are here. " + tip
 	v.add_child(mk_lbl(tip, 15, Color("#8a8aa0")))
+
+
+func _unfound_door_clues() -> Array[String]:
+	var missing: Array[String] = []
+	for id in G.TINY_DOORS:
+		if not G.has_door_sticker(id):
+			missing.append(id)
+	return missing
+
+
+func _map_door_clues() -> void:
+	var v := open("Tiny door clues", true, Vector2.ZERO, "map_door_clues")
+	v.custom_minimum_size.x = 388
+	for id in _unfound_door_clues():
+		var door: Dictionary = G.TINY_DOORS[id]
+		var place := G.place(door.place)
+		var district: String = G.DISTRICTS[place.lvl].name
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", sbox(Color("#f6eddf"), 14, 10, false))
+		v.add_child(card)
+		var details := VBoxContainer.new()
+		card.add_child(details)
+		var heading := hbox(10)
+		heading.alignment = BoxContainer.ALIGNMENT_BEGIN
+		details.add_child(heading)
+		heading.add_child(mk_lbl(district, 19))
+		if G.place_locked(place):
+			heading.add_child(mk_lbl("Locked", 14, Color("#685b73")))
+		var hint := mk_lbl(door.clue, 18)
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		details.add_child(hint)
+	var back := mk_btn("Back to map", Color.WHITE, map_screen, 18, Vector2(145, 46))
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(back)
 
 
 func _map_tap(b: Dictionary) -> void:
@@ -581,6 +650,10 @@ func goals_screen() -> void:
 func _emote(e: String) -> void:
 	close()
 	Net.send_emote(e)
+
+
+func prepare_friend_name(text: String) -> void:
+	Art.prepare_emoji_for_name(text)
 
 
 ## One tap on the code keypad. "" rubs out the last letter.
@@ -745,6 +818,9 @@ func _toggle_sound() -> void:
 
 
 func set_mode(m: String) -> void:
+	for gift in _gifts.get_children():
+		gift.hide()
+		gift.queue_free()
 	mode = m
 	hud.visible = m == "city" or m == "home" or m == "mall"
 	refresh()
@@ -760,7 +836,9 @@ func refresh() -> void:
 	var left = G.goals_left()
 	goals_btn.text = "⭐ %d" % left if left > 0 else "⭐ ✔"
 	friends_btn.text = "👫 %d" % (Net.friends.size() + 1) if Net.online else "👫"
-	_style_btn(friends_btn, GREEN if Net.online else Color.WHITE)
+	if _friends_online != Net.online:
+		_friends_online = Net.online
+		_style_btn(friends_btn, GREEN if _friends_online else Color.WHITE)
 
 
 ## list = [[label, callable], ...]. The key stops it rebuilding every frame.
@@ -775,50 +853,91 @@ func set_actions(key: String, list: Array) -> void:
 		actions.add_child(mk_btn(list[i][0], cols[i % 3], list[i][1], 22, Vector2(0, 58)))
 
 
+func show_gift(source: Node2D, amount: int, giver: String) -> void:
+	var gift := GiftAnimation.new()
+	_gifts.add_child(gift)
+	gift.play(source.get_global_transform_with_canvas().origin, amount, giver, reduced_motion())
+
+
 func show_toast(msg: String) -> void:
 	var pc = PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sbox(Color("#3d3d5c"), 18, 10, false))
+	var style := sbox(INK, 18, 12, false)
+	style.shadow_color = Color(0.08, 0.12, 0.2, 0.3)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(0, 2)
+	pc.add_theme_stylebox_override("panel", style)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pc.add_child(mk_lbl(msg, 18, Color.WHITE))
+	var wrap_width := 500.0 if Art.txt_w(msg, 18) > 500.0 else 0.0
+	pc.add_child(mk_lbl(msg, 18, Color.WHITE, wrap_width))
 	toasts.add_child(pc)
-	var tw = create_tween()
+	var tw := pc.create_tween()
+	if not reduced_motion():
+		_center_pivot(pc)
+		pc.modulate.a = 0.0
+		pc.scale = Vector2.ONE * 0.96
+		tw.tween_property(pc, "modulate:a", 1.0, 0.16)
+		tw.parallel().tween_property(pc, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(1.8)
-	tw.tween_property(pc, "modulate:a", 0.0, 0.4)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.24)
 	tw.tween_callback(pc.queue_free)
 
 
 func fade(cb: Callable) -> void:
-	var tw = create_tween()
-	tw.tween_property(fade_rect, "color:a", 1.0, 0.18)
+	if fade_rect.mouse_filter == Control.MOUSE_FILTER_STOP:
+		return
+	fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	G.move = 0
+	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(fade_rect, "color:a", 1.0, 0.16)
 	tw.tween_callback(cb)
-	tw.tween_property(fade_rect, "color:a", 0.0, 0.25)
+	tw.tween_property(fade_rect, "color:a", 0.0, 0.22)
+	tw.tween_callback(func(): fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE)
 
 
 # ============================================================ menu frame
 
 ## Opens a menu panel and returns the box to put things in.
-func open(title: String, closable := true, scroll := Vector2.ZERO, key := "") -> VBoxContainer:
+func open(title: String, closable := true, scroll := Vector2.ZERO, key := "", header_action: Button = null) -> VBoxContainer:
 	var keep := 0
+	var was_open := modal.visible
+	var same_screen := key != "" and key == _screen and was_open
 	if key != "" and key == _screen and is_instance_valid(_scroll):
 		keep = _scroll.scroll_vertical
 	_screen = key
 	_scroll = null
 	for c in modal.get_children():
+		c.hide()
 		c.queue_free()
 	modal.visible = true
 	G.modal = true
 	G.move = 0
 	var scrim = ColorRect.new()
-	scrim.color = Color(0.12, 0.16, 0.36, 0.5)
+	scrim.color = SCRIM
 	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	modal.add_child(scrim)
 	var center = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	modal.add_child(center)
 	var pc = PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", sbox(CREAM, 28, 16))
+	var frame := sbox(CREAM, 26, 16, false)
+	frame.set_border_width_all(2)
+	frame.border_color = Color.WHITE
+	frame.shadow_color = Color(0.08, 0.12, 0.22, 0.34)
+	frame.shadow_size = 12
+	frame.shadow_offset = Vector2(0, 6)
+	pc.add_theme_stylebox_override("panel", frame)
 	center.add_child(pc)
+	if not same_screen and not reduced_motion():
+		_center_pivot(pc)
+		pc.scale = Vector2.ONE * 0.975
+		pc.modulate.a = 0.7 if was_open else 0.0
+		var enter := pc.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		enter.tween_property(pc, "modulate:a", 1.0, 0.15)
+		enter.tween_property(pc, "scale", Vector2.ONE, 0.22)
+		if not was_open:
+			scrim.color.a = 0.0
+			enter.tween_property(scrim, "color:a", SCRIM.a, 0.2)
 	var v = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	pc.add_child(v)
@@ -828,6 +947,9 @@ func open(title: String, closable := true, scroll := Vector2.ZERO, key := "") ->
 		var tl = mk_lbl(title, 26)
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(tl)
+		if header_action != null:
+			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			head.add_child(header_action)
 		if closable:
 			head.add_child(mk_btn("✖", RED, close, 18, Vector2(46, 44)))
 	var body = VBoxContainer.new()
@@ -847,11 +969,12 @@ func open(title: String, closable := true, scroll := Vector2.ZERO, key := "") ->
 	return body
 
 
-func _restore_scroll(sc: ScrollContainer, v: int) -> void:
+func _restore_scroll(sc: ScrollContainer, v: int, h := 0) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if is_instance_valid(sc):
 		sc.scroll_vertical = v
+		sc.scroll_horizontal = h
 
 
 func close() -> void:
@@ -863,24 +986,27 @@ func close() -> void:
 	_screen = ""
 
 
-func confirm(text: String, yes: String, cb: Callable) -> void:
+func confirm(text: String, yes: String, cb: Callable, cancel := Callable()) -> void:
 	var v = open("", false)
 	v.add_child(mk_lbl(text, 22, INK, 420.0))
 	var h = hbox(12)
 	v.add_child(h)
 	h.add_child(mk_btn(yes, GREEN, cb, 22, Vector2(160, 54)))
-	h.add_child(mk_btn("Not now", Color.WHITE, close, 22, Vector2(160, 54)))
+	h.add_child(mk_btn("Not now", Color.WHITE, cancel if cancel.is_valid() else close, 22, Vector2(160, 54)))
 
 
 # ================================================================= title
 
 func title_screen() -> void:
 	var v = open("", false, Vector2.ZERO, "title")
-	var logo = mk_lbl("🌼 Bloomville", 58, RED)
-	logo.custom_minimum_size = Vector2(520, 0)
+	var bloom := mk_pic(Vector2(104, 82), _draw_title_flower)
+	bloom.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(bloom)
+	var logo := mk_lbl("Bloomville", 58, INK)
+	logo.custom_minimum_size.x = 440
 	v.add_child(logo)
-	v.add_child(mk_lbl("Your town. Your story.", 22))
 	var b = mk_btn("▶  Play", GREEN, func(): main.play(), 32, Vector2(280, 76))
+	b.disabled = Prof.blocks_play()
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(b)
 	# profiles need the online server, which keeps the saved games
@@ -889,14 +1015,28 @@ func title_screen() -> void:
 			var h = hbox(10)
 			v.add_child(h)
 			h.add_child(mk_lbl("☁️ Playing as %s" % Prof.who, 19, INK))
-			h.add_child(mk_btn("Switch", Color.WHITE, func():
-				Prof.sign_out()
-				profile_screen(), 16, Vector2(90, 40)))
+			var switch = mk_btn("Saving…" if Prof.switching else "Switch", Color.WHITE, Prof.sign_out, 16, Vector2(90, 40))
+			switch.disabled = Prof.blocks_play()
+			h.add_child(switch)
 		else:
 			var pb = mk_btn("☁️ My profile", BLUE, profile_screen, 20, Vector2(280, 50))
+			pb.disabled = Prof.blocks_play()
 			pb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			v.add_child(pb)
-			v.add_child(mk_lbl("A profile keeps your game safe.", 15, Color("#8a8aa0")))
+			v.add_child(mk_lbl("Use your profile to play on another device.", 15))
+		if Prof.blocks_play() and not Prof.switching:
+			v.add_child(mk_lbl("Opening your profile…", 16))
+		elif Prof.msg != "":
+			v.add_child(mk_lbl(Prof.msg, 16, INK, 480.0))
+
+
+func _draw_title_flower(ci: CanvasItem) -> void:
+	Art.rr(ci, 11, 0, 82, 82, 26, Color("#deefff"))
+	for i in 8:
+		var center := Vector2(52, 40) + Vector2.from_angle(TAU * i / 8.0) * 19.0
+		Art.circ(ci, center.x, center.y, 11, Color.WHITE)
+	Art.circ(ci, 52, 40, 13, Color("#ffc553"))
+	Art.circ(ci, 48, 36, 4, Color("#ffe595"))
 
 
 # =============================================================== profile
@@ -958,6 +1098,7 @@ func profile_screen() -> void:
 	v.add_child(row)
 	prof_name = _prof_box("NAME", 210)
 	prof_pin = _prof_box("4 numbers", 130)
+	prof_pin.secret = true
 	prof_name.text = _prof_keep[0]
 	prof_pin.text = _prof_keep[1]
 	row.add_child(prof_name)
@@ -984,10 +1125,12 @@ func profile_screen() -> void:
 		v.add_child(mk_lbl("Pick a name and a secret number you will remember." if prof_new else "Type your name and your secret number.", 16, Color("#8a8aa0")))
 	var h = hbox(10)
 	v.add_child(h)
-	h.add_child(mk_btn("Back", Color.WHITE, func():
+	var back = mk_btn("Back", Color.WHITE, func():
 		_prof_keep = ["", ""]
 		Prof.msg = ""
-		title_screen(), 18, Vector2(120, 50)))
+		title_screen(), 18, Vector2(120, 50))
+	back.disabled = Prof.busy
+	h.add_child(back)
 	var go_b = mk_btn("✔ Make my profile" if prof_new else "✔ Open my profile", GREEN, _prof_go, 20, Vector2(260, 50))
 	go_b.disabled = Prof.busy
 	h.add_child(go_b)
@@ -1015,6 +1158,7 @@ func char_select(from_city: bool) -> void:
 	var chars = G.save.chars
 	for i in chars.size():
 		var c = chars[i]
+		Art.prepare_emoji_for_name(c.name)
 		var pic = mk_pic(Vector2(130, 150), func(ci): Art.draw_char(ci, c, Art.xf(65, 142, 0.78)))
 		var row = hbox(4)
 		row.add_child(mk_btn("✏️", Color.WHITE, func(): creator(i, func(): char_select(from_city)), 16, Vector2(48, 40)))
@@ -1022,27 +1166,35 @@ func char_select(from_city: bool) -> void:
 		var play_b = mk_btn("▶ Play", GREEN, func():
 			G.save.active = i
 			G.save_game()
-			main.start_city(), 20)
+			main.select_character(from_city), 20)
 		f.add_child(card(pic, c.name, [play_b, row], 150.0))
 	if chars.size() < G.MAX_CHARS:
 		var pic = mk_pic(Vector2(130, 150), func(ci): Art.txt(ci, "➕", 65, 75, 54, Color.WHITE))
-		f.add_child(card(pic, "New friend", [mk_btn("Create", BLUE, func(): creator(-1, func(): main.start_city()), 20)], 150.0))
+		f.add_child(card(pic, "New friend", [mk_btn("Create", BLUE, func():
+			creator(-1, main.select_character.bind(from_city), char_select.bind(from_city)), 20)], 150.0))
+	var back = mk_btn("Title screen" if from_city else "Back", Color.WHITE,
+		main.return_to_title if from_city else title_screen, 18, Vector2(150, 44))
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_scroll.get_parent().add_child(back)
 
 
 func _delete_char(i: int, from_city: bool) -> void:
 	var nm = G.save.chars[i].name
 	confirm("Say goodbye to %s?" % nm, "🗑️ Delete", func():
 		G.save.chars.remove_at(i)
-		G.save.active = 0
+		if G.save.active > i:
+			G.save.active -= 1
+		G.save.active = clampi(G.save.active, 0, maxi(0, G.save.chars.size() - 1))
 		G.save_game()
 		if G.save.chars.is_empty():
-			creator(-1, func(): main.start_city())
+			main.go("title")
+			title_screen()
 		else:
 			main.refresh_all()
-			char_select(from_city))
+			char_select(from_city), char_select.bind(from_city))
 
 
-func creator(idx: int, done: Callable) -> void:
+func creator(idx: int, done: Callable, cancel := Callable()) -> void:
 	cr_idx = idx
 	cr_done = done
 	cr_tab = "Skin"
@@ -1059,6 +1211,8 @@ func creator(idx: int, done: Callable) -> void:
 	cr_name.placeholder_text = "Name"
 	cr_name.max_length = 12
 	cr_name.text = cr_c.name
+	Art.prepare_emoji_for_name(cr_name.text)
+	cr_name.text_changed.connect(Art.prepare_emoji_for_name)
 	cr_name.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cr_name.custom_minimum_size = Vector2(200, 44)
 	cr_name.add_theme_stylebox_override("normal", sbox(Color.WHITE, 14, 8))
@@ -1084,7 +1238,10 @@ func creator(idx: int, done: Callable) -> void:
 	sc.add_child(cr_box)
 	var done_b = mk_btn("✔ Done", GREEN, _cr_finish, 24, Vector2(220, 54))
 	done_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(done_b)
+	var footer = hbox(10)
+	v.add_child(footer)
+	footer.add_child(mk_btn("Back", Color.WHITE, cancel if cancel.is_valid() else done, 20, Vector2(120, 54)))
+	footer.add_child(done_b)
 	_cr_opts()
 
 
@@ -1417,9 +1574,19 @@ func _art_after_btns(v: VBoxContainer, gid: String) -> void:
 func scrapbook(i := -1) -> void:
 	var pages = G.scrap()
 	var v = open("📒 My scrapbook")
+	var albums := hbox(8)
+	v.add_child(albums)
+	var door_count := 0
+	for id in G.TINY_DOORS:
+		door_count += int(G.has_door_sticker(id))
+	var town_count := 0
+	for id in G.TOWN_STICKERS:
+		town_count += int(G.has_town_sticker(id))
+	albums.add_child(mk_btn("Tiny door stickers  %d / %d" % [door_count, G.TINY_DOORS.size()], YELLOW, door_stickers, 17))
+	albums.add_child(mk_btn("Town stickers  %d / %d" % [town_count, G.TOWN_STICKERS.size()], GREEN, town_stickers, 17))
 	if pages.is_empty():
-		v.add_child(mk_lbl("Your scrapbook is empty.", 24))
-		v.add_child(mk_lbl("Go to art class at school, make a picture and choose to keep it. It holds %d pages." % G.SCRAP_MAX, 18, Color("#8a8aa0"), 440.0))
+		v.add_child(mk_lbl("No art pages yet.", 24))
+		v.add_child(mk_lbl("Make a picture at art class and choose to keep it here. You can keep up to %d pictures." % G.SCRAP_MAX, 18, Color("#8a8aa0"), 440.0))
 		return
 	i = pages.size() - 1 if i < 0 else clampi(i, 0, pages.size() - 1)
 	var page: Dictionary = pages[i]
@@ -1440,6 +1607,72 @@ func scrapbook(i := -1) -> void:
 		G.scrap_remove(i)
 		scrapbook(i)), 17, Vector2(130, 50)))
 	v.add_child(mk_lbl("The scrapbook holds %d pages." % G.SCRAP_MAX, 14, Color("#8a8aa0")))
+
+
+func door_stickers() -> void:
+	var v := open("Tiny door stickers")
+	var row := hbox(12)
+	v.add_child(row)
+	var level := 1
+	for id in G.TINY_DOORS:
+		var found := G.has_door_sticker(id)
+		var caption: String = G.TINY_DOORS[id].name if found else G.TINY_DOORS[id].clue
+		var paint := func(ci): TinyDoors.draw_sticker(ci, id, ci.size)
+		row.add_child(_sticker_tile(G.DISTRICTS[level].name, caption, paint if found else Callable()))
+		level += 1
+	var earned := G.has_all_door_stickers()
+	var bonus := PanelContainer.new()
+	bonus.add_theme_stylebox_override("panel", sbox(Color("#ffedb6") if earned else Color("#f1e7d9"), 18, 8, false))
+	v.add_child(bonus)
+	var badge_row := hbox(12)
+	bonus.add_child(badge_row)
+	badge_row.add_child(mk_pic(Vector2(92, 92), func(ci):
+		if earned:
+			TinyDoors.draw_bonus_sticker(ci, ci.size * 0.5)
+		else:
+			Art.circ(ci, 46, 46, 36, Color("#e6d7c5"))
+			Art.star(ci, 46, 45, 18, Color("#aa8b71"))))
+	var bonus_text := VBoxContainer.new()
+	bonus_text.alignment = BoxContainer.ALIGNMENT_CENTER
+	badge_row.add_child(bonus_text)
+	bonus_text.add_child(mk_lbl(TinyDoors.BONUS_NAME if earned else "Bonus sticker", 21))
+	bonus_text.add_child(mk_lbl("All three doors found!" if earned else "Find all three tiny doors to earn it.", 16))
+	_sticker_back(v)
+
+
+func town_stickers() -> void:
+	var v := open("Town stickers")
+	var row := hbox(12)
+	v.add_child(row)
+	for id in G.TOWN_STICKERS:
+		var found := G.has_town_sticker(id)
+		var detail: Dictionary = G.TOWN_STICKERS[id]
+		var paint := func(ci): TownStickerArt.draw_sticker(ci, id, ci.size * 0.5)
+		row.add_child(_sticker_tile(detail.name, "" if found else detail.hint, paint if found else Callable()))
+	_sticker_back(v)
+
+
+func _sticker_tile(title: String, caption: String, paint: Callable) -> VBoxContainer:
+	var tile := VBoxContainer.new()
+	tile.custom_minimum_size.x = 180
+	tile.add_child(mk_lbl(title, 19, INK))
+	var picture := mk_pic(Vector2(112, 112), func(ci):
+		if paint.is_valid():
+			paint.call(ci)
+		else:
+			Art.circ(ci, 56, 56, 43, Color("#ece5dc"))
+			Art.txt(ci, "?", 56, 54, 32, Color("#6c5b65")))
+	picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	tile.add_child(picture)
+	if not caption.is_empty():
+		tile.add_child(mk_lbl(caption, 16))
+	return tile
+
+
+func _sticker_back(v: VBoxContainer) -> void:
+	var back := mk_btn("Back to scrapbook", Color.WHITE, func(): scrapbook(), 18)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(back)
 
 
 func _set_school(id: String, b: Dictionary) -> void:
@@ -1509,7 +1742,22 @@ func result(gid: String, g, coins: int, bonus := 0) -> void:
 	else:
 		v.add_child(mk_lbl("Great job! 🎉" if g.score > 0 else "Good try!", 36, RED))
 		v.add_child(mk_lbl("You scored %d ⭐" % g.score, 22))
-	v.add_child(mk_lbl("+%d 🪙" % (coins + bonus), 48, Color("#e0a020")))
+	var reward := PanelContainer.new()
+	var chip := sbox(Color("#ffedac"), 22, 12, false)
+	chip.border_color = Color("#edcf71")
+	chip.set_border_width_all(2)
+	reward.add_theme_stylebox_override("panel", chip)
+	reward.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	reward.custom_minimum_size.x = 156
+	reward.add_child(mk_lbl("+%d 🪙" % (coins + bonus), 42, Color("#674613")))
+	v.add_child(reward)
+	if coins + bonus > 0 and not reduced_motion():
+		_center_pivot(reward)
+		reward.scale = Vector2.ONE * 0.9
+		var bounce := reward.create_tween()
+		bounce.tween_interval(0.08)
+		bounce.tween_property(reward, "scale", Vector2.ONE * 1.055, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		bounce.tween_property(reward, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if bonus > 0:
 		v.add_child(mk_lbl("😊 Happy bonus: +%d" % bonus, 18, Color("#4a9a5a")))
 	if g.fun > 0:
@@ -1728,12 +1976,14 @@ func _pet_row(i: int) -> PanelContainer:
 	right.add_child(top)
 	var ne = LineEdit.new()
 	ne.text = p.name
+	Art.prepare_emoji_for_name(ne.text)
 	ne.max_length = 12
 	ne.custom_minimum_size = Vector2(170, 40)
 	ne.add_theme_stylebox_override("normal", sbox(Color("#f4f1ea"), 12, 8, false))
 	ne.add_theme_stylebox_override("focus", sbox(Color("#fff3c4"), 12, 8, false))
 	ne.add_theme_color_override("font_color", INK)
 	ne.text_changed.connect(func(t):
+		Art.prepare_emoji_for_name(t)
 		p.name = t
 		G.save_game())
 	top.add_child(ne)
@@ -1795,46 +2045,8 @@ func _pet_changed() -> void:
 func coin_shop() -> void:
 	var v = open("🪙 Coins")
 	v.add_child(mk_lbl("You have %d coins" % G.save.coins, 22))
-	v.add_child(mk_lbl("The best way to earn coins is to do jobs around town!", 17, Color("#8a8aa0"), 420.0))
-	v.add_child(mk_btn("💳 Buy coins  (grown-ups only)", YELLOW, func(): parent_gate(buy_coins), 22, Vector2(400, 60)))
-
-
-func parent_gate(cb: Callable) -> void:
-	var a = randi_range(6, 9)
-	var b = randi_range(6, 9)
-	var v = open("Grown-ups only")
-	v.add_child(mk_lbl("Please ask a grown-up to answer:", 20, INK, 400.0))
-	v.add_child(mk_lbl("%d × %d = ?" % [a, b], 40, BLUE))
-	var le = LineEdit.new()
-	le.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	le.max_length = 3
-	le.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	le.custom_minimum_size = Vector2(160, 50)
-	le.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	le.add_theme_stylebox_override("normal", sbox(Color.WHITE, 14, 8))
-	le.add_theme_stylebox_override("focus", sbox(Color("#fff3c4"), 14, 8))
-	le.add_theme_color_override("font_color", INK)
-	le.add_theme_font_size_override("font_size", 26)
-	v.add_child(le)
-	var ok = mk_btn("OK", GREEN, func():
-		if le.text.strip_edges() == str(a * b):
-			cb.call()
-		else:
-			Snd.sfx("bad")
-			G.say("That's not right. Ask a grown-up to help."), 22, Vector2(160, 54))
-	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(ok)
-
-
-func buy_coins() -> void:
-	var v = open("💳 Buy coins")
-	v.add_child(mk_lbl("Demo mode: the store is not connected yet,\nso no real money is charged and packs are free.", 17, Color("#8a8aa0"), 440.0))
-	for pack in [[500, "$0.99"], [1500, "$2.99"], [5000, "$7.99"]]:
-		v.add_child(mk_btn("🪙 %d   —   %s" % pack, YELLOW, func():
-			G.add_coins(pack[0])
-			Snd.sfx("coin")
-			G.say("+%d 🪙 (demo, nothing was charged)" % pack[0])
-			close(), 22, Vector2(400, 56)))
+	v.add_child(mk_lbl("Earn coins from jobs, daily goals and games.", 18, INK, 420.0))
+	v.add_child(mk_btn("See daily goals", YELLOW, goals_screen))
 
 
 # ========================================================= decorate tray
@@ -1842,18 +2054,29 @@ func buy_coins() -> void:
 func show_tray(on: bool) -> void:
 	if tray == null:
 		return
+	var keep := 0
+	if tray.visible and tray.get_child_count() > 0:
+		var old_scroll = tray.get_child(0).get_child(1) as ScrollContainer
+		keep = old_scroll.scroll_horizontal
 	tray.visible = on
 	for c in tray.get_children():
+		c.hide()
+		tray.remove_child(c)
 		c.queue_free()
 	if not on:
 		return
+	var row = hbox(8)
+	tray.add_child(row)
+	row.add_child(mk_btn("✔ Done", GREEN, func(): main.home.set_edit(false), 20, Vector2(96, 76)))
 	var sc = ScrollContainer.new()
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	tray.add_child(sc)
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sc)
 	var h = hbox(8)
 	h.alignment = BoxContainer.ALIGNMENT_BEGIN
 	sc.add_child(h)
-	h.add_child(mk_btn("✔ Done", GREEN, func(): main.home.set_edit(false), 20, Vector2(96, 76)))
+	if keep > 0:
+		_restore_scroll(sc, 0, keep)
 	for id in G.FURN:
 		if G.save.furn.has(id):
 			var yoff = 150.0 if G.FURN[id].layer == 1 else 70.0

@@ -11,10 +11,7 @@ var gid := ""
 var done := true
 var vw := 960.0
 var pressed := false
-
-## How fast the clock of every timed game runs down (1.0 = real seconds). The clock never
-## waits: it keeps running from the moment the game starts until it ends.
-const CLOCK_SPEED := 2.0
+var start_time := 0.0
 
 const Preview = preload("res://scripts/draw/preview.gd")
 var badge: Control     # the player's face in their job uniform, shown while the game runs
@@ -31,6 +28,8 @@ func _ready() -> void:
 		if gid != "":
 			Art.draw_char(ci, G.in_uniform(gid), Art.xf(36, 100, 0.46))
 	add_child(badge)
+	get_viewport().size_changed.connect(_layout)
+	_layout()
 
 
 func begin(id: String) -> void:
@@ -38,9 +37,9 @@ func begin(id: String) -> void:
 	badge.visible = G.has_uniform(id)
 	badge.queue_redraw()
 	game = PartyGames.make(id) if id.begins_with("p_") else Games.make(id)
-	vw = get_viewport_rect().size.x
-	game.vw = vw
+	_layout()
 	game.init()
+	start_time = game.time
 	done = false
 	pressed = false
 	queue_redraw()
@@ -55,21 +54,28 @@ func _quit_btn() -> Dictionary:
 	return {"x": vw - 70.0, "y": _top() + 14.0, "w": 48.0, "h": 44.0}
 
 
-func _process(dt: float) -> void:
-	if game == null or done or G.modal:
-		return
+func _layout() -> void:
 	var vs = get_viewport_rect().size
 	vw = vs.x
 	position.y = (vs.y - 540.0) * 0.5
-	game.vw = vw
+	badge.position = Vector2(14, _top() + 2)
+	if game != null:
+		game.vw = vw
+	queue_redraw()
+
+
+func _process(dt: float) -> void:
+	if game == null or done or G.modal:
+		return
 	game.t += dt
 	if not game.no_timer:
-		game.time -= dt * CLOCK_SPEED
+		game.time -= dt * Games.CLOCK_SPEED
 	game.update(dt)
-	for f in game.fx:
-		f.t += dt
-	game.fx = game.fx.filter(func(f): return f.t < 0.9)
-	if game.over or game.time <= 0.0:
+	for i in range(game.fx.size() - 1, -1, -1):
+		game.fx[i].t += dt
+		if game.fx[i].t >= 0.9:
+			game.fx.remove_at(i)
+	if game.over or (not game.no_timer and game.time <= 0.0):
 		finish()
 	queue_redraw()
 
@@ -90,10 +96,14 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		var m = make_input_local(e).position
 		if e.pressed:
-			pressed = true
 			if Art.hit(_quit_btn(), m.x, m.y):
-				finish()
+				if gid.begins_with("p_") or game.art or game.score > 0:
+					finish()
+				else:
+					done = true
+					main.leave_game()
 				return
+			pressed = true
 			game.down(m.x, m.y)
 		else:
 			pressed = false
@@ -115,14 +125,17 @@ func _draw() -> void:
 	# top bar
 	var ty = _top()
 	Art.rr(self, 12, ty + 10, vw - 24, 52, 22, Color(1, 1, 1, 0.94))
-	badge.position = Vector2(14, ty + 2)
-	Art.txt(self, game.title, 96 if badge.visible else 34, ty + 36, 24, Color("#444455"), -1)
+	var title_x = 96.0 if badge.visible else 34.0
+	Art.txt(self, game.title, title_x, ty + 36, 24, Color("#444455"), -1)
 	if not gid.begins_with("p_"):   # play-together games have winners, not a score
 		Art.txt(self, "⭐ %d" % game.score, vw - 96, ty + 36, 24, Color("#444455"), 1)
 	if not game.no_timer:
-		var k = clamp(game.time / 45.0, 0.0, 1.0)
-		Art.rr(self, vw * 0.5 - 150, ty + 27, 300, 18, 9, Color("#e3e6ee"))
-		Art.rr(self, vw * 0.5 - 150, ty + 27, max(18.0, 300.0 * k), 18, 9, Color("#6bcb77") if game.time > 10.0 else Color("#ff6b6b"))
+		var k = clampf(game.time / start_time, 0.0, 1.0)
+		var width = 260.0
+		var x = maxf((vw - width) * 0.5, title_x + Art.txt_w(game.title, 24) + 24.0)
+		Art.rr(self, x, ty + 27, width, 18, 9, Color("#e3e6ee"))
+		if k > 0.0:
+			Art.meter_fill(self, x, ty + 27, width * k, 18, Color("#6bcb77") if k > 0.22 else Color("#ff6b6b"))
 	var q = _quit_btn()
 	Art.rr(self, q.x, q.y, q.w, q.h, 16, Color("#ff6b6b"))
 	var qc = Vector2(q.x + q.w * 0.5, q.y + q.h * 0.5)

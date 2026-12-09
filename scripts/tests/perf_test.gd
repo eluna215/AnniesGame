@@ -34,7 +34,7 @@ func run(_a: String) -> void:
 	await _wait(0.5)
 	await _measure("a mini game")
 	print("FLOW DONE")
-	get_tree().quit()
+	main.quit_game()
 
 
 func _measure(what: String) -> void:

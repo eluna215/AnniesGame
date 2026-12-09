@@ -125,7 +125,9 @@ func _process(dt: float) -> void:
 		else:
 			dir = int(sign(dx))
 	if dir != 0:
-		px = clamp(px + dir * 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt, 70.0, W - 60.0)
+		var step = 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt
+		var destination = target if target != null else px + dir * step
+		px = clampf(move_toward(px, destination, step), 70.0, W - 60.0)
 		face = dir
 		walk += dt * 10.0
 	else:
@@ -147,6 +149,7 @@ func _process(dt: float) -> void:
 		pet.position = Vector2(pet_x, FY + 44)
 
 	for n in shoppers:
+		n.a.visible = n.x >= cam - 150.0 and n.x <= cam + vw + 150.0
 		if n.wait > 0.0:
 			n.wait -= dt
 			n.a.pose(0.0, n.a.face)

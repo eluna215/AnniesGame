@@ -4,6 +4,8 @@ extends Node2D
 const Art = preload("res://scripts/draw/art.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
+const TinyDoors = preload("res://scripts/draw/tiny_doors.gd")
+const TownEasterEggs = preload("res://scripts/world/town_easter_eggs.gd")
 
 const NPC_NAMES := ["Mimi", "Otto", "Pip", "Juno", "Bea", "Leo", "Nori", "Zed"]
 const DAY_LINES := [
@@ -18,6 +20,7 @@ var sky: Node2D
 var far: Node2D
 var world: Node2D
 var bld: Node2D
+var bug: Node2D
 var acts: Node2D
 var lights: Node2D
 var over: Node2D
@@ -25,6 +28,7 @@ var player: Node2D
 var pet: Node2D
 var ghosts_c: Node2D
 var disco: Node2D
+var easter_eggs: Node2D
 var ghosts := []
 var dance_x := 0.0
 var npcs := []
@@ -44,12 +48,18 @@ var cam := 0.0
 var near = null
 var title_mode := true
 var pals := {}         # friends playing together: peer id -> {a: Actor, x, walk}
-var _bug_key := ""
+var _home_type := ""
+var _district := 0
 var bug_pop := 0.0    # little celebration after finding the caterpillar
 var vw := 960.0
 var t := 0.0
 var cer = null         # the ribbon-cutting party while a new part of town is being opened
 var hop := 0.0         # how high the player is jumping for joy
+var _tiny_doors: Dictionary[String, Node2D] = {}
+var _active_door := ""
+var _door_age := 0.0
+var _door_reduced := false
+var _door_completed := false
 
 
 func _canvas(parent: Node, f: Callable) -> Node2D:
@@ -88,6 +98,16 @@ func _ready() -> void:
 	world.add_child(lights)
 	for k in _chunks():
 		_canvas(lights, _draw_lights.bind(k))
+	for id in G.TINY_DOORS:
+		var spec: Dictionary = G.TINY_DOORS[id]
+		var place := G.place(spec.place)
+		var node := _canvas(world, _draw_tiny_door.bind(id))
+		node.position = Vector2(place.x + spec.offset, G.GY)
+		node.set_meta("level", place.lvl)
+		node.hide()
+		_tiny_doors[id] = node
+	easter_eggs = TownEasterEggs.new()
+	world.add_child(easter_eggs)
 	acts = Node2D.new()
 	world.add_child(acts)
 	for i in NPC_NAMES.size():
@@ -126,9 +146,12 @@ func refresh_all() -> void:
 	pet.data = G.my_pet()
 	pet.visible = not pet.data.is_empty()
 	pet.refresh()
-	_redraw_bld()
-	for c in lights.get_children():
-		c.queue_redraw()
+	if _home_type != G.save.home.type or _district != G.save.cityLevel:
+		_home_type = G.save.home.type
+		_district = G.save.cityLevel
+		_redraw_bld()
+		for c in lights.get_children():
+			c.queue_redraw()
 
 
 func _process(dt: float) -> void:
@@ -151,6 +174,7 @@ func _process(dt: float) -> void:
 		if dir != 0:
 			target = null
 			enter = null
+			easter_eggs.leave_bench()
 		elif target != null and controlling:
 			var dx = target - px
 			if abs(dx) < 6.0:
@@ -162,7 +186,9 @@ func _process(dt: float) -> void:
 			else:
 				dir = int(sign(dx))
 		if dir != 0:
-			px = clamp(px + dir * 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt, 60.0, G.max_x())
+			var step = 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt
+			var destination = target if target != null else px + dir * step
+			px = clampf(move_toward(px, destination, step), 60.0, G.max_x())
 			face = dir
 			walk += dt * 10.0
 			# walking off the left end of the street opens the town map
@@ -176,8 +202,14 @@ func _process(dt: float) -> void:
 			walk = 0.0
 		cam = clamp(px - vw * 0.5, 0.0, max(0.0, G.world_w - vw))
 
+	var can_use_eggs: bool = controlling and cer == null
+	if not can_use_eggs and easter_eggs.going_to_bench:
+		target = null
+	easter_eggs.visible = not title_mode
+	easter_eggs.tick(dt, px, can_use_eggs)
 	player.visible = not title_mode
-	player.position = Vector2(px, G.GY + 32 - hop)
+	player.seated = easter_eggs.sitting
+	player.position = Vector2(px, G.GY - 16 if player.seated else G.GY + 32 - hop)
 	player.pose(walk, face)
 
 	# the pet trots along behind
@@ -199,6 +231,7 @@ func _process(dt: float) -> void:
 
 	var party = G.is_night()
 	for n in npcs:
+		n.a.visible = _in_view(n.x, 150.0)
 		if n.get("busy", false):
 			continue   # at the ribbon cutting
 		if n.say_t > 0.0:
@@ -254,11 +287,10 @@ func _process(dt: float) -> void:
 			p.a.pose(0.0, f.face)
 		p.a.position = Vector2(p.x, G.GY + 28)
 	bug_pop = max(0.0, bug_pop - dt)
-	# the caterpillar is part of the street picture, so redraw the street when it moves or is found
-	var bk = "%s|%s|%s" % [G.save.get("bug", {}).get("day", 0), G.save.get("bug", {}).get("found", true), G.save.get("bug", {}).get("x", 0)]
-	if bk != _bug_key:
-		_bug_key = bk
-		_redraw_bld()
+	bug.visible = not title_mode and G.bug_hiding()
+	if bug.visible:
+		bug.position = Vector2(G.save.bug.x, G.save.bug.y)
+	_update_tiny_doors(dt)
 
 	for c in cars:
 		c.x += c.dir * c.speed * dt
@@ -316,7 +348,7 @@ func _process(dt: float) -> void:
 				g.x = G.world_w + 100.0
 		ghosts_c.modulate = Color(1, 1, 1, gn)
 		ghosts_c.queue_redraw()
-	disco.visible = night > 0.3
+	disco.visible = night > 0.3 and _in_view(dance_x, 240.0)
 	if disco.visible:
 		disco.modulate = Color(1, 1, 1, clamp(night * 1.4, 0.0, 1.0))
 		disco.queue_redraw()
@@ -324,6 +356,10 @@ func _process(dt: float) -> void:
 	far.position.x = -cam * 0.25
 	sky.queue_redraw()
 	over.queue_redraw()
+
+
+func _in_view(x: float, margin: float) -> bool:
+	return x >= cam - margin and x <= cam + vw + margin
 
 
 # ----------------------------------------------------------------- input
@@ -349,6 +385,24 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func tap(wx: float, y: float) -> void:
 	var gy = G.GY
+	var point := Vector2(wx, y)
+	easter_eggs.set_reduced_motion(main.ui.reduced_motion())
+	if easter_eggs.bench_hit(point):
+		enter = null
+		if easter_eggs.sitting or easter_eggs.going_to_bench:
+			easter_eggs.leave_bench()
+			target = null
+		else:
+			easter_eggs.going_to_bench = true
+			target = easter_eggs.bench.x
+		return
+	easter_eggs.leave_bench()
+	if easter_eggs.tap(point):
+		target = null
+		enter = null
+		return
+	if _tap_tiny_door(point):
+		return
 	if G.bug_hiding() and abs(wx - G.save.bug.x) < 34.0 and abs(y - (G.save.bug.y - 5.0)) < 34.0:
 		bug_pop = 1.6
 		G.find_bug()
@@ -369,7 +423,7 @@ func tap(wx: float, y: float) -> void:
 		main.ui.map_screen()
 		return
 	if abs(wx - G.sign_x) < 130.0 and y > gy - 150.0 and y < gy + 10.0:
-		G.say("✈️ New cities to visit are coming soon!")
+		main.ui.map_screen()
 		return
 	for b in G.places:
 		var d = G.place_dims(b)
@@ -384,6 +438,51 @@ func tap(wx: float, y: float) -> void:
 	enter = null
 
 
+func _tap_tiny_door(point: Vector2) -> bool:
+	for id in _tiny_doors:
+		var door: Node2D = _tiny_doors[id]
+		if not door.visible or not TinyDoors.HIT_BOX.has_point(point - door.position):
+			continue
+		if _active_door == id:
+			return true
+		if _active_door != "":
+			_tiny_doors[_active_door].queue_redraw()
+		_active_door = id
+		_door_age = 0.0
+		_door_reduced = main.ui.reduced_motion()
+		target = null
+		enter = null
+		Snd.sfx("door_" + id)
+		var found := G.collect_door_sticker(id)
+		_door_completed = found and G.has_all_door_stickers()
+		if _door_completed:
+			Snd.sfx("doors_complete")
+			G.say("All three tiny doors found! Bonus sticker in your scrapbook.")
+		elif found:
+			G.say("New scrapbook sticker: %s" % G.TINY_DOORS[id].name)
+		door.queue_redraw()
+		return true
+	return false
+
+
+func _update_tiny_doors(dt: float) -> void:
+	for door in _tiny_doors.values():
+		door.visible = not title_mode and G.save.cityLevel >= door.get_meta("level")
+	if _active_door == "":
+		return
+	_door_age += dt
+	if not _door_reduced or _door_age >= TinyDoors.DURATION or title_mode:
+		_tiny_doors[_active_door].queue_redraw()
+	if _door_age >= TinyDoors.DURATION or title_mode:
+		_active_door = ""
+
+
+func _draw_tiny_door(ci: CanvasItem, id: String) -> void:
+	TinyDoors.draw_door(ci, id, _door_age if id == _active_door else -1.0, _door_reduced)
+	if id == _active_door and _door_completed:
+		TinyDoors.draw_celebration(ci, _door_age, _door_reduced)
+
+
 func talk(n: Dictionary) -> void:
 	var night = G.daylight() < 0.3
 	n.say = (NIGHT_LINES if night else DAY_LINES).pick_random()
@@ -392,10 +491,9 @@ func talk(n: Dictionary) -> void:
 	G.event("talk")
 	if G.save.gifts.get(n.i, 0) != G.save.day:
 		G.save.gifts[n.i] = G.save.day
-		n.say = "Hi, I'm %s! Here, have a coin!" % n.name
+		n.say = "Hi, I'm %s! These are for you." % n.name
 		G.add_coins(5)
-		G.say("+5 🪙 from %s" % n.name)
-		Snd.sfx("coin")
+		main.ui.show_gift(n.a, 5, n.name)
 
 
 # --------------------------------------------------------------- drawing
@@ -465,6 +563,10 @@ func _make_bld() -> void:
 		bld.add_child(l)
 		for k in _chunks():
 			_canvas(l, layer.bind(k))
+	# Lamps and trees can hide part of the caterpillar. Its daily move is just a transform.
+	bug = _canvas(bld, func(ci): Art.caterpillar(ci, 0.0, 0.0, 0.0, 0.3))
+	bld.move_child(bug, 1)
+	bug.hide()
 
 
 func _redraw_bld() -> void:
@@ -477,10 +579,6 @@ func _draw_bld(ci: CanvasItem, k: int) -> void:
 	for b in G.places:
 		if _chunk(b.x) == k:
 			Art.draw_place(ci, b, G.place_locked(b))
-	# today's caterpillar: small, still, and drawn before the pavement, lamps and trees,
-	# so those can cover part of it. People always walk in front of it.
-	if not title_mode and G.bug_hiding() and _chunk(G.save.bug.x) == k:
-		Art.caterpillar(ci, G.save.bug.x, G.save.bug.y, 0.0, 0.3)
 
 
 func _draw_street(ci: CanvasItem, k: int) -> void:
@@ -527,7 +625,7 @@ func _draw_street(ci: CanvasItem, k: int) -> void:
 			Art.sign_board(ci, gx, gy - 118, "%s %s ➡" % [d.icon, d.name])
 	if _chunk(G.sign_x) == k:
 		Art.rr(ci, G.sign_x - 4, gy - 110, 8, 114, 3, Color("#8d6748"))
-		Art.sign_board(ci, G.sign_x, gy - 118, "✈️ New cities coming soon!")
+		Art.sign_board(ci, G.sign_x, gy - 118, "🗺️ Town Map")
 
 
 ## Window and lamp glow at night, in stretches like the buildings (see CHUNK).
@@ -545,7 +643,8 @@ func _draw_lights(ci: CanvasItem, k: int) -> void:
 
 func _draw_ghosts(ci: CanvasItem) -> void:
 	for g in ghosts:
-		Art.draw_ghost(ci, g.x, g.y + sin(t * 1.5 + g.ph) * 14.0, g.s, 1.0, sign(g.v))
+		if _in_view(g.x, 100.0):
+			Art.draw_ghost(ci, g.x, g.y + sin(t * 1.5 + g.ph) * 14.0, g.s, 1.0, sign(g.v))
 
 
 func _draw_disco(ci: CanvasItem) -> void:
@@ -594,7 +693,7 @@ func _draw_over(ci: CanvasItem) -> void:
 		Art.circ(ci, px + 44, G.GY - 150, 24, Color.WHITE)
 		Art.circ(ci, px + 26, G.GY - 122, 7, Color.WHITE)
 		Art.txt(ci, G.NEED_ICON[low], px + 44, G.GY - 150, 24, Color.WHITE)
-	if near != null and near.has("id") and not G.modal:
+	if near != null and near.has("id") and not G.modal and not easter_eggs.sitting:
 		var y = G.GY - 178.0 + sin(t * 5.0) * 6.0
 		Art.polyf(ci, [near.x - 16, y, near.x + 16, y, near.x, y + 20], Color("#ffd93d"))
 	for n in npcs:

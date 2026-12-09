@@ -3,7 +3,9 @@ extends "res://scripts/tests/test_base.gd"
 ## and profiles. Each note below says which copies to start, and with which switch.
 
 func run(a: String) -> void:
-	if a == "--proftest":
+	if a.begins_with("--save-transfer="):
+		_save_transfer(a.trim_prefix("--save-transfer="))
+	elif a == "--proftest":
 		_prof_test()
 	elif a.begins_with("--partyhost="):
 		_party_test(true, a.substr(12))
@@ -106,10 +108,20 @@ func _party_test(is_host: bool, arg: String) -> void:
 		Party.invite(g)
 		_check("%s: asked the friends to play" % who, Party.phase == "inviting" and main.ui._screen == "party")
 	else:
-		var code = FileAccess.get_file_as_string("user://mp_code.txt")
+		var code = ""
 		for a in main._args():
 			if a.begins_with("--code="):
 				code = a.substr(7)
+		for attempt in 40:
+			if code != "":
+				break
+			if FileAccess.file_exists("user://mp_code.txt"):
+				code = FileAccess.get_file_as_string("user://mp_code.txt").strip_edges()
+			await _wait(0.2)
+		if code == "":
+			_check("friend: waited for the host's room code", false)
+			main.quit_game(1)
+			return
 		Net.join(code)
 	var waited = 0.0
 	while Party.phase != "playing" and waited < 60.0:
@@ -119,6 +131,9 @@ func _party_test(is_host: bool, arg: String) -> void:
 		g = main.mini.gid
 	_check("%s: the game started for everyone who said yes (%d players)" % [who, Party.sess.get("players", []).size()], Party.phase == "playing" and main.scene == "mini" and main.mini.gid == g)
 	var game = main.mini.game
+	if game == null:
+		main.quit_game(1)
+		return
 	var coins = G.save.coins
 	waited = 0.0
 	_party_idle = arg.contains("idle")
@@ -142,7 +157,7 @@ func _party_test(is_host: bool, arg: String) -> void:
 		_check("%s: the game closed cleanly when the friend left (\"%s\")" % [who, game.end_text], main.mini.done and Party.phase == "" and G.modal and (not is_host or game.end_text.contains("left")))
 		print("FLOW DONE")
 		await _wait(1.0)
-		get_tree().quit()
+		main.quit_game(1 if failures > 0 else 0)
 		return
 	while not main.mini.done and waited < 110.0:
 		_party_bot(game)
@@ -173,7 +188,7 @@ func _party_test(is_host: bool, arg: String) -> void:
 			_check("%s: a car finished 3 laps and won (finish order %s)" % [who, str(game.s.fin)], game.s.win in [0, 1] and game.s.fin.size() >= 1 and game.s.cars[game.s.win][3] >= 3.0 * TAU)
 	print("FLOW DONE")
 	await _wait(1.0)
-	get_tree().quit()
+	main.quit_game(1 if failures > 0 else 0)
 
 
 func _prof_wait() -> void:
@@ -182,6 +197,57 @@ func _prof_wait() -> void:
 	while Prof.busy and w < 20.0:
 		await _wait(0.1)
 		w += 0.1
+
+
+## Upload a browser fixture, then open it from a separate native process.
+func _save_transfer(arg: String) -> void:
+	G.no_save = true
+	Net.server = _test_server()
+	var args = arg.split(",", false)
+	if args.size() != 2 or args[0] not in ["upload", "load"] or not Net.server_url().begins_with("ws://127.0.0.1:"):
+		_check("save transfer uses an isolated local relay", false)
+		main.quit_game(1)
+		return
+	var name = args[1]
+	for letter in name:
+		if letter < "A" or letter > "Z":
+			_check("save transfer test name contains only uppercase letters", false)
+			main.quit_game(1)
+			return
+	if args[0] == "upload":
+		_demo_save()
+		G.save.coins = 1037
+		G.save.cityLevel = 2
+		G.save.owned["hat:bow"] = true
+		G.scrap_add({"k": "paint", "n": "Transfer test", "f": "#ffd93d", "s": PackedByteArray()})
+		main.ui.prof_new = true
+	else:
+		G.use_save(G.new_save())
+		main.ui.prof_new = false
+	main.ui.profile_screen()
+	for key in name + "5702":
+		main.ui._prof_key(key)
+	main.ui._prof_go()
+	await _prof_wait()
+	_check("save transfer profile opened", Prof.who == name)
+	if args[0] == "load":
+		_check("coins, character, pet, furniture, clothing, district and scrapbook transferred", _transfer_fixture_restored())
+		G.save_path = "user://%s-transfer-test.dat" % name
+		G.no_save = false
+		var written = G.save_game(false)
+		G.no_save = true
+		G.use_save(G.new_save())
+		G.load_game()
+		_check("transferred progress reopens from a native local save", written and _transfer_fixture_restored())
+	print("FLOW DONE")
+	main.quit_game(1 if failures > 0 else 0)
+
+
+func _transfer_fixture_restored() -> bool:
+	return (G.save.coins == 1037 and G.me().get("name") == "Annie" and G.my_pet().get("name") == "Biscuit"
+		and G.save.cityLevel == 2 and G.save.owned.has("hat:bow")
+		and G.save.home.items.any(func(it): return it.id == "sofa" and it.x == 560.0)
+		and G.scrap().size() == 1 and G.scrap()[0].n == "Transfer test")
 
 
 # Profile test: start a test server with --relay=24899 first, then run with --proftest.
@@ -222,8 +288,10 @@ func _prof_test() -> void:
 	G.save.erase("pad")
 	Prof.mark()
 	Prof.push()
-	await _prof_wait()
+	G.save.coins = 889
+	Prof.mark()
 	Prof.sign_out()
+	_check("profile: switching waits for the most recent progress to sync", Prof.switching and G.save.coins == 889)
 	await _prof_wait()
 	_check("profile: closing a profile leaves a fresh game for the next player", G.save.chars.is_empty())
 	G.save.coins = 5
@@ -238,9 +306,19 @@ func _prof_test() -> void:
 	_check("profile: a profile that does not exist is refused", Prof.who == "")
 	Prof.sign_in(nm, "1234")
 	await _prof_wait()
-	_check("profile: opening it brings the saved game back (%d coins)" % G.save.coins, Prof.who == nm and G.save.coins == 888 and G.save.chars.size() == 2)
+	_check("profile: opening it brings the saved game back (%d coins)" % G.save.coins, Prof.who == nm and G.save.coins == 889 and G.save.chars.size() == 2)
+	var test_server = Net.server
+	Net.server = "127.0.0.1:1"
+	G.save.coins = 890
+	Prof.mark()
+	Prof.sign_out()
+	await _prof_wait()
+	_check("profile: a failed upload leaves the current game open", Prof.who == nm and Prof.dirty
+		and not Prof.switching and Prof.msg != "" and G.save.coins == 890)
+	Net.server = test_server
 	# five wrong tries lock the profile, even for the right number
 	Prof.sign_out()
+	await _prof_wait()
 	for i in 5:
 		Prof.sign_in(nm, "0000")
 		await _prof_wait()
@@ -248,7 +326,7 @@ func _prof_test() -> void:
 	await _prof_wait()
 	_check("profile: five wrong tries lock the profile for a while", Prof.who == "" and Prof.msg == Prof.WHY["locked"])
 	print("FLOW DONE")
-	get_tree().quit()
+	main.quit_game(1 if failures > 0 else 0)
 
 
 ## Host side of the speed check: every ping from the friend is answered at once.
@@ -301,7 +379,7 @@ func _mp_host(net: bool = false) -> void:
 			break
 	_check("host: a wrong code is not let in", Net.friends.is_empty())
 	print("FLOW DONE")
-	get_tree().quit()
+	main.quit_game(1 if failures > 0 else 0)
 
 
 ## Sends 20 small messages to the host, the way game moves are sent, and times the answers.
@@ -366,4 +444,4 @@ func _mp_join(bad: bool, net: bool = false) -> void:
 		Net.leave()
 		await _wait(0.5)
 	print("FLOW DONE")
-	get_tree().quit()
+	main.quit_game(1 if failures > 0 else 0)

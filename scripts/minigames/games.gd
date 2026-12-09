@@ -1,8 +1,12 @@
 extends RefCounted
+
 ## All the mini games. Each one is a small class with init / update / draw / down / move / up.
 ## To add a new one: write a class that extends Game and add it to make().
 
 const Art = preload("res://scripts/draw/art.gd")
+
+## Each real second uses two seconds of a timed game's clock.
+const CLOCK_SPEED := 2.0
 
 
 static func make(id: String):

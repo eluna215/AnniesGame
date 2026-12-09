@@ -25,6 +25,7 @@ func _flow() -> void:
 	_check("first time: the how-to-play screen appears", main.scene == "city" and G.modal and main.ui._screen == "help")
 	await _click("✖")
 	_check("in the city", main.scene == "city" and not G.modal)
+	_check("only the Downtown tiny door is available before unlocking districts", main.city._tiny_doors.downtown.visible and not main.city._tiny_doors.uptown.visible and not main.city._tiny_doors.seaside.visible and not G.collect_door_sticker("seaside"))
 
 	var x0 = main.city.px
 	var pr = InputEventMouseButton.new()
@@ -40,6 +41,12 @@ func _flow() -> void:
 	_check("holding the arrow walks right (%d px)" % int(main.city.px - x0), main.city.px > x0 + 60.0 and G.move == 0)
 
 	var b = G.place("school")
+	main.city.px = b.x - 13.0
+	main.city.tap(b.x, 250.0)
+	main.city._process(0.1)
+	main.city._process(0.1)
+	_check("a tap reaches its door even when a frame takes 100 ms", G.modal and is_equal_approx(main.city.px, b.x))
+	main.ui.close()
 	main.city.px = b.x - 380.0
 	await _wait(0.1)
 	await _click_at(Vector2(b.x - main.city.cam, 250.0 + main.city.position.y))   # above head height, so no passer-by is in the way
@@ -235,6 +242,10 @@ func _flow() -> void:
 	await _wait(0.1)
 	await _click_at(Vector2(n.x - main.city.cam, G.GY - 60.0 + main.city.position.y))
 	_check("tapping an NPC makes them talk and gift a coin", n.say_t > 0.0 and G.save.coins == c0 + 5)
+	var street_gifts: Array[Node] = main.ui._gifts.get_children()
+	_check("a street gift reveals the giver and five coins", street_gifts.size() == 1 and street_gifts[0].giver_name == n.name and street_gifts[0].coins == 5)
+	main.city.talk(n)
+	_check("greeting the same giver again does not duplicate the gift", G.save.coins == c0 + 5 and main.ui._gifts.get_child_count() == 1)
 
 	main.open_place(G.place("mall"))
 	await _wait(0.8)
@@ -308,8 +319,10 @@ func _flow() -> void:
 	main.open_place(G.place("home"))
 	await _wait(0.8)
 	_check("went inside home, where the scrapbook is", main.scene == "home" and _find_btn(main.ui.root, "Scrapbook") != null)
+	await _living_room()
 	await _click("Decorate")
 	_check("decorate mode on", main.home.edit and main.ui.tray.visible)
+	_check("play props are out of the way while decorating", not main.home._cushion.visible and not main.home._toy.visible)
 	main.home.toggle_item("plant")
 	_check("placed the plant", main.home.is_placed("plant"))
 	var it = G.save.home.items[0]
@@ -340,6 +353,12 @@ func _flow() -> void:
 
 	await _click("Map")
 	_check("map button opens the town map", G.modal and main.ui._screen == "map")
+	await _click("Door clues  3")
+	_check("the map clues list unfound doors by district", main.ui._screen == "map_door_clues" and main.ui._unfound_door_clues().size() == 3)
+	var clue_labels: Array[Node] = main.ui.modal.find_children("*", "Label", true, false)
+	var locked_clues := clue_labels.filter(func(n): return n.is_visible_in_tree() and n.text == "Locked")
+	_check("Uptown and Seaside clues show those districts are locked", locked_clues.size() == 2)
+	await _click("Back to map")
 	await _click("Restaurant")
 	await _wait(0.8)
 	_check("map travel to the restaurant", not G.modal and abs(main.city.px - G.place("cafe").x) < 5.0)
@@ -356,9 +375,12 @@ func _flow() -> void:
 	c0 = G.save.coins
 	await _click("Say hi")
 	_check("neighbor talks and gives a visiting gift", main.home.host_say_t > 0.0 and G.save.coins == c0 + 10)
+	var house_gifts: Array[Node] = main.ui._gifts.get_children()
+	_check("a house gift reveals the giver and ten coins", house_gifts.size() == 1 and house_gifts[0].giver_name == "Mimi" and house_gifts[0].coins == 10)
 	await _click("Town")
 	await _wait(0.8)
 	_check("left the neighbor's house at their door", main.scene == "city" and abs(main.city.px - G.place("house1").x) < 5.0)
+	_check("leaving a house dismisses its gift animation", main.ui._gifts.get_child_count() == 0)
 
 	G.save["goals"] = {"day": G.save.day, "list": [{"id": "talk", "need": 1, "have": 0, "done": false}]}
 	c0 = G.save.coins
@@ -369,6 +391,7 @@ func _flow() -> void:
 	await _click("✖")
 
 	G.save.clock = 22.0 * 60.0
+	main.city.px = G.place("dance").x
 	await _wait(0.4)
 	_check("night life: ghosts and disco lights come out", main.city.ghosts_c.visible and main.city.disco.visible)
 	main.ui.place_menu(G.place("dance"))
@@ -397,7 +420,8 @@ func _flow() -> void:
 	await _click("Start")
 	_check("dance beat starts on Easy with three pads", main.scene == "mini" and main.mini.gid == "rhythm" and main.mini.game.lanes == 3)
 	var hit_note = null
-	for i in 200:
+	var until = main.mini.game.t + 4.0
+	while main.mini.game.t < until and not main.mini.done:
 		for nt in main.mini.game.notes:
 			if nt.hit == 0.0 and abs(nt.y - main.mini.game.HIT_Y) < 20.0:
 				hit_note = nt
@@ -454,7 +478,8 @@ func _flow() -> void:
 
 	c0 = G.save.coins
 	await _click("🪙 ")
-	_check("the coin screen has no ad button", _find_btn(main.ui.modal, "Watch") == null and _find_btn(main.ui.modal, "Buy coins") != null)
+	_check("the coin screen links to goals without ads or purchases", _find_btn(main.ui.modal, "Watch") == null
+		and _find_btn(main.ui.modal, "Buy coins") == null and _find_btn(main.ui.modal, "See daily goals") != null)
 	await _click("✖")
 
 	G.save.coins = G.DISTRICTS[2].cost + 100
@@ -497,17 +522,38 @@ func _flow() -> void:
 	await _wait(0.1)
 	_check("the beach offers fishing", _find_btn(main.ui.modal, "fishing") != null)
 	await _click("✖")
+	await _town_easter_eggs()
+	await _tiny_doors()
 
 	# saving and loading really works (uses a throwaway file, never the real save)
 	G.no_save = false
 	G.save_path = "user://flow_test_save.dat"
 	G.save.coins = 321
 	G.save_game()
+	G.save.coins = 400
+	G.save_game()
 	G.save.coins = 1
 	G.save.chars.clear()
 	G.load_game()
-	_check("save and load brings everything back", G.save.coins == 321 and G.save.chars.size() == 2 and G.save.cityLevel == 3 and G.me().name == "Annie")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	_check("save and load brings everything back", G.save.coins == 400 and G.save.chars.size() == 2 and G.save.cityLevel == 3 and G.me().name == "Annie")
+	_check("all three tiny door stickers reopen from the save", G.save.door_stickers.size() == 3 and G.TINY_DOORS.keys().all(G.has_door_sticker))
+	_check("a save with three stickers automatically has the bonus", G.has_all_door_stickers())
+	_check("all three town stickers reopen from the save", G.save.town_stickers.size() == 3 and G.TOWN_STICKERS.keys().all(G.has_town_sticker))
+	var truncated = FileAccess.open(G.save_path, FileAccess.WRITE)
+	truncated.store_32(2400)
+	truncated.close()
+	G.load_game()
+	_check("a truncated save restores the previous save", G.save.coins == 321 and G.me().name == "Annie")
+	for path in [G.save_path, G.save_path + ".bak"]:
+		DirAccess.remove_absolute(path)
+	var legacy = FileAccess.open(G.save_path, FileAccess.WRITE)
+	var complete = G.save
+	legacy.store_var({"chars": complete.chars, "coins": 75})
+	legacy.close()
+	G.load_game()
+	_check("older saves load with defaults for fields added later", G.save.coins == 75 and G.me().name == "Annie" and G.save.home.type == "apartment")
+	G.use_save(complete)
+	DirAccess.remove_absolute(G.save_path)
 	G.no_save = true
 	main.refresh_all()
 
@@ -549,11 +595,150 @@ func _flow() -> void:
 	main.ui.cr_name.text = "Zoe"
 	await _click("✔ Done")
 	_check("made a third character and switched to it", G.save.chars.size() == 3 and G.me().name == "Zoe" and main.scene == "city")
+	main.ui.char_select(true)
+	await _wait(0.1)
+	await _click("Title screen")
+	_check("can return to the title and keep all characters", main.scene == "title" and G.save.chars.size() == 3)
 	print("FLOW DONE")
-	get_tree().quit()
+	main.quit_game(1 if failures > 0 else 0)
 
 
 ## The library: the what-comes-next game and the books to read.
+func _town_easter_eggs() -> void:
+	var eggs = main.city.easter_eggs
+	var art_pages := G.scrap().size()
+	var clock: float = G.save.clock
+	G.save.clock = 12.0 * 60.0
+	main.city.px = G.place("library").x
+	await _wait(0.08)
+	await _click_at(main.city.world.to_global(eggs.return_slot))
+	_check("the return slot waits for night", eggs.show_age < 0.0 and not G.modal)
+	_check("tapping the return slot during the day earns no sticker", not G.has_town_sticker("shadow_show"))
+	G.save.clock = 21.0 * 60.0
+	await _click_at(main.city.world.to_global(eggs.return_slot))
+	_check("tapping the return slot after 8 PM starts the shadow show", eggs.show_age >= 0.0)
+	_check("the shadow show earns its town sticker", G.has_town_sticker("shadow_show"))
+	G.save.clock = clock
+
+	main.city.px = G.place("park").x
+	await _wait(0.08)
+	await _click_at(main.city.world.to_global(eggs.bench))
+	await _wait(0.5)
+	_check("the player walks to the bench and sits before the parade", eggs.sitting and main.city.player.seated and eggs.parade_age < 0.0)
+	_check("sitting down alone earns no town sticker", not G.has_town_sticker("duck_parade"))
+	await _click_at(main.city.world.to_global(eggs.bench))
+	_check("tapping the bench again lets the player get up", not eggs.sitting)
+	await _click_at(main.city.world.to_global(eggs.bench))
+	await _wait(2.65)
+	_check("waiting on the bench starts the duck parade", eggs.sitting and eggs.parade_age >= 0.0)
+	_check("the duck parade earns its town sticker", G.has_town_sticker("duck_parade"))
+	await _click_at(main.city.world.to_global(eggs.bench))
+
+	main.city.px = G.place("beach").x
+	await _wait(0.08)
+	for i in [2, 2, 0]:
+		await _click_at(main.city.world.to_global(eggs.beach + Vector2(eggs.SHELL_X[i], 0)))
+	_check("repeating a shell plays a note without finishing the song", eggs.played_shells.size() == 2 and eggs.crab_age < 0.0)
+	_check("an unfinished shell song earns no sticker", not G.has_town_sticker("shell_song"))
+	await _click_at(main.city.world.to_global(eggs.beach + Vector2(eggs.SHELL_X[1], 0)))
+	_check("the third different shell calls the hermit crab", eggs.crab_age >= 0.0)
+	_check("completing the shell song earns its town sticker", G.has_town_sticker("shell_song"))
+	await _wait(2.2)
+	_check("the shells reset so the song can be played again", eggs.played_shells.is_empty() and eggs.crab_age < 0.0)
+	_check("town stickers are unique and leave art pages intact", not G.collect_town_sticker("shell_song") and G.save.town_stickers.size() == 3 and G.scrap().size() == art_pages)
+	main.ui.scrapbook()
+	await _wait(0.22)
+	await _click("Town stickers  3 / 3")
+	_check("Town stickers open from the scrapbook", _find_btn(main.ui.modal, "Back to scrapbook") != null)
+	main.ui.close()
+
+
+func _tiny_doors() -> void:
+	var drawing_pages := G.scrap().size()
+	for id in ["seaside", "downtown", "uptown"]:
+		var door: Node2D = main.city._tiny_doors[id]
+		main.city.px = door.position.x - 100.0
+		await _wait(0.08)
+		await _click_at(door.to_global(Vector2(0, -25)))
+		_check("a found door is removed from the map clues", id not in main.ui._unfound_door_clues())
+		_check("%s door opens and awards its sticker" % id, main.city._active_door == id and G.has_door_sticker(id))
+		var finished: bool = id == "uptown"
+		_check("the bonus and celebration match completion after %s" % id, G.has_all_door_stickers() == finished and main.city._door_completed == finished)
+		await _click_at(door.to_global(Vector2(0, -25)))
+	main.city._update_tiny_doors(3.0)
+	await _click_at(main.city._tiny_doors.uptown.to_global(Vector2(0, -25)))
+	_check("replaying a door leaves the bonus earned without another celebration", G.has_all_door_stickers() and main.city._active_door == "uptown" and not main.city._door_completed)
+	_check("repeat door taps preserve exactly three stickers and all art pages", G.save.door_stickers.size() == 3 and not G.collect_door_sticker("downtown") and G.scrap().size() == drawing_pages)
+	main.ui.scrapbook()
+	await _wait(0.22)
+	await _click("Tiny door stickers  3 / 3")
+	await _wait(0.22)
+	_check("the sticker collection can be opened from the scrapbook", _find_btn(main.ui.modal, "Back to scrapbook") != null)
+	main.ui.map_screen()
+	await _wait(0.22)
+	_check("the map hides Door clues when the set is complete", _find_btn(main.ui.modal, "Door clues") == null)
+	main.ui.close()
+
+
+func _living_room() -> void:
+	var home = main.home
+	var lamp = G.new_save().home.items[1]
+	G.save.home.items.append(lamp)
+	_check("a visiting pet is available before adopting", home.pet.visible and (not G.my_pet().is_empty() or home._visiting_pet))
+	var lamp_shade: Vector2 = home.world.to_global(Vector2(lamp.x, home.FY - 131))
+	await _click_at(lamp_shade)
+	_check("the light switches on when the lamp is tapped", home._lamp_on)
+	await _click_at(lamp_shade)
+	_check("a second tap switches the light off", not home._lamp_on)
+
+	await _click_at(home.world.to_global(home.CUSHION_POS - Vector2(0, 25)))
+	await _wait(0.08)
+	_check("tapping the cushion squashes it", home._cushion.scale.y < 0.9)
+	await _wait(0.44)
+	_check("the cushion settles back into shape", home._cushion.scale.is_equal_approx(Vector2.ONE))
+
+	await _click_at(home.world.to_global(home.CURTAIN_RECT.get_center()))
+	await _wait(0.34)
+	_check("tapping the curtains reveals the bird", home._curtain_open and is_equal_approx(home._curtain_slide, 1.0))
+	await _click_at(home.world.to_global(home.BIRD_POS))
+	await _wait(0.09)
+	_check("the bird hops when tapped and the curtains stay open", home._bird_hop > 0.0 and home._curtain_open)
+	await _click_at(home.world.to_global(home.CURTAIN_RECT.position + Vector2(15, 60)))
+	await _wait(0.34)
+	_check("the curtain edge closes the window again", not home._curtain_open and is_zero_approx(home._curtain_slide))
+	await _click_at(home.world.to_global(home.CHIME_POS + Vector2(0, 42)))
+	await _click_at(home.world.to_global(home.PINWHEEL_POS))
+	await _wait(0.09)
+	_check("the chime swings and the pinwheel spins when tapped", absf(home._chime.rotation) > 0.02 and home._pinwheel.rotation > 0.2)
+
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = home.world.to_global(home._toy.position)
+	get_viewport().push_input(down, true)
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.position = down.position + Vector2(61, 0)
+	get_viewport().push_input(move, true)
+	var pet_before: float = absf(home._toy.position.x - home.pet_x)
+	await _wait(0.28)
+	_check("the ball moves with a drag and the pet follows", home._toy_held and home._toy.position.x > home.TOY_START.x + 50.0 and absf(home._toy.position.x - home.pet_x) < pet_before - 20.0)
+	down.pressed = false
+	down.position = move.position
+	get_viewport().push_input(down, true)
+	var saw_pounce := false
+	var saw_leap := false
+	for frame in 45:
+		await _wait(0.035)
+		saw_pounce = saw_pounce or home._pounce_elapsed >= 0.0
+		saw_leap = saw_leap or home.pet.position.y < home.FY + 10.0
+		if saw_pounce and home._pounce_elapsed < 0.0:
+			break
+	_check("the pet pounces forward and leaves the floor after the drag", saw_pounce and saw_leap)
+	_check("the pet catches up after the ball is released", not home._toy_held and home._chase_time == 0.0 and absf(home._toy.position.x - home.pet_x) < 44.0)
+	G.save.home.items.erase(lamp)
+
+
 func _flow_library() -> void:
 	main.start_game("shelf")
 	await _wait(0.1)

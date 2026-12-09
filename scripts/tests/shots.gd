@@ -4,6 +4,7 @@ extends "res://scripts/tests/test_base.gd"
 ## The names are the cases in _shot() below. Handy for checking how something looks.
 
 var looks_page := 1    # which art sheet _draw_looks() draws
+const Art = preload("res://scripts/draw/art.gd")
 
 
 func run(arg: String) -> void:
@@ -12,7 +13,6 @@ func run(arg: String) -> void:
 
 ## A contact sheet of every hairstyle, hat, accessory, pet and furniture item, for checking the art.
 func _draw_looks(ci: CanvasItem) -> void:
-	const Art = preload("res://scripts/draw/art.gd")
 	ci.draw_rect(Rect2(0, 0, 2000, 2000), Color("#eef2f6"))
 	var base = G.save.chars[0].duplicate()
 	base.hat = "none"
@@ -60,6 +60,17 @@ func _shot(name: String) -> void:
 			main.start_city()
 			main.city.px = 620.0
 			main.city.talk(main.city.npcs[0])
+		"street_gift":
+			main.start_city()
+			main.city.px = G.place("library").x
+			var neighbor = main.city.npcs[0]
+			neighbor.x = main.city.px + 108.0
+			neighbor.wait = 10.0
+		"neighbor_gift":
+			main.start_city()
+			main._visit = G.NEIGHBORS.mimi
+			main._visit_place = "house1"
+			main.go("home")
 		"night":
 			main.start_city()
 			G.save.clock = 22.0 * 60.0
@@ -84,6 +95,15 @@ func _shot(name: String) -> void:
 			main.home.set_edit(true)
 		"chars":
 			main.ui.char_select(false)
+		"emoji_extra":
+			G.save.chars[0].name = "Annie " + String.chr(0x1f3fa)
+			main.ui.char_select(false)
+			if OS.has_feature("web"):
+				for attempt in 80:
+					if Art._full_emoji != null:
+						break
+					await _wait(0.1)
+				print("extra emoji loaded: ", Art._full_emoji != null and Art._full_emoji.has_char(0x1f3fa))
 		"creator":
 			main.ui.creator(-1, main.start_city)
 		"creator2":
@@ -176,6 +196,19 @@ func _shot(name: String) -> void:
 		"map":
 			main.start_city()
 			main.ui.map_screen()
+		"shadow_show", "duck_parade", "shell_song":
+			var place_id: String = {"shadow_show": "library", "duck_parade": "park", "shell_song": "beach"}[name]
+			G.save.cityLevel = 3
+			if name == "shadow_show":
+				G.save.clock = 21.0 * 60.0
+			main.start_city()
+			main.city.px = G.place(place_id).x
+		"town_stickers":
+			for id in G.TOWN_STICKERS:
+				G.save.town_stickers[id] = true
+			main.start_city()
+			main.go("home")
+			main.ui.town_stickers()
 		"jobs":
 			main.start_city()
 			main.ui.place_menu(G.place("jobs"))
@@ -505,7 +538,20 @@ func _shot(name: String) -> void:
 			main.start_city()
 			main.city.px = 70.0
 		_:
-			if name.begins_with("game_"):
+			if name == "door_bonus_album":
+				G.save.door_stickers = {"downtown": true, "uptown": true, "seaside": true}
+				main.start_city()
+				main.go("home")
+				main.ui.door_stickers()
+			elif name == "door_bonus" or (name.begins_with("door_") and G.TINY_DOORS.has(name.trim_prefix("door_"))):
+				G.save.cityLevel = 3
+				var id := name.trim_prefix("door_")
+				if name == "door_bonus":
+					G.save.door_stickers = {"downtown": true, "uptown": true}
+					id = "seaside"
+				main.start_city()
+				main.city.px = main.city._tiny_doors[id].position.x - 105.0
+			elif name.begins_with("game_"):
 				main.start_city()
 				main.start_game(name.substr(5))
 				wait = 2.6
@@ -526,4 +572,4 @@ func _shot(name: String) -> void:
 			tag = "_" + a.substr(6)
 	img.save_png(ProjectSettings.globalize_path("res://shots/%s%s.png" % [name, tag]))
 	print("shot saved: ", name)
-	get_tree().quit()
+	main.quit_game()

@@ -2,10 +2,12 @@ extends Node
 ## Global game data: the save file, the item catalogue and the city layout.
 
 signal changed
+signal emoji_font_changed
 signal toast(msg)
 
 const GY := 430.0                 # y of the pavement line in world space
 const SAVE_PATH := "user://save.dat"
+const SaveFile = preload("res://scripts/core/save_file.gd")
 const DAY_SECONDS := 300.0        # real seconds for one in-game day
 const MAX_CHARS := 6
 
@@ -215,6 +217,45 @@ const BUG_REWARD := 20
 const ART := [["🖌️ Paint", "Paint anything you like", "art_paint"], ["✏️ Trace", "Go over a faint picture", "art_trace"],
 	["🔢 Dot to dot", "Join the numbered dots", "art_dots"]]
 const SCRAP_MAX := 50             # pages in the scrapbook at home
+const TINY_DOORS := {
+	"downtown": {"place": "library", "offset": -101.0, "name": "Sleepy Knock", "clue": "Where stories live", "color": Color("#567eab")},
+	"uptown": {"place": "house3", "offset": 93.0, "name": "Mouse Gardener", "clue": "Near a lavender roof", "color": Color("#8c66a5")},
+	"seaside": {"place": "beach", "offset": 173.0, "name": "Shy Crab", "clue": "Where sand meets the sea", "color": Color("#ce734b")},
+}
+const TOWN_STICKERS := {
+	"shadow_show": {"name": "Library Shadow Show", "hint": "A show after dark", "background": Color("#b7acd8")},
+	"duck_parade": {"name": "Park Duck Parade", "hint": "Take a seat in the park", "background": Color("#b9dbab")},
+	"shell_song": {"name": "Seaside Shell Song", "hint": "Three shells make a song", "background": Color("#a9d9dc")},
+}
+
+
+func has_door_sticker(id: String) -> bool:
+	return save.door_stickers.get(id, false) == true
+
+
+## The bonus is earned by the set, including saves made before the bonus existed.
+func has_all_door_stickers() -> bool:
+	return TINY_DOORS.keys().all(has_door_sticker)
+
+
+func collect_door_sticker(id: String) -> bool:
+	if not TINY_DOORS.has(id) or place_locked(place(TINY_DOORS[id].place)) or has_door_sticker(id):
+		return false
+	save.door_stickers[id] = true
+	save_game()
+	return true
+
+
+func has_town_sticker(id: String) -> bool:
+	return save.town_stickers.get(id, false) == true
+
+
+func collect_town_sticker(id: String) -> bool:
+	if not TOWN_STICKERS.has(id) or has_town_sticker(id):
+		return false
+	save.town_stickers[id] = true
+	save_game()
+	return true
 
 
 ## The scrapbook: the pictures from art class that the player chose to keep, oldest first.
@@ -282,6 +323,9 @@ var sign_x := 0.0
 var save := {}
 var save_path := SAVE_PATH
 var no_save := false # used by test runs so they never touch the real save
+var local_save_loaded := false
+var _saved_bytes := PackedByteArray()
+var _save_warning := false
 var modal := false   # a menu is open
 var move := 0        # -1 / 0 / 1 from the on-screen arrows
 
@@ -475,6 +519,8 @@ func new_save() -> Dictionary:
 		"home": {"type": "apartment", "wall": "#ffe6b3", "floor": "#d19a66",
 			"items": [{"id": "bed", "x": 360.0}, {"id": "lamp", "x": 560.0}]},
 		"homes": {"apartment": true},
+		"door_stickers": {},
+		"town_stickers": {},
 		"pets": [], "activePet": 0,
 		"clock": 480.0, "day": 1, "cityLevel": 1, "jobs": 0, "gifts": {}, "sound": true,
 		"needs": {"food": 80.0, "sleep": 80.0, "fun": 80.0},
@@ -483,33 +529,99 @@ func new_save() -> Dictionary:
 
 func load_game() -> void:
 	save = new_save()
-	if FileAccess.file_exists(save_path):
-		var f = FileAccess.open(save_path, FileAccess.READ)
-		if f != null:
-			var data = f.get_var()
-			if typeof(data) == TYPE_DICTIONARY and data.has("chars"):
-				for k in data:
-					save[k] = data[k]
+	local_save_loaded = false
+	_saved_bytes.clear()
+	var backups = [FileAccess.get_file_as_bytes(save_path), FileAccess.get_file_as_bytes(save_path + ".bak")]
+	if save_path == SAVE_PATH and OS.has_feature("web"):
+		backups.push_front(SaveFile.browser_copy(save_path))
+	for bytes in backups:
+		if bytes.size() < 8 or bytes.decode_u32(0) != bytes.size() - 4:
+			continue
+		var data = _prepare_save(bytes_to_var(bytes.slice(4)))
+		if not data.is_empty():
+			save = data
+			local_save_loaded = true
+			_saved_bytes = bytes
+			return
 
 
-func save_game() -> void:
+func save_game(sync_profile := true, replace_identity := false) -> bool:
 	if no_save:
-		return
-	var f = FileAccess.open(save_path, FileAccess.WRITE)
-	if f != null:
-		f.store_var(save)
-	Prof.mark()   # a signed-in profile also keeps a copy on the server
+		return true
+	var payload = var_to_bytes(save)
+	var bytes = PackedByteArray()
+	bytes.resize(4)
+	bytes.encode_u32(0, payload.size())
+	bytes.append_array(payload)
+	if bytes != _saved_bytes or replace_identity or not FileAccess.file_exists(save_path):
+		var backup_error := OK
+		if replace_identity and FileAccess.file_exists(save_path + ".bak"):
+			backup_error = DirAccess.remove_absolute(save_path + ".bak")
+		elif not replace_identity and not _saved_bytes.is_empty():
+			backup_error = SaveFile.replace(save_path + ".bak", _saved_bytes)
+		if backup_error != OK or SaveFile.replace(save_path, bytes) != OK:
+			if not _save_warning:
+				say("This device couldn't save your game. We'll try again.")
+			_save_warning = true
+			return false
+		if save_path == SAVE_PATH and not SaveFile.remember_in_browser(save_path, bytes) and not OS.is_userfs_persistent():
+			if not _save_warning:
+				say("This browser is blocking saves. Keep this tab open to keep playing.")
+			_save_warning = true
+			return false
+		_saved_bytes = bytes
+		local_save_loaded = true
+		if sync_profile:
+			Prof.mark()
+	_save_warning = false
+	return true
 
 
 ## Replaces the whole save (used when a profile is opened). False if it is not a real save.
 func use_save(data) -> bool:
-	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("chars")) != TYPE_ARRAY:
+	var prepared = _prepare_save(data)
+	if prepared.is_empty():
 		return false
-	save = new_save()
-	for k in data:
-		save[k] = data[k]
+	save = prepared
 	changed.emit()
 	return true
+
+
+func _prepare_save(data) -> Dictionary:
+	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("chars")) != TYPE_ARRAY:
+		return {}
+	var defaults = new_save()
+	for key in defaults:
+		if not data.has(key):
+			continue
+		var expected = typeof(defaults[key])
+		var actual = typeof(data[key])
+		if expected != actual and not (expected == TYPE_FLOAT and actual == TYPE_INT):
+			return {}
+	for group in ["chars", "pets"]:
+		for entry in data.get(group, []):
+			if typeof(entry) != TYPE_DICTIONARY or typeof(entry.get("name")) != TYPE_STRING:
+				return {}
+	var house: Dictionary = data.get("home", {})
+	for key in defaults.home:
+		if house.has(key) and typeof(house[key]) != typeof(defaults.home[key]):
+			return {}
+	if not HOMES.has(house.get("type", defaults.home.type)):
+		return {}
+	for item in house.get("items", []):
+		if not item is Dictionary or not FURN.has(item.get("id")) or typeof(item.get("x")) not in [TYPE_INT, TYPE_FLOAT]:
+			return {}
+	defaults.home.merge(house, true)
+	defaults.needs.merge(data.get("needs", {}), true)
+	var merged_home: Dictionary = defaults.home
+	var merged_needs: Dictionary = defaults.needs
+	for key in ["food", "sleep", "fun"]:
+		if typeof(merged_needs[key]) not in [TYPE_INT, TYPE_FLOAT]:
+			return {}
+	defaults.merge(data, true)
+	defaults.home = merged_home
+	defaults.needs = merged_needs
+	return defaults
 
 
 func add_coins(n: int) -> void:
@@ -518,13 +630,13 @@ func add_coins(n: int) -> void:
 	changed.emit()
 
 
+## The caller saves after applying the purchase, so the charge and reward go together.
 func spend(n: int) -> bool:
 	if save.coins < n:
 		say("Not enough coins. Try a job! 💪")
 		Snd.sfx("bad")
 		return false
 	save.coins -= n
-	save_game()
 	Snd.sfx("coin")
 	changed.emit()
 	return true

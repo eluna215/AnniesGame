@@ -210,7 +210,7 @@ class Rhythm extends Games.Game:
 				flash.erase(k)
 		spawn_t -= dt
 		# stop sending notes near the end, so the last ones can still be played
-		if spawn_t <= 0.0 and time > (HIT_Y - TOP_Y) / speed + 0.4:
+		if spawn_t <= 0.0 and time > ((HIT_Y - TOP_Y) / speed + 0.4) * Games.CLOCK_SPEED:
 			var lane = randi() % lanes
 			if lane == last_lane and randf() < 0.6:
 				lane = (lane + 1 + randi() % (lanes - 1)) % lanes

@@ -9,7 +9,7 @@ extends Node
 const TYPES := {
 	"html": "text/html; charset=utf-8", "js": "application/javascript", "wasm": "application/wasm",
 	"pck": "application/octet-stream", "png": "image/png", "ico": "image/x-icon", "svg": "image/svg+xml",
-	"json": "application/json", "txt": "text/plain; charset=utf-8",
+	"json": "application/json", "txt": "text/plain; charset=utf-8", "ttf": "font/ttf",
 }
 const MAX_CONNS := 200
 const MAX_BODY := 400000
@@ -152,16 +152,34 @@ func _request(c: Dictionary, text: String) -> bool:
 	for ch in path:
 		if not SAFE.contains(ch):
 			return _reply(c, "404 Not Found", "text/plain", "not found".to_utf8_buffer(), "", false)
-	if path.contains("..") or path.contains("//") or path.contains("/."):
+	if path.contains("..") or path.contains("//") or path.contains("/.") or path.ends_with(".br"):
 		return _reply(c, "404 Not Found", "text/plain", "not found".to_utf8_buffer(), "", false)
 	var f = _file(path)
 	if f.is_empty():
 		return _reply(c, "404 Not Found", "text/plain", "not found".to_utf8_buffer(), "", false)
-	if str(head.get("if-none-match", "")) == f.tag:
-		return _reply(c, "304 Not Modified", "", PackedByteArray(), f.tag, false)
-	# big files go out squeezed (gzip) when the browser can take it: a much shorter first load
-	var zipped = f.has("gz") and str(head.get("accept-encoding", "")).contains("gzip")
-	return _reply(c, "200 OK", TYPES.get(path.get_extension(), "application/octet-stream"), f.gz if zipped else f.bytes, f.tag, first[0] == "HEAD", zipped)
+	var encoding = _pick_encoding(str(head.get("accept-encoding", "")), f)
+	var tag: String = f.tag if encoding == "" else f.tag.insert(f.tag.length() - 1, "-" + encoding)
+	if str(head.get("if-none-match", "")) == tag:
+		return _reply(c, "304 Not Modified", "", PackedByteArray(), tag, false)
+	return _reply(c, "200 OK", TYPES.get(path.get_extension(), "application/octet-stream"),
+		f.get(encoding, f.bytes), tag, first[0] == "HEAD", encoding)
+
+
+func _pick_encoding(accept: String, file: Dictionary) -> String:
+	var best := ""
+	var best_quality := 0.0
+	for value in accept.to_lower().split(","):
+		var parts = value.split(";", false, 1)
+		if parts.is_empty():
+			continue
+		var encoding = parts[0].strip_edges()
+		if encoding not in ["gzip", "br"] or not file.has(encoding):
+			continue
+		var quality = parts[1].strip_edges().trim_prefix("q=").to_float() if parts.size() > 1 else 1.0
+		if quality > 0.0 and (quality > best_quality or (quality == best_quality and encoding == "br")):
+			best = encoding
+			best_quality = quality
+	return best
 
 
 func _api(c: Dictionary) -> bool:
@@ -175,27 +193,35 @@ func _file(path: String) -> Dictionary:
 	var full = root.path_join(path.substr(1))
 	if not FileAccess.file_exists(full):
 		return {}
-	var tag = "\"%d-%d\"" % [FileAccess.get_modified_time(full), FileAccess.get_size(full)]
+	var modified = FileAccess.get_modified_time(full)
+	var brotli = full + ".br"
+	var br_time = FileAccess.get_modified_time(brotli) if path.ends_with(".wasm") and FileAccess.file_exists(brotli) else 0
+	var tag = "\"%d-%d-%d\"" % [modified, FileAccess.get_size(full), br_time]
 	if not cache.has(path) or cache[path].tag != tag:
 		var bytes = FileAccess.get_file_as_bytes(full)
 		cache[path] = {"bytes": bytes, "tag": tag}
 		if path.get_extension() in ["wasm", "js", "html", "pck"]:
 			var gz = bytes.compress(FileAccess.COMPRESSION_GZIP)
 			if gz.size() > 0 and gz.size() < bytes.size() * 0.9:
-				cache[path]["gz"] = gz
+				cache[path]["gzip"] = gz
+		if br_time >= modified and br_time > 0:
+			var packed = FileAccess.get_file_as_bytes(brotli)
+			if not packed.is_empty() and packed.size() < cache[path].get("gzip", bytes).size():
+				cache[path]["br"] = packed
 	return cache[path]
 
 
 ## Reads the game's files ahead of time, so the first visitor does not wait for the squeezing.
 func warm_up() -> void:
 	for f in DirAccess.get_files_at(root):
-		_file("/" + f)
+		if not f.ends_with(".br") and not f.ends_with(".ttf"):
+			_file("/" + f)
 
 
-func _reply(c: Dictionary, status: String, type: String, body: PackedByteArray, tag: String, head_only: bool, zipped: bool = false) -> bool:
+func _reply(c: Dictionary, status: String, type: String, body: PackedByteArray, tag: String, head_only: bool, encoding := "") -> bool:
 	var h = "HTTP/1.1 %s\r\nConnection: close\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nVary: Accept-Encoding\r\n" % status
-	if zipped:
-		h += "Content-Encoding: gzip\r\n"
+	if encoding != "":
+		h += "Content-Encoding: %s\r\n" % encoding
 	if status.begins_with("304"):
 		h += "ETag: %s\r\n\r\n" % tag
 		c.out = h.to_ascii_buffer()

@@ -21,6 +21,8 @@ var scene := "title"   # title | city | home | mini
 var prev := "city"
 var tick := 0.0
 var save_t := 0.0
+var _quitting := false
+var _web_hide_callback
 
 
 func _ready() -> void:
@@ -47,6 +49,8 @@ func _ready() -> void:
 				print("Could not start the server on port %d. Is it already running?" % port)
 				get_tree().quit(1)
 			return
+	if not OS.has_feature("web"):
+		get_tree().set_auto_accept_quit(false)
 	city = City.new()
 	city.main = self
 	add_child(city)
@@ -67,11 +71,15 @@ func _ready() -> void:
 	Party.main = self
 	go("title")
 	ui.title_screen()
+	if OS.has_feature("web"):
+		_web_hide_callback = JavaScriptBridge.create_callback(_web_hidden)
+		JavaScriptBridge.get_interface("window").addEventListener("pagehide", _web_hide_callback)
+		JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", _web_hide_callback)
 	_run_tests()
 
 
 func _process(dt: float) -> void:
-	if scene == "city" or scene == "home" or scene == "mall":
+	if not G.modal and (scene == "city" or scene == "home" or scene == "mall"):
 		var mins = dt * 1440.0 / G.DAY_SECONDS
 		G.save.clock += mins
 		if G.save.clock >= 1440.0:
@@ -82,13 +90,12 @@ func _process(dt: float) -> void:
 		nd.food = max(0.0, nd.food - mins * 0.05)
 		nd.sleep = max(0.0, nd.sleep - mins * (0.07 if G.is_night() else 0.04))
 		nd.fun = max(0.0, nd.fun - mins * 0.06)
-		if not G.modal:
-			for k in ["food", "sleep", "fun"]:
-				if nd[k] < 25.0 and not warned.has(k):
-					warned[k] = true
-					G.say(G.NEED_SAY[k])
-				elif nd[k] > 40.0:
-					warned.erase(k)
+		for k in ["food", "sleep", "fun"]:
+			if nd[k] < 25.0 and not warned.has(k):
+				warned[k] = true
+				G.say(G.NEED_SAY[k])
+			elif nd[k] > 40.0:
+				warned.erase(k)
 	tick += dt
 	if tick > 0.5:
 		tick = 0.0
@@ -104,12 +111,42 @@ func _process(dt: float) -> void:
 			G.save_game()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		G.move = 0
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not OS.has_feature("web"):
+		quit_game()
+	elif ui != null and scene != "title" and what == NOTIFICATION_APPLICATION_PAUSED:
+		G.save_game()
+		Prof.push()
+
+
+func _web_hidden(args: Array) -> void:
+	if scene != "title" and (args[0].type == "pagehide" or JavaScriptBridge.get_interface("document").hidden):
+		G.move = 0
+		G.save_game()
+
+
+func quit_game(code := 0) -> void:
+	if _quitting:
+		return
+	_quitting = true
+	set_process(false)
+	if ui != null and scene != "title":
+		G.save_game()
+		Prof.push()
+	await Snd.stop_for_exit()
+	get_tree().quit(code)
+
+
 func go(s: String, fresh := true) -> void:
 	scene = s
 	city.end_ceremony(false)
 	city.visible = s == "title" or s == "city"
 	city.set_process(city.visible)
 	city.title_mode = s == "title"
+	if s != "city":
+		city.easter_eggs.reset()
 	home.visible = s == "home"
 	home.set_process(home.visible)
 	mall.visible = s == "mall"
@@ -118,6 +155,9 @@ func go(s: String, fresh := true) -> void:
 	mini.set_process(mini.visible)
 	G.move = 0
 	city.near = null
+	if s == "title":
+		city.target = null
+		city.enter = null
 	ui.set_actions("", [])
 	ui.show_tray(false)
 	ui.set_mode("menu" if s == "title" else s)
@@ -137,24 +177,48 @@ func go(s: String, fresh := true) -> void:
 func refresh_all() -> void:
 	city.refresh_all()
 	mall.refresh_all()
+	home.refresh_player()
 
 
 # ------------------------------------------------------------------ flow
 
 func play() -> void:
+	if Prof.blocks_play():
+		return
 	if G.save.chars.is_empty():
-		ui.creator(-1, start_city)
+		ui.creator(-1, start_city, ui.title_screen)
 	else:
 		ui.char_select(false)
 
 
 func start_city() -> void:
 	ui.close()
+	city.px = clampf(city.px, 60.0, G.max_x())
+	city.pet_x = city.px - 70.0
 	go("city")
 	if not G.save.get("seenHelp", false):
 		G.save["seenHelp"] = true
 		G.save_game()
 		ui.help()
+
+
+func select_character(in_town: bool) -> void:
+	if in_town:
+		refresh_all()
+		ui.close()
+	else:
+		start_city()
+
+
+func return_to_title() -> void:
+	if not G.save_game():
+		return
+	Prof.push()
+	if Net.online or Net.joining:
+		Net.leave()
+	warned.clear()
+	go("title")
+	ui.title_screen()
 
 
 func open_place(b: Dictionary) -> void:
@@ -189,6 +253,7 @@ func eat_meal() -> void:
 		G.need_add("food", 100.0)
 		G.need_add("fun", 5.0)
 		G.event("eat")
+		G.save_game()
 		ui.close()
 		G.say("Yum! That was delicious. 😋")
 
@@ -201,6 +266,7 @@ func buy_snack(item: Array) -> void:
 		G.need_add("food", item[2])
 		G.need_add("fun", item[3])
 		G.event("eat")
+		G.save_game()
 		G.say("Yum! %s" % item[0])
 
 
@@ -299,7 +365,7 @@ func leave_game() -> void:
 # test switch, for example:  godot --path . -- --flow   (the README lists them all).
 
 const TESTS := {"--flow": "flow_test", "--shot=": "shots", "--perf": "perf_test", "--proftest": "online_test", "--partyhost": "online_test",
-	"--partyjoin": "online_test", "--mphost": "online_test", "--mpjoin": "online_test"}
+	"--partyjoin": "online_test", "--mphost": "online_test", "--mpjoin": "online_test", "--save-transfer=": "online_test"}
 
 
 ## Test switches. In a browser they come from the page address instead

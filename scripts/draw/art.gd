@@ -4,6 +4,11 @@ extends RefCounted
 ## Replace these with real sprites later without touching the gameplay code.
 
 static var _font: Font
+static var _disk: ImageTexture
+static var _startup_emoji: Font
+static var _full_emoji: Font
+static var _emoji_request: HTTPRequest
+static var _emoji_retry_at := 0
 
 
 static func font() -> Font:
@@ -11,11 +16,50 @@ static func font() -> Font:
 		var f = SystemFont.new()
 		f.font_names = PackedStringArray(["Arial Rounded MT Bold", "Trebuchet MS", "Verdana", "sans-serif"])
 		f.font_weight = 700
-		# a browser has no system emoji font to borrow, so the game brings its own
-		if OS.has_feature("web") and ResourceLoader.exists("res://fonts/NotoColorEmoji.ttf"):
+		if OS.has_feature("web"):
+			_startup_emoji = load("res://fonts/BloomvilleEmoji.ttf")
+			f.fallbacks = [_startup_emoji]
+		elif OS.has_feature("ios"):
 			f.fallbacks = [load("res://fonts/NotoColorEmoji.ttf")]
 		_font = f
 	return _font
+
+
+## Extra emoji in custom names can load after the game has opened.
+static func prepare_emoji_for_name(text: String) -> void:
+	if not OS.has_feature("web") or _full_emoji != null or _emoji_request != null or Time.get_ticks_msec() < _emoji_retry_at:
+		return
+	font()
+	for i in text.length():
+		var codepoint = text.unicode_at(i)
+		if codepoint >= 0x1f000 and codepoint <= 0x1faff and not _startup_emoji.has_char(codepoint):
+			_request_emoji()
+			return
+
+
+static func _request_emoji() -> void:
+	var request = HTTPRequest.new()
+	_emoji_request = request
+	request.timeout = 30.0
+	G.add_child(request)
+	request.request_completed.connect(func(result, code, _headers, bytes):
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200 and not bytes.is_empty():
+			var extra = FontFile.new()
+			extra.data = bytes
+			_full_emoji = extra
+			_font = _font.duplicate()
+			_font.fallbacks = [extra]
+			G.emoji_font_changed.emit()
+		_finish_emoji_request())
+	var url: String = JavaScriptBridge.eval("new URL('NotoColorEmoji.ttf', location.href).href")
+	if request.request(url) != OK:
+		_finish_emoji_request()
+
+
+static func _finish_emoji_request() -> void:
+	_emoji_request.queue_free()
+	_emoji_request = null
+	_emoji_retry_at = Time.get_ticks_msec() + 10000
 
 
 static func xf(x: float, y: float, s := 1.0, flip := 1.0) -> Transform2D:
@@ -64,10 +108,7 @@ static func quad_pts(p0: Vector2, p1: Vector2, p2: Vector2, n := 8) -> PackedVec
 	return pts
 
 
-## Outlines of rounded boxes and ovals, worked out once for each size and then only moved
-## into place. Characters are drawn from dozens of these every frame, so this matters a lot
-## on tablets. Sizes that keep changing (a shrinking timer bar) would fill it up, so it is
-## emptied now and then.
+## Rounded box outlines are shared by size. Changing widths use a separate drawing path.
 static var _shapes := {}
 const SHAPES_MAX := 6000
 
@@ -100,19 +141,40 @@ static func rr(ci: CanvasItem, x: float, y: float, w: float, h: float, r: float,
 
 
 static func circ(ci: CanvasItem, x: float, y: float, r: float, col: Color) -> void:
-	ci.draw_circle(Vector2(x, y), r, col)
+	ell(ci, x, y, r, r, col)
 
 
 static func ell(ci: CanvasItem, x: float, y: float, rx: float, ry: float, col: Color) -> void:
-	var key = Vector2(rx, ry)
-	var pts = _shapes.get(key)
-	if pts == null:
-		pts = PackedVector2Array()
-		for i in 24:
-			var a = TAU * i / 24.0
-			pts.append(Vector2(cos(a) * rx, sin(a) * ry))
-		pts = _keep(key, pts)
-	ci.draw_colored_polygon(Transform2D(0.0, Vector2(x, y)) * pts, col)
+	if rx <= 0.0 or ry <= 0.0:
+		return
+	if _disk == null:
+		_disk = _make_disk()
+	var half_size = Vector2(rx, ry) * (64.0 / 63.0)
+	ci.draw_texture_rect(_disk, Rect2(Vector2(x, y) - half_size, half_size * 2.0), false, col)
+
+
+## The same white disk can draw tinted circles and ovals with two triangles each.
+static func _make_disk() -> ImageTexture:
+	const SIDE := 128
+	var pixels = PackedByteArray()
+	pixels.resize(SIDE * SIDE * 4)
+	pixels.fill(255)
+	for y in SIDE:
+		for x in SIDE:
+			var distance = Vector2(x - 63.5, y - 63.5).length()
+			pixels[(y * SIDE + x) * 4 + 3] = roundi(255.0 * clampf(63.5 - distance, 0.0, 1.0))
+	return ImageTexture.create_from_image(Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGBA8, pixels))
+
+
+## An opaque fill bar can change width without caching a new outline each frame.
+static func meter_fill(ci: CanvasItem, x: float, y: float, w: float, h: float, col: Color) -> void:
+	var r = h * 0.5
+	if w <= h:
+		ell(ci, x + w * 0.5, y + r, w * 0.5, r, col)
+	else:
+		ci.draw_rect(Rect2(x + r, y, w - h, h), col)
+		circ(ci, x + r, y + r, r, col)
+		circ(ci, x + w - r, y + r, r, col)
 
 
 static func dome(ci: CanvasItem, cx: float, cy: float, r: float, col: Color) -> void:
@@ -175,8 +237,9 @@ const DARK := Color("#2b2b3a")
 ## Draws a person with their feet at the origin of `base`. About 150 px tall.
 static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dictionary = {}) -> void:
 	var ph = o.get("walk", 0.0)
+	var seated: bool = o.get("seated", false)
 	var sw = sin(ph) * 9.0
-	var bob = -abs(sin(ph)) * 3.0
+	var bob = -abs(sin(ph)) * 3.0 + (15.0 if seated else 0.0)
 	var skin = Color(c.skin)
 	var topc = Color(c.topColor)
 	var botc = Color(c.bottomColor)
@@ -193,13 +256,14 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 	var legc = botc if long_legs else skin
 	for i in [-1, 1]:
 		var lx = i * 12 + i * sw * 0.9
-		rr(ci, lx - 8, -34, 16, 30, 6, legc)
+		rr(ci, lx - 8, -22 if seated else -34, 16, 18 if seated else 30, 6, legc)
 		if long_legs and c.bottom == "jeans":
 			rr(ci, lx - 8, -17, 16, 6, 2, botc.lightened(0.45))
 		elif long_legs and c.bottom == "leggings":
-			ci.draw_rect(Rect2(lx - 8, -30, 16, 4), Color(1, 1, 1, 0.6))
-			ci.draw_rect(Rect2(lx - 8, -21, 16, 4), Color(1, 1, 1, 0.6))
-		rr(ci, lx - 10, -10, 24, 11, 5, shoes)
+			if not seated:
+				ci.draw_rect(Rect2(lx - 8, -30, 16, 4), Color(1, 1, 1, 0.6))
+			ci.draw_rect(Rect2(lx - 8, -19 if seated else -21, 16, 4), Color(1, 1, 1, 0.6))
+		rr(ci, lx - (5 if seated else 10), -10, 24, 11, 5, shoes)
 	var acc = c.get("acc", "none")
 
 	var b2 = base * Transform2D(0.0, Vector2(0, bob))
@@ -904,7 +968,7 @@ static func draw_ghost(ci: CanvasItem, x: float, y: float, s: float, a: float, f
 # ------------------------------------------------------------- furniture
 
 ## Draws furniture with its bottom-centre at the origin of `base` (the floor line).
-static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
+static func draw_furn(ci: CanvasItem, id: String, base: Transform2D, lamp_on := false) -> void:
 	var wood = Color("#b07a4a")
 	ci.draw_set_transform_matrix(base)
 	match id:
@@ -917,7 +981,7 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 		"lamp":
 			ell(ci, 0, -3, 20, 5, Color("#6a7288"))
 			rr(ci, -3, -124, 6, 122, 2, Color("#6a7288"))
-			polyf(ci, [-14, -150, 14, -150, 24, -112, -24, -112], Color("#ffd93d"))
+			polyf(ci, [-14, -150, 14, -150, 24, -112, -24, -112], Color("#fff5b9") if lamp_on else Color("#ffd93d"))
 		"plant":
 			for a in [-0.9, -0.3, 0.3, 0.9]:
 				ci.draw_set_transform_matrix(base * Transform2D(a, Vector2(0, -34)))

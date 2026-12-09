@@ -6,6 +6,14 @@ const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
 
 const FY := 430.0   # floor line
+const CUSHION_POS := Vector2(655, FY + 23)
+const TOY_START := Vector2(762, FY + 2)
+const CURTAIN_RECT := Rect2(226, 85, 148, 146)
+const BIRD_POS := Vector2(322, 194)
+const CHIME_POS := Vector2(524, 80)
+const PINWHEEL_POS := Vector2(766, 185)
+const PET_CHASE_SPEED := 275.0
+const POUNCE_DURATION := 0.4
 
 var main
 var world: Node2D
@@ -13,6 +21,25 @@ var room: Node2D
 var over: Node2D
 var player: Node2D
 var pet: Node2D
+var _cushion: Node2D
+var _toy: Node2D
+var _curtain: Node2D
+var _chime: Node2D
+var _pinwheel: Node2D
+var _cushion_tween: Tween
+var _curtain_tween: Tween
+var _bird_tween: Tween
+var _chime_tween: Tween
+var _pinwheel_tween: Tween
+var _curtain_open := false
+var _curtain_slide := 0.0
+var _bird_hop := 0.0
+var _lamp_on := false
+var _toy_held := false
+var _toy_offset := Vector2.ZERO
+var _chase_time := 0.0
+var _visiting_pet := false
+var _pounce_elapsed := -1.0
 
 var px := 170.0
 var target = null
@@ -45,6 +72,21 @@ func _ready() -> void:
 	room = Canvas.new()
 	room.fn = _draw_room
 	world.add_child(room)
+	_curtain = Canvas.new()
+	_curtain.fn = _draw_curtain
+	world.add_child(_curtain)
+	_chime = Canvas.new()
+	_chime.fn = _draw_chime
+	_chime.position = CHIME_POS
+	world.add_child(_chime)
+	_pinwheel = Canvas.new()
+	_pinwheel.fn = _draw_pinwheel
+	_pinwheel.position = PINWHEEL_POS
+	world.add_child(_pinwheel)
+	_cushion = Canvas.new()
+	_cushion.fn = _draw_cushion
+	_cushion.position = CUSHION_POS
+	world.add_child(_cushion)
 	pet = Actor.new()
 	pet.kind = "pet"
 	world.add_child(pet)
@@ -53,6 +95,9 @@ func _ready() -> void:
 	world.add_child(host)
 	player = Actor.new()
 	world.add_child(player)
+	_toy = Canvas.new()
+	_toy.fn = _draw_toy
+	world.add_child(_toy)
 	over = Canvas.new()
 	over.fn = _draw_over
 	world.add_child(over)
@@ -80,9 +125,21 @@ func enter(neighbor = null, from_place := "home") -> void:
 	leaving = false
 	face = 1.0
 	host_say_t = 0.0
+	_lamp_on = false
+	for tween in [_curtain_tween, _bird_tween, _chime_tween, _pinwheel_tween]:
+		if tween != null:
+			tween.kill()
+	_curtain_open = false
+	_set_curtain_slide(0.0)
+	_set_bird_hop(0.0)
+	_chime.rotation = 0.0
+	_pinwheel.rotation = 0.0
+	_toy.position = TOY_START
+	_toy.rotation = 0.0
+	heart_t = 0.0
+	pet_wait = 1.0
 	set_edit(false)
-	player.data = G.me()
-	player.refresh()
+	refresh_player()
 	vitems = []
 	if visit != null:
 		for it in visit.items:
@@ -97,6 +154,9 @@ func enter(neighbor = null, from_place := "home") -> void:
 		G.event("visit")
 	else:
 		pet.data = G.my_pet()
+	_visiting_pet = visit == null and pet.data.is_empty()
+	if _visiting_pet:
+		pet.data = G.NEIGHBORS.mimi.pet   # Snowball visits when the player has no pet yet.
 	host.visible = visit != null
 	pet.visible = not pet.data.is_empty()
 	pet.refresh()
@@ -104,6 +164,11 @@ func enter(neighbor = null, from_place := "home") -> void:
 	pet_target = pet_x
 	room.queue_redraw()
 	_actions()
+
+
+func refresh_player() -> void:
+	player.data = G.me()
+	player.refresh()
 
 
 func _actions() -> void:
@@ -134,13 +199,23 @@ func talk_host() -> void:
 		host_say = "Thanks for visiting! Here's a gift! 🎁"
 		G.add_coins(10)
 		G.need_add("fun", 10.0)
-		G.say("+10 🪙 from %s" % visit.name)
-		Snd.sfx("coin")
+		main.ui.show_gift(host, 10, visit.name)
 
 
 func set_edit(on: bool) -> void:
 	edit = on
 	drag = null
+	_stop_toy()
+	_cushion.visible = visit == null and not edit
+	_toy.visible = _cushion.visible
+	_curtain.visible = _cushion.visible
+	_chime.visible = _cushion.visible
+	_pinwheel.visible = _cushion.visible
+	room.queue_redraw()
+	if _cushion_tween != null:
+		_cushion_tween.kill()
+	_cushion.scale = Vector2.ONE
+	_cushion.modulate = Color.WHITE
 	target = null
 	if main == null or main.ui == null:
 		return
@@ -181,9 +256,11 @@ func _process(dt: float) -> void:
 	vw = vs.x
 	position.y = vs.y - 540.0
 	var rw = room_w()
+	if G.modal and (_toy_held or _chase_time > 0.0 or _pounce_elapsed >= 0.0):
+		_stop_toy()
 
 	var dir = 0
-	if not G.modal and not edit:
+	if not G.modal and not edit and not _toy_held:
 		dir = G.move
 		if dir == 0:
 			dir = int(Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A))
@@ -201,7 +278,9 @@ func _process(dt: float) -> void:
 			dir = int(sign(dx))
 	host_say_t = max(0.0, host_say_t - dt)
 	if dir != 0:
-		px = clamp(px + dir * 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt, 70.0, rw - 50.0)
+		var step = 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt
+		var destination = target if target != null else px + dir * step
+		px = clampf(move_toward(px, destination, step), 70.0, rw - 50.0)
 		face = dir
 		walk += dt * 10.0
 	else:
@@ -218,7 +297,12 @@ func _process(dt: float) -> void:
 	player.pose(walk, face)
 
 	if pet.visible:
-		if heart_t > 0.0:
+		pet.position = Vector2(pet_x, FY + 26)
+		if _pounce_elapsed >= 0.0:
+			_update_pounce(dt)
+		elif _toy_held or _chase_time > 0.0:
+			_update_toy_chase(dt)
+		elif heart_t > 0.0:
 			heart_t -= dt
 			pet.pose(t * 14.0, pet.face)
 		elif pet_wait > 0.0:
@@ -233,13 +317,44 @@ func _process(dt: float) -> void:
 				pet_x += sign(dx) * 90.0 * dt
 				pet_walk += dt * 11.0
 				pet.pose(pet_walk, sign(dx))
-		pet.position = Vector2(pet_x, FY + 26)
+		if _pounce_elapsed < 0.0:
+			pet.position.x = pet_x
 
 	redraw_t += dt
 	if redraw_t > 1.0:
 		redraw_t = 0.0
 		room.queue_redraw()
 	over.queue_redraw()
+
+
+func _input(e: InputEvent) -> void:
+	if _toy_held:
+		if not is_visible_in_tree() or edit or G.modal:
+			_stop_toy()
+		elif e is InputEventScreenTouch and e.index == 0 and e.canceled:
+			_stop_toy()
+		elif e is InputEventMouseMotion:
+			_move_toy(world.make_input_local(e).position)
+			get_viewport().set_input_as_handled()
+		elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+			_move_toy(world.make_input_local(e).position)
+			_toy_held = false
+			_chase_time = absf(_toy.position.x - pet_x) / PET_CHASE_SPEED + 0.4
+			get_viewport().set_input_as_handled()
+	if drag != null and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+		_finish_drag()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_stop_toy()
+		_finish_drag()
+
+
+func _finish_drag() -> void:
+	if drag != null:
+		drag = null
+		G.save_game()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -255,10 +370,10 @@ func _unhandled_input(e: InputEvent) -> void:
 						drag = items[i]
 						break
 			else:
-				tap(m.x, m.y)
-		elif drag != null:
-			drag = null
-			G.save_game()
+				if _tap_plaything(m):
+					get_viewport().set_input_as_handled()
+				else:
+					tap(m.x, m.y)
 	elif e is InputEventMouseMotion and drag != null:
 		var m = world.make_input_local(e).position
 		var hw = G.FURN[drag.id].w * 0.5
@@ -274,7 +389,7 @@ func tap(wx: float, y: float) -> void:
 	if visit != null and abs(wx - host_x) < 45.0 and y > FY - 130.0:
 		talk_host()
 		return
-	if pet.visible and visit != null and abs(wx - pet_x) < 45.0 and y > FY - 70.0:
+	if pet.visible and (visit != null or _visiting_pet) and abs(wx - pet_x) < 45.0 and y > FY - 70.0:
 		heart_t = 1.2
 		Snd.sfx("good")
 		return
@@ -290,7 +405,241 @@ func tap(wx: float, y: float) -> void:
 	leaving = false
 
 
+func _tap_plaything(point: Vector2) -> bool:
+	if visit != null:
+		return false
+	if CURTAIN_RECT.has_point(point):
+		if _curtain_open and _curtain_slide > 0.85 and point.distance_squared_to(BIRD_POS) <= 30.0 * 30.0:
+			_chirp_bird()
+		else:
+			_toggle_curtain()
+		return true
+	if Rect2(CHIME_POS - Vector2(32, 10), Vector2(64, 82)).has_point(point):
+		_ring_chime()
+		return true
+	if point.distance_squared_to(PINWHEEL_POS) <= 34.0 * 34.0:
+		_spin_pinwheel()
+		return true
+	if point.distance_squared_to(_toy.position) <= 32.0 * 32.0:
+		_stop_toy()
+		_toy_held = true
+		_toy_offset = _toy.position - point
+		target = null
+		leaving = false
+		heart_t = 0.0
+		Snd.tone(380, 0.09, "sine", 0.16)
+		return true
+	if Rect2(CUSHION_POS - Vector2(50, 60), Vector2(100, 62)).has_point(point):
+		_squish_cushion()
+		return true
+	for item in G.save.home.items:
+		if item.id == "lamp" and Rect2(item.x - 30.0, FY - 158.0, 60.0, 162.0).has_point(point):
+			_lamp_on = not _lamp_on
+			room.queue_redraw()
+			Snd.tone(740 if _lamp_on else 490, 0.055, "tri", 0.13)
+			return true
+	return false
+
+
+func _squish_cushion() -> void:
+	if _cushion_tween != null:
+		_cushion_tween.kill()
+	Snd.tone(190, 0.15, "sine", 0.2)
+	_cushion_tween = _cushion.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if main.ui.reduced_motion():
+		_cushion.modulate = Color("#e7c7ff")
+		_cushion_tween.tween_property(_cushion, "modulate", Color.WHITE, 0.24)
+		return
+	_cushion_tween.tween_property(_cushion, "scale", Vector2(1.21, 0.63), 0.075)
+	_cushion_tween.tween_property(_cushion, "scale", Vector2(0.96, 1.08), 0.16)
+	_cushion_tween.tween_property(_cushion, "scale", Vector2.ONE, 0.17)
+
+
+func _move_toy(point: Vector2) -> void:
+	var next := (point + _toy_offset).clamp(Vector2(175, FY - 30), Vector2(room_w() - 35.0, FY + 29))
+	if not main.ui.reduced_motion():
+		_toy.rotation += (next.x - _toy.position.x) / 25.0
+	_toy.position = next
+
+
+func _stop_toy() -> void:
+	_toy_held = false
+	_chase_time = 0.0
+	_pounce_elapsed = -1.0
+	if pet != null:
+		pet.scale = Vector2.ONE
+
+
+func _update_toy_chase(dt: float) -> void:
+	var dx := _toy.position.x - pet_x
+	var near := absf(dx) <= 42.0
+	if not near:
+		pet_x = move_toward(pet_x, _toy.position.x - signf(dx) * 40.0, PET_CHASE_SPEED * dt)
+		pet_walk += dt * 17.0
+	pet.pose(0.0 if near else pet_walk, signf(dx) if absf(dx) > 1.0 else pet.face)
+	if not _toy_held:
+		_chase_time = maxf(0.0, _chase_time - dt)
+		if near:
+			_chase_time = 0.0
+			if main.ui.reduced_motion():
+				_finish_pounce()
+			else:
+				_pounce_elapsed = 0.0
+
+
+func _update_pounce(dt: float) -> void:
+	_pounce_elapsed += dt
+	var progress := minf(_pounce_elapsed / POUNCE_DURATION, 1.0)
+	if progress < 0.22:
+		pet.scale = Vector2.ONE.lerp(Vector2(1.12, 0.72), progress / 0.22)
+		return
+	var leap := clampf((progress - 0.22) / 0.63, 0.0, 1.0)
+	var lift := sin(leap * PI)
+	var distance := clampf(_toy.position.x - pet_x, -20, 20)
+	pet.position += Vector2(distance * leap, -26.0 * lift)
+	var landing := sin(clampf((progress - 0.85) / 0.15, 0.0, 1.0) * PI)
+	pet.scale = Vector2(1.0 + 0.15 * lift + 0.11 * landing, 1.0 - 0.08 * lift - 0.24 * landing)
+	if progress >= 1.0:
+		pet_x += distance
+		_finish_pounce()
+
+
+func _finish_pounce() -> void:
+	_pounce_elapsed = -1.0
+	pet.scale = Vector2.ONE
+	pet_target = pet_x
+	pet_wait = 1.4
+	heart_t = 0.8
+	Snd.tone(540, 0.11, "sine", 0.14)
+
+
+func _toggle_curtain() -> void:
+	_curtain_open = not _curtain_open
+	if _curtain_tween != null:
+		_curtain_tween.kill()
+	var end := 1.0 if _curtain_open else 0.0
+	var reduced: bool = main.ui.reduced_motion()
+	if reduced:
+		_set_curtain_slide(end)
+		if _curtain_open:
+			_chirp_bird()
+	else:
+		_curtain_tween = _curtain.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		_curtain_tween.tween_method(_set_curtain_slide, _curtain_slide, end, 0.32)
+		if _curtain_open:
+			_curtain_tween.tween_callback(_chirp_bird)
+	if not _curtain_open:
+		Snd.tone(350, 0.12, "sine", 0.09)
+
+
+func _set_curtain_slide(value: float) -> void:
+	_curtain_slide = value
+	_curtain.queue_redraw()
+
+
+func _chirp_bird() -> void:
+	Snd.tone(1480, 0.12, "sine", 0.115)
+	if main.ui.reduced_motion():
+		return
+	if _bird_tween != null:
+		_bird_tween.kill()
+	_bird_tween = _curtain.create_tween().set_trans(Tween.TRANS_SINE)
+	_bird_tween.tween_method(_set_bird_hop, _bird_hop, 12.0, 0.11).set_ease(Tween.EASE_OUT)
+	_bird_tween.tween_method(_set_bird_hop, 12.0, 0.0, 0.15).set_ease(Tween.EASE_IN)
+
+
+func _set_bird_hop(value: float) -> void:
+	_bird_hop = value
+	_curtain.queue_redraw()
+
+
+func _ring_chime() -> void:
+	Snd.tone(784, 0.42, "sine", 0.12)
+	Snd.tone(1175, 0.33, "sine", 0.095)
+	if main.ui.reduced_motion():
+		return
+	if _chime_tween != null:
+		_chime_tween.kill()
+	_chime_tween = _chime.create_tween().set_trans(Tween.TRANS_SINE)
+	_chime_tween.tween_property(_chime, "rotation", 0.25, 0.13)
+	_chime_tween.tween_property(_chime, "rotation", -0.18, 0.23)
+	_chime_tween.tween_property(_chime, "rotation", 0.0, 0.29)
+
+
+func _spin_pinwheel() -> void:
+	Snd.tone(590, 0.15, "sine", 0.11)
+	if _pinwheel_tween != null:
+		_pinwheel_tween.kill()
+	if main.ui.reduced_motion():
+		_pinwheel.rotation += PI / 4.0
+		return
+	_pinwheel.rotation = wrapf(_pinwheel.rotation, 0.0, TAU)
+	_pinwheel_tween = _pinwheel.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_pinwheel_tween.tween_property(_pinwheel, "rotation", _pinwheel.rotation + TAU * 2.5, 0.85)
+
+
 # --------------------------------------------------------------- drawing
+
+func _draw_curtain(ci: CanvasItem) -> void:
+	var bird := BIRD_POS - Vector2(0.0, _bird_hop)
+	if _curtain_slide > 0.6:
+		Art.ell(ci, BIRD_POS.x, 209, 29, 3, Color("#d5ccbd"))
+		Art.polyf(ci, [bird.x + 10, bird.y + 3, bird.x + 26, bird.y - 5, bird.x + 20, bird.y + 10], Color("#b74e36"))
+		Art.ell(ci, bird.x, bird.y + 3, 17, 12, Color("#ce6948"))
+		Art.ell(ci, bird.x - 5, bird.y + 7, 10, 7, Color("#ffe4ae"))
+		Art.circ(ci, bird.x - 10, bird.y - 6, 11, Color("#ce6948"))
+		Art.polyf(ci, [bird.x - 19, bird.y - 7, bird.x - 28, bird.y - 3, bird.x - 18, bird.y], Color("#ffc454"))
+		Art.circ(ci, bird.x - 13, bird.y - 9, 2.5, Color("#452c35"))
+		Art.line(ci, bird.x - 4, bird.y + 12, bird.x - 5, bird.y + 16, Color("#a95637"), 2.5)
+	var width := lerpf(63.0, 19.0, _curtain_slide)
+	Art.rr(ci, 226, 87, 148, 9, 4, Color("#8d584f"))
+	for x in [237.0, 363.0 - width]:
+		Art.rr(ci, x, 92, width, 128, 7, Color("#b5526d"))
+		Art.rr(ci, x + 2, 94, width - 4, 122, 6, Color("#df829b"))
+		for fold in [0.3, 0.7]:
+			Art.rr(ci, x + width * fold - 2, 99, 4, 111, 2, Color("#f2a6b7"))
+		Art.rr(ci, x + 2, 190, width - 4, 7, 4, Color("#ffdb9a"))
+
+
+func _draw_chime(ci: CanvasItem) -> void:
+	Art.line(ci, 0, 0, -25, 20, Color("#926f76"), 2.5)
+	Art.line(ci, 0, 0, 25, 20, Color("#926f76"), 2.5)
+	Art.rr(ci, -27, 17, 54, 9, 4, Color("#ab7860"))
+	var colors := [Color("#4f9d91"), Color("#9977c5"), Color("#d78c52")]
+	for i in 3:
+		var x := -16.0 + 16.0 * i
+		Art.line(ci, x, 26, x, 34, Color("#926f76"), 2)
+		Art.rr(ci, x - 4, 33, 8, 25 + 6 * i, 4, colors[i])
+	Art.line(ci, 0, 53, 0, 69, Color("#926f76"), 2.5)
+	Art.star(ci, 0, 71, 7, Color("#edb957"))
+
+
+func _draw_pinwheel(ci: CanvasItem) -> void:
+	var colors := [Color("#f4778a"), Color("#ffd26e"), Color("#59b8a8"), Color("#8d80d3")]
+	for i in 4:
+		ci.draw_set_transform(Vector2.ZERO, PI * 0.5 * i)
+		Art.polyf(ci, [0, 0, -19, -20, 9, -24, 11, -12], colors[i])
+	ci.draw_set_transform(Vector2.ZERO)
+	Art.circ(ci, 0, 0, 5, Color("#fff7df"))
+
+
+func _draw_cushion(ci: CanvasItem) -> void:
+	Art.ell(ci, 0, -2, 49, 9, Color(0.19, 0.12, 0.21, 0.17))
+	Art.rr(ci, -44, -43, 88, 43, 15, Color("#865bad"))
+	Art.rr(ci, -46, -51, 92, 43, 16, Color("#bb91e0"))
+	Art.rr(ci, -37, -45, 74, 29, 12, Color("#cba4eb"))
+	Art.line(ci, -29, -35, -24, -31, Color("#f1dafa"), 2.5)
+	Art.line(ci, 29, -35, 24, -31, Color("#f1dafa"), 2.5)
+	Art.circ(ci, 0, -30, 5, Color("#a674cb"))
+	Art.circ(ci, -1, -31, 3, Color("#e5c9f6"))
+
+
+func _draw_toy(ci: CanvasItem) -> void:
+	Art.circ(ci, 0, 0, 24, Color("#258486"))
+	Art.circ(ci, 0, -2, 21, Color("#5dd0c0"))
+	Art.star(ci, 1, 0, 12, Color("#fff1ab"))
+	Art.ell(ci, -10, -13, 5, 3, Color("#bdf0dc"))
+
 
 func _draw_room(ci: CanvasItem) -> void:
 	var rw = room_w()
@@ -323,6 +672,8 @@ func _draw_room(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(wx - 3, 106, 6, 108), Color.WHITE)
 		ci.draw_rect(Rect2(wx - 54, 157, 108, 6), Color.WHITE)
 		wx += 440.0
+	if visit == null and not edit:
+		Art.line(ci, PINWHEEL_POS.x, PINWHEEL_POS.y, PINWHEEL_POS.x, 217, Color("#a46b50"), 5)
 
 	# the door back to town
 	Art.dome(ci, 90, FY - 150, 50, Color("#8d6748"))
@@ -331,11 +682,17 @@ func _draw_room(ci: CanvasItem) -> void:
 	Art.rr(ci, 52, FY - 140, 76, 140, 4, Color("#a9805c"))
 	Art.circ(ci, 118, FY - 70, 5, Color("#ffd93d"))
 	Art.sign_board(ci, 90, FY - 226, "🚪 Town", 15)
+	if _lamp_on and visit == null:
+		for it in hm.items:
+			if it.id == "lamp":
+				Art.ell(ci, it.x, FY - 110, 91, 105, Color(1.0, 0.9, 0.55, 0.22))
+				Art.ell(ci, it.x, FY - 116, 59, 69, Color(1.0, 0.96, 0.7, 0.29))
+				Art.ell(ci, it.x, FY + 8, 99, 17, Color(1.0, 0.9, 0.55, 0.18))
 
 	for layer in 3:
 		for it in hm.items:
 			if G.FURN[it.id].layer == layer:
-				Art.draw_furn(ci, it.id, Art.xf(it.x, FY + (10 if layer == 0 else 0)))
+				Art.draw_furn(ci, it.id, Art.xf(it.x, FY + (10 if layer == 0 else 0)), _lamp_on and visit == null)
 
 
 func _draw_over(ci: CanvasItem) -> void:

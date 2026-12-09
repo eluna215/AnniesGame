@@ -3,6 +3,7 @@ extends Node
 ## and print a line for each check. The tests drive the real game, so they find real bugs.
 
 var main          # the game itself (scripts/core/main.gd)
+var failures := 0
 
 
 ## Each test file starts here, with the switch it was asked for (for example "--shot=city").
@@ -15,6 +16,8 @@ func _wait(s: float) -> void:
 
 
 func _check(what: String, ok: bool) -> void:
+	if not ok:
+		failures += 1
 	print("FLOW %s: %s" % ["ok  " if ok else "FAIL", what])
 
 
@@ -42,7 +45,7 @@ func _click_at(pos: Vector2) -> void:
 func _click(text: String) -> void:
 	var b = _find_btn(main.ui.modal if G.modal else main.ui.root, text)
 	if b == null:
-		print("FLOW FAIL: no button '%s'" % text)
+		_check("no button '%s'" % text, false)
 		return
 	await _click_at(b.get_global_rect().get_center())
 	await get_tree().process_frame

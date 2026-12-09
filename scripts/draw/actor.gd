@@ -9,6 +9,11 @@ var walk := 0.0
 var face := 1.0
 var hat := ""
 var size := 1.0
+var seated := false:
+	set(value):
+		if value != seated:
+			seated = value
+			queue_redraw()
 
 
 ## The walk is shown in 16 steps per stride: smooth enough to look like walking, and about a
@@ -34,7 +39,7 @@ func _draw() -> void:
 	var base = Transform2D(Vector2(size * face, 0), Vector2(0, size), Vector2.ZERO)
 	match kind:
 		"char":
-			Art.draw_char(self, data, base, {"walk": walk, "hat": hat})
+			Art.draw_char(self, data, base, {"walk": walk, "hat": hat, "seated": seated})
 		"pet":
 			Art.draw_pet(self, data, base, {"walk": walk})
 		"car":

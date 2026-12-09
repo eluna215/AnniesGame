@@ -8,6 +8,7 @@ const MAX_PROFILES := 50
 const MAX_SAVE := 380000     # letters of base64 text
 const LOCK_AFTER := 5        # wrong secret numbers before the profile is locked for a while
 const LOCK_SECONDS := 300
+const SaveFile = preload("res://scripts/core/save_file.gd")
 
 var folder := ""
 var made := []               # times of recent "new profile" requests
@@ -58,10 +59,8 @@ func _read(n: String) -> Dictionary:
 	return d if typeof(d) == TYPE_DICTIONARY else {}
 
 
-func _write(n: String, d: Dictionary) -> void:
-	var f = FileAccess.open(_path(n), FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(d))
+func _write(n: String, d: Dictionary) -> bool:
+	return SaveFile.replace(_path(n), JSON.stringify(d).to_utf8_buffer()) == OK
 
 
 func count() -> int:
@@ -108,16 +107,17 @@ func handle(what: String, body) -> Dictionary:
 			var sv = _clean_save(body.get("save"))
 			if n.length() < 2 or pin == "" or sv == "":
 				return {"ok": false, "why": "bad"}
-			if not _read(n).is_empty():
+			if FileAccess.file_exists(_path(n)):
 				return {"ok": false, "why": "taken"}
 			# not too many profiles, and not too many new ones in one hour
 			var now = Time.get_unix_time_from_system()
 			made = made.filter(func(t): return now - t < 3600.0)
 			if count() >= MAX_PROFILES or made.size() >= 20:
 				return {"ok": false, "why": "full"}
-			made.append(now)
 			var salt = "%08x%08x" % [randi(), randi()]
-			_write(n, {"name": n, "salt": salt, "hash": _hash(n, salt, pin), "save": sv, "fails": 0, "lock": 0, "saved": now})
+			if not _write(n, {"name": n, "salt": salt, "hash": _hash(n, salt, pin), "save": sv, "fails": 0, "lock": 0, "saved": now}):
+				return {"ok": false, "why": "storage"}
+			made.append(now)
 			print("profiles: new profile made (%d in all)" % count())
 			return {"ok": true, "name": n}
 		"load":
@@ -134,6 +134,7 @@ func handle(what: String, body) -> Dictionary:
 				return {"ok": false, "why": why[0]}
 			d["save"] = sv
 			d["saved"] = Time.get_unix_time_from_system()
-			_write(n, d)
+			if not _write(n, d):
+				return {"ok": false, "why": "storage"}
 			return {"ok": true, "name": n}
 	return {"ok": false, "why": "bad"}

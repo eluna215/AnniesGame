@@ -10,6 +10,14 @@ A side-scrolling city life game for kids, made with Godot 4.7.
 Controls: tap/click anywhere to walk there, or hold the ◀ ▶ buttons (arrow keys also work).
 Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the top to travel fast.
 
+## Play offline on phones, tablets, and computers
+
+Use Bloomville’s HTTPS game link on Android, iPhone, iPad, Windows, Mac, Linux, or Chromebook. The browser needs WebGL 2 and WebAssembly. Open the game once while connected and leave it open for the first offline download. You can install it from the browser’s **Install** or **Add to Home Screen** menu where available, or reopen the same address in the same browser.
+
+To check the download, close the game, turn off Wi-Fi and mobile data, then open Bloomville again. Solo play and saving on that device work offline. Signing into a profile on a new device, syncing progress, and playing with friends require a connection to the server. Keep using the same game address and browser. If an installed copy opens a new town, sign into your Bloomville profile while connected to bring over your progress. If the browser clears the downloaded files, open the game again while connected.
+
+To build the offline web app on Windows, install Node.js and Godot’s matching Web export templates, then run `export_web.bat`. Serve the resulting `build/web` folder over HTTPS using the setup below. `localhost` also works for testing on the server PC.
+
 ## What's in the game
 
 - Character creator with up to 6 characters: 14 hairstyles, 7 eyes, 7 mouths, cheek marks, 11 tops, 6 bottoms, 16 hats, 8 glasses and 9 extras (backpack, cape, wings, balloon...)
@@ -54,7 +62,6 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
 - Needs: the character gets hungry, sleepy and bored. Eat, sleep at home, and play to fix them. A happy character earns a 25% job bonus; a worn-out one walks slowly
 - Night life: a dance floor that lights up after 8 PM with two mini games (copy the moves, or tap in time to falling notes at Easy, Medium or Hard), townsfolk who dance, and friendly ghosts floating behind the rooftops
 - Three kinds of home and a decorate mode
-- Pets (hamster, bunny, kitten, puppy) you can name, recolor and dress
 - The game saves by itself
 - Profiles: a name and a 4-digit secret number that keep a player's game on the family's server PC, so it can be opened from any device
 
@@ -63,8 +70,8 @@ Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the t
 Tap the 👫 button. One player taps **Start a game** and reads out the code; the others type it in and tap **Join**.
 
 - **Same Wi-Fi game** works with no setup. The code is the host's local address plus two secret letters, so a wrong code is turned away.
-- **Online game** works over the internet through a small server you run yourself (below). It gives a 7-letter code.
-- **iPads and other tablets** play the browser version: they open a link in Safari. In the browser only online games are offered, and codes are typed on an on-screen keypad.
+- **Online game** works over the internet through a small server you run yourself (below). It gives a 7-character code.
+- **Browser players** open the game link in a supported browser. To play together, use an online code on the on-screen keypad.
 - Up to 4 players. Friends are visible in the street (not inside homes, the mall or mini games). Each player keeps their own coins and save.
 - There is no chat. Players can only send four fixed emotes, and tapping a friend waves at them. Friends do see each other's character name.
 
@@ -84,7 +91,7 @@ These only appear on the 👫 screen once a friend has joined. One player taps a
 
 ### Running the online server on your PC
 
-The server is this same game started without a window. It does two jobs on port 24843: it hands the browser version of the game to anyone who opens its link, and it passes positions, looks and emotes between the players in a room. It saves nothing and does not log addresses.
+The server is this same game started without a window. On port 24843 it serves the browser version, connects players and saves profile progress. Player positions and emotes are temporary.
 
 1. Double-click `export_web.bat` once (and again whenever the game changes). It builds the browser version into `build/web`. It needs Godot's export templates.
 2. Double-click `start_online_server.bat` and leave its window open. A second, minimized window is the game server itself. (If Godot is not in your Downloads folder, edit the path inside both files.)
@@ -94,10 +101,10 @@ The server is this same game started without a window. It does two jobs on port 
 
 Good to know:
 
-- The game only works while the minimized game server window is open and the PC is awake. The Tailscale link itself stays on in the background, even after a restart.
+- First-time downloads, online games, and profile sync need the minimized game server window open and the PC awake. The Tailscale link itself stays on in the background, even after a restart.
 - The link does not show your home's IP address. Anyone who has the link can open the game, but they still need a code to join a game.
 - Without a profile, each iPad keeps its save inside Safari, tied to the link: a new link starts a new game. With a profile (below) the game comes back on any link or device.
-- The first load on each device is about 20 MB. After that the browser keeps a copy and only checks for a newer version.
+- Safari downloads about 10 MB on a first visit when the export includes Brotli compression. The browser reuses cached files on later visits. The full emoji font loads only when a custom name needs it.
 - No router changes are needed. At home, devices on your Wi-Fi can also use `http://<this PC's local address>:24843` in a browser if Windows Firewall allows Godot.
 - The server limits itself to 64 players and 32 rooms, drops anyone who sends too many messages, and closes the connection after 5 wrong codes.
 - The Cloudflare fallback's account-less tunnels have no uptime guarantee and fall under Cloudflare's online terms of use.
@@ -110,7 +117,7 @@ When the online server is set up, the title screen shows a **My profile** button
 - A profile is a name (letters only, up to 12) and a 4-digit secret number, both typed on an on-screen keypad.
 - **I'm new** makes a profile that starts with the game as it is on that device. **I have a profile** opens one from any device or link.
 - While a profile is open, the game is saved on the server PC about every 15 seconds, in `server/profiles` (one small file per profile). Back that folder up to keep the kids' games; delete a file to remove a profile. The folder is not in git.
-- The device remembers the profile, so next time the player is signed in already. **Switch** closes it and leaves a fresh game for the next player.
+- The device remembers the profile. To switch players, open the character menu, choose **Title screen**, then choose **Switch**. The game syncs any pending progress before opening a fresh local game.
 - The secret number is stored scrambled. Five wrong tries lock a profile for five minutes. There is room for 50 profiles.
 - If two devices play the same profile at the same time, the one that saved last wins.
 - A forgotten secret number cannot be looked up. A grown-up can delete the profile's file so the name can be made again (the game in it is lost).
@@ -129,11 +136,50 @@ When the online server is set up, the title screen shows a **My profile** button
 
 The game itself needs no change for any of these: in a browser it talks to whatever address the page came from.
 
+## Private iPad beta
+
+The **iPad TestFlight** export preset is for the family beta. It uses the
+existing profile server, so a save uploaded from Safari can be opened on the
+native app's title screen. Solo play can start offline. Transferring a profile
+or joining friends requires the server PC to be awake and reachable.
+
+### Bring over your Safari game
+
+1. Open [Bloomville in Safari](https://luna.tail010fe3.ts.net/) in the tab or
+   Safari profile where you normally play. Check that your character and
+   progress are there.
+2. If you already play with a Bloomville profile, keep its name and secret
+   number. If you have a local game, go to the title screen and choose
+   **My profile → I’m new**. Wait for Bloomville to show **Playing as** with
+   your profile name.
+3. When the TestFlight build is installed, open **My profile → I have a profile**
+   and enter the same name and secret number. Verify your character, coins,
+   pets, home and scrapbook before making further changes.
+4. Close the app and open it again. Then launch it once with Wi-Fi off to
+   confirm the transferred town also opens from the iPad's local save.
+
+### Sign and distribute the beta
+
+1. On a Mac, install Godot 4.7.2 with its matching export templates and
+   [Xcode 26 or newer with the iOS 26 SDK](https://developer.apple.com/support/upcoming-requirements/).
+   Sign into Xcode with the Apple Developer Program team that owns the app.
+2. Register a unique bundle ID for Bloomville and create its iOS app record in
+   App Store Connect with that same ID. In Godot, open **Project → Export →
+   iPad TestFlight** and fill in **App Store Team ID** and **Bundle Identifier**.
+3. Export `Bloomville.xcodeproj` into an empty folder. Open it in Xcode, select
+   the signing team, enable automatic signing for the app target, then use
+   **Product → Archive** and upload through Organizer to App Store Connect.
+   Increment the build number for each later upload.
+4. Add the build to an invite-only TestFlight group and invite the iPad user
+   by email. Apple reviews the first build sent to external testers. Test
+   character naming with the iPad keyboard, sound after returning to the app,
+   and opening the transferred save before inviting anyone else.
+   [Apple TestFlight](https://developer.apple.com/testflight/)
+
 ## Not finished yet
 
-- **There are no ads in the game.** Real-money purchases are a placeholder: "Buy coins" is free in demo mode. Real payments need store accounts, child-safety settings (COPPA / Families policy) and a parental gate review before release.
+- Coins come from playing the game. There are no ads or purchases.
 - **Art and music are made from code** (simple shapes and a tiny synthesizer) so the game is playable now. Real artwork and music can replace them in `scripts/draw/art.gd` and `scripts/core/sound.gd`.
-- "New cities" (the world beyond the town) is only a sign at the end of the street.
 
 ## Code guide
 

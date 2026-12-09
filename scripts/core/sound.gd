@@ -14,17 +14,42 @@ var cache := {}
 var step := 0
 var acc := 0.0
 var mode := "menu"   # menu | city | mini
+var _stopping := false
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		set_process(false)
+		return
+	var webkit = OS.has_feature("web_ios") or (OS.has_feature("web")
+		and JavaScriptBridge.get_interface("navigator").vendor == "Apple Computer, Inc.")
 	for i in 10:
 		var p = AudioStreamPlayer.new()
+		if webkit:
+			p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		add_child(p)
 		players.append(p)
 
 
 func _on() -> bool:
-	return G.save.get("sound", true)
+	return not _stopping and not players.is_empty() and G.save.get("sound", true)
+
+
+func stop_for_exit() -> void:
+	_stopping = true
+	set_process(false)
+	if players.is_empty():
+		return
+	# Let the short WAVs finish before detaching them. Stopping a live playback
+	# during shutdown can leave a reference in Godot's audio mixer.
+	var deadline = Time.get_ticks_msec() + 750
+	while players.any(func(player): return player.playing) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	for player in players:
+		player.stop()
+		player.stream = null
+	cache.clear()
+	await get_tree().process_frame
 
 
 func midi(n: int) -> float:
@@ -91,6 +116,28 @@ func sfx(n: String) -> void:
 			_later(0.36, 1047, 0.4, "tri", 0.3)
 		"pop":
 			tone(440, 0.06, "sine", 0.25)
+		"door_downtown":
+			tone(205, 0.10, "tri", 0.18)
+			_later(0.16, 165, 0.12, "tri", 0.14)
+		"door_uptown":
+			tone(780, 0.11, "sine", 0.12)
+			_later(0.20, 1045, 0.2, "sine", 0.12)
+		"door_seaside":
+			tone(590, 0.08, "tri", 0.13)
+			_later(0.20, 460, 0.11, "sine", 0.15)
+		"doors_complete":
+			_later(0.38, 587, 0.16, "sine", 0.17)
+			_later(0.53, 740, 0.16, "sine", 0.16)
+			_later(0.68, 880, 0.32, "sine", 0.14)
+		"shadow_show":
+			tone(392, 0.18, "sine", 0.12)
+			_later(0.17, 587, 0.27, "sine", 0.12)
+		"duck_parade":
+			tone(345, 0.11, "tri", 0.14)
+			_later(0.19, 465, 0.08, "tri", 0.10)
+			_later(0.30, 510, 0.09, "tri", 0.09)
+		"shell_song":
+			_later(0.19, 1046, 0.29, "sine", 0.14)
 
 
 func _process(dt: float) -> void:

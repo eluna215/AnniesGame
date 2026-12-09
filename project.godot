@@ -19,6 +19,10 @@ config/features=PackedStringArray("4.7", "Mobile")
 
 general/text_to_speech=true
 
+[bloomville]
+
+beta_profile_server="https://luna.tail010fe3.ts.net"
+
 [autoload]
 
 G="*res://scripts/core/game.gd"
@@ -40,6 +44,9 @@ window/handheld/orientation=4
 [rendering]
 
 renderer/rendering_method="mobile"
+renderer/rendering_method.ios="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_2d=2
+anti_aliasing/quality/msaa_2d.web=0
+anti_aliasing/quality/msaa_2d.ios=0
 environment/defaults/default_clear_color=Color(0.345, 0.722, 1, 1)

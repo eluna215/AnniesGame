@@ -24,6 +24,8 @@ Find the teddy at home. Walk close and tap it to pick it up, then head out to th
 
 At your own home, tap **Groom pet** above the pet walking with you, or press **B**. Choose **Fur care** to brush or **Bath time** to wet, soap, rinse, and dry your pet. Swipe across its fur or use the buttons. Both activities are free, give the pet a happiness boost, and save the result.
 
+Choose **Fetch** next to **Groom pet**, then tap the floor to throw the ball. On a keyboard, press **F** to start and **F** again to throw. Your pet runs after the ball and brings it back. Completed rounds give your pet a happiness boost and save automatically.
+
 ## What's in the game
 
 - Character creator with up to 6 characters: 14 hairstyles, 7 eyes, 7 mouths, cheek marks, 11 tops, 6 bottoms, 16 hats, 8 glasses and 9 extras (backpack, cape, wings, balloon...)

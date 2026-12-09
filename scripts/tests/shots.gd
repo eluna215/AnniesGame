@@ -105,6 +105,10 @@ func _shot(name: String) -> void:
 			var bath = main.ui.modal.find_child("PetBathPad", true, false)
 			bath.advance()
 			bath.advance()
+		"pet_fetch":
+			main.ui.close()
+			main.go("home")
+			main.home._start_fetch()
 		"decorate":
 			main.start_city()
 			main.go("home")

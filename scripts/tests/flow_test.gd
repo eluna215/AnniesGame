@@ -12,6 +12,7 @@ func run(arg: String) -> void:
 		await _flow_portable_prop()
 		await _flow_pet_brushing()
 		await _flow_pet_bathing()
+		await _flow_pet_fetch()
 		print("FLOW DONE")
 		get_tree().quit()
 	else:
@@ -566,6 +567,7 @@ func _flow() -> void:
 	await _flow_portable_prop()
 	await _flow_pet_brushing()
 	await _flow_pet_bathing()
+	await _flow_pet_fetch()
 	print("FLOW DONE")
 	get_tree().quit()
 
@@ -910,7 +912,8 @@ func _flow_pet_brushing() -> void:
 		main._visit = G.NEIGHBORS.otto
 		main.go("home")
 		main.open_pet_grooming()
-		_check("grooming is available only at the player's own home", main.ui._screen != "pet_grooming" and not main.home._can_brush_pet())
+		_check("grooming and fetch are available only at the player's own home", main.ui._screen != "pet_grooming"
+			and not main.home._can_play_with_pet())
 	G.no_save = true
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
 	G.save_path = old_path
@@ -980,6 +983,69 @@ func _flow_pet_bathing() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
 	G.save_path = old_path
 	_demo_save()
+
+
+func _flow_pet_fetch() -> void:
+	_demo_save()
+	var old_path = G.save_path
+	G.save_path = "user://flow_pet_fetch_%s.dat" % Time.get_ticks_usec()
+	var existing_pet = {"type": "dog", "name": "Maple", "color": "#c78958", "acc": "bow", "spots": true,
+		"happy": 89, "brushed_day": G.save.day, "bathed_day": G.save.day}
+	var legacy = G.save.duplicate(true)
+	legacy.pets.append(existing_pet.duplicate())
+	legacy.activePet = 1
+	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
+	file.store_var(legacy)
+	file.close()
+	G.load_game()
+	G.no_save = false
+	main.ui.close()
+	main.go("home")
+	await _wait(0.1)
+	var home = main.home
+	await _click_at(home.world.get_global_transform_with_canvas() * home._fetch_button_rect().get_center())
+	_check("Fetch opens for the active saved pet without a fetch field", home.fetch.active()
+		and is_same(home.fetch.pet, G.my_pet()) and G.my_pet() == existing_pet)
+	await _click_at(home.world.get_global_transform_with_canvas() * Vector2(650, home.FY + 12))
+	_check("tapping the floor throws the ball without an early reward", home.fetch.landing == 650.0
+		and home.fetch.active() and G.my_pet() == existing_pet)
+	await _click_at(home.world.get_global_transform_with_canvas() * home._cancel_fetch_rect().get_center())
+	_check("Cancel fetch stops the round without a reward", not home.fetch.active() and G.my_pet() == existing_pet)
+	await _click_at(home.world.get_global_transform_with_canvas() * home._fetch_button_rect().get_center())
+	await _click_at(home.world.get_global_transform_with_canvas() * Vector2(650, home.FY + 12))
+	main.go("city")
+	await _wait(0.1)
+	G.load_game()
+	_check("leaving home cancels fetch without saving an unfinished round", not home.fetch.active() and G.my_pet() == existing_pet)
+	main.go("home")
+	await _play_fetch_round()
+	_check("the pet chases the ball, returns to the player, and earns happiness", not home.fetch.active()
+		and absf(home.pet_x - home.px) < 1.0 and G.my_pet().get("fetch_rounds", 0) == 1 and G.my_pet().happy == 97)
+	G.load_game()
+	var expected = existing_pet.duplicate()
+	expected["fetch_rounds"] = 1
+	expected.happy = 97
+	_check("reloading keeps the fetch round, happiness, and existing pet details", G.my_pet() == expected and G.save.activePet == 1)
+	_check("fetch leaves coins and the other pet unchanged", G.save.coins == legacy.coins and G.save.pets[0] == legacy.pets[0])
+	main.go("home")
+	await _play_fetch_round()
+	G.load_game()
+	_check("fetch can be played again after reloading and caps happiness", G.my_pet().get("fetch_rounds", 0) == 2 and G.my_pet().happy == 100)
+	G.no_save = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(G.save_path))
+	G.save_path = old_path
+	_demo_save()
+
+
+func _play_fetch_round() -> void:
+	var home = main.home
+	await _wait(0.1)
+	await _click_at(home.world.get_global_transform_with_canvas() * home._fetch_button_rect().get_center())
+	await _click_at(home.world.get_global_transform_with_canvas() * Vector2(650, home.FY + 12))
+	for _attempt in range(60):
+		if not home.fetch.active():
+			break
+		await _wait(0.05)
 
 
 func _drag_at(start: Vector2, finish: Vector2) -> void:

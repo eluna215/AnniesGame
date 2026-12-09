@@ -719,16 +719,34 @@ func pet_groomed_today(pet: Dictionary, activity: String) -> bool:
 
 
 func finish_pet_grooming(pet: Dictionary, activity: String) -> void:
-	if pet.is_empty() or not is_same(pet, my_pet()):
-		return
-	var happy = pet.get("happy", 50)
-	if typeof(happy) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(happy):
-		happy = 50
 	var result: Dictionary = PET_GROOMING[activity]
-	pet["happy"] = mini(100, clampi(int(happy), 0, 100) + int(result.gain))
+	if not _reward_active_pet(pet, result.gain):
+		return
 	pet[result.day_key] = save.day
 	save_game()
 	changed.emit()
+
+
+func finish_pet_fetch(pet: Dictionary) -> bool:
+	if not _reward_active_pet(pet, 8):
+		return false
+	var rounds = pet.get("fetch_rounds", 0)
+	if typeof(rounds) != TYPE_INT:
+		rounds = 0
+	pet["fetch_rounds"] = maxi(0, rounds) + 1
+	save_game()
+	changed.emit()
+	return true
+
+
+func _reward_active_pet(pet: Dictionary, gain: int) -> bool:
+	if pet.is_empty() or not is_same(pet, my_pet()):
+		return false
+	var happy = pet.get("happy", 50)
+	if typeof(happy) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(happy):
+		happy = 50
+	pet["happy"] = mini(100, clampi(int(happy), 0, 100) + gain)
+	return true
 
 
 func owns(slot: String, id: String) -> bool:

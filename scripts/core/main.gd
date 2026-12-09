@@ -109,6 +109,8 @@ func _process(dt: float) -> void:
 
 
 func go(s: String, fresh := true) -> void:
+	if scene == "home":
+		home.cancel_fetch()
 	scene = s
 	city.end_ceremony(false)
 	city.visible = s == "title" or s == "city"

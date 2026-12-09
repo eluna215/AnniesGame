@@ -130,6 +130,10 @@ When the online server is set up, the title screen shows a **My profile** button
 - If two devices play the same profile at the same time, the one that saved last wins.
 - A forgotten secret number cannot be looked up. A grown-up can delete the profile's file so the name can be made again (the game in it is lost).
 
+#### Look up a saved profile
+
+On the server PC, open [Bloomville profile lookup](http://127.0.0.1:24844/) for an alphabetical list of saved profiles and their last save times. Enter any part of a name to filter the list. The lookup runs on a separate port bound to this PC. If it is closed, run `node scripts/tools/profile_admin.mjs` from the project folder.
+
 ### A link that stays the same
 
 `start_online_server.bat` uses **Tailscale Funnel** when Tailscale is installed. It is free and needs no domain name.

@@ -18,6 +18,17 @@ echo.
 echo  The game server is running in a second, minimized window.
 echo  To stop it, close that window.
 echo  On this PC the game is at:  http://localhost:24843
+schtasks /query /tn "Bloomville Profile Lookup" >nul 2>&1
+if not errorlevel 1 (
+  schtasks /run /tn "Bloomville Profile Lookup" >nul 2>&1
+  echo  Profile lookup on this PC:  http://127.0.0.1:24844/
+) else (
+  where node >nul 2>&1
+  if not errorlevel 1 (
+    start "Bloomville profile lookup" /min node "%~dp0scripts\tools\profile_admin.mjs"
+    echo  Profile lookup on this PC:  http://127.0.0.1:24844/
+  )
+)
 echo.
 
 rem First choice: Tailscale Funnel, a link that never changes.

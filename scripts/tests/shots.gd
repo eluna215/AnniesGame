@@ -83,13 +83,13 @@ func _shot(name: String) -> void:
 			main.go("home")
 			main.home.set_edit(true)
 		"chars":
-			main.ui.char_select(false)
+			main.ui.characters.char_select(false)
 		"creator":
-			main.ui.creator(-1, main.start_city)
+			main.ui.characters.creator(-1, main.start_city)
 		"creator2":
-			main.ui.creator(-1, main.start_city)
-			main.ui.cr_tab = "Extras"
-			main.ui._cr_opts()
+			main.ui.characters.creator(-1, main.start_city)
+			main.ui.characters.cr_tab = "Extras"
+			main.ui.characters._cr_opts()
 		"seaside":
 			G.save.cityLevel = 3
 			main.start_city()
@@ -118,15 +118,15 @@ func _shot(name: String) -> void:
 			main.home.px = 700.0
 		"help":
 			main.start_city()
-			main.ui.help()
+			main.ui.menus.help()
 		"goals":
 			main.start_city()
 			G.event("talk")
-			main.ui.goals_screen()
+			main.ui.menus.goals_screen()
 		"needsinfo":
 			main.start_city()
 			G.save.needs = {"food": 20.0, "sleep": 45.0, "fun": 90.0}
-			main.ui.needs_info()
+			main.ui.menus.needs_info()
 		"ribbon", "ribbon_cut":
 			main.start_city()
 			G.save.coins = 5000
@@ -137,25 +137,25 @@ func _shot(name: String) -> void:
 				get_tree().create_timer(4.6).timeout.connect(main.city.cut_ribbon)
 		"unlock":
 			main.start_city()
-			main.ui.unlock_city(2)
+			main.ui.menus.unlock_city(2)
 		"clothes2":
 			main.start_city()
-			main.ui.clothes_shop("acc")
+			main.ui.shops.clothes_shop("acc")
 		"clothes3":
 			main.start_city()
-			main.ui.clothes_shop("glasses")
+			main.ui.shops.clothes_shop("glasses")
 		"creator3":
-			main.ui.creator(-1, main.start_city)
-			main.ui.cr_tab = "Hair"
-			main.ui._cr_opts()
+			main.ui.characters.creator(-1, main.start_city)
+			main.ui.characters.cr_tab = "Hair"
+			main.ui.characters._cr_opts()
 		"creator4":
-			main.ui.creator(-1, main.start_city)
-			main.ui.cr_tab = "Face"
-			main.ui._cr_opts()
+			main.ui.characters.creator(-1, main.start_city)
+			main.ui.characters.cr_tab = "Face"
+			main.ui.characters._cr_opts()
 		"creator5":
-			main.ui.creator(-1, main.start_city)
-			main.ui.cr_tab = "Clothes"
-			main.ui._cr_opts()
+			main.ui.characters.creator(-1, main.start_city)
+			main.ui.characters.cr_tab = "Clothes"
+			main.ui.characters._cr_opts()
 		"looks", "looks2":
 			looks_page = 2 if name == "looks2" else 1
 			main.start_city()
@@ -175,10 +175,10 @@ func _shot(name: String) -> void:
 			main.mall.px = 1700.0
 		"map":
 			main.start_city()
-			main.ui.map_screen()
+			main.ui.menus.map_screen()
 		"jobs":
 			main.start_city()
-			main.ui.place_menu(G.place("jobs"))
+			main.ui.menus.place_menu(G.place("jobs"))
 		"dance":
 			main.start_city()
 			G.save.clock = 23.0 * 60.0
@@ -195,22 +195,22 @@ func _shot(name: String) -> void:
 		"vend":
 			main.start_city()
 			main.go("mall")
-			main.ui.vending()
+			main.ui.shops.vending()
 		"clothes":
 			main.start_city()
-			main.ui.clothes_shop()
+			main.ui.shops.clothes_shop()
 		"store":
 			main.start_city()
-			main.ui.home_store("furn")
+			main.ui.shops.home_store("furn")
 		"homes":
 			main.start_city()
-			main.ui.home_store("homes")
+			main.ui.shops.home_store("homes")
 		"adopt":
 			main.start_city()
-			main.ui.pet_shop("adopt")
+			main.ui.shops.pet_shop("adopt")
 		"mypets":
 			main.start_city()
-			main.ui.pet_shop("mine")
+			main.ui.shops.pet_shop("mine")
 		"dent0", "dent1", "dent2":
 			main.start_city()
 			main.start_game("dentist")
@@ -244,7 +244,7 @@ func _shot(name: String) -> void:
 			wait = 2.6
 		"art_menu":
 			main.start_city()
-			main.ui.art_menu()
+			main.ui.art_class.art_menu()
 		"art_paint", "art_dots2":
 			main.start_city()
 			_art_demo("paint" if name == "art_paint" else "dots")
@@ -253,7 +253,7 @@ func _shot(name: String) -> void:
 			main.start_city()
 			main.start_game("art_trace")
 			var tg = main.mini.game
-			var tl = load("res://scripts/minigames/games_art.gd").Pics.closed(tg.pic.out)
+			var tl = load("res://scripts/draw/art_class_drawing.gd").Pics.closed(tg.pic.out)
 			tg.down(tg.o().x + tl[0].x, tg.o().y + tl[0].y)
 			for i in range(1, tl.size() / 2 + 1):
 				for k in range(1, 11):
@@ -280,7 +280,7 @@ func _shot(name: String) -> void:
 					G.scrap_add(_art_demo(kind).page())
 				main.mini.done = true
 			main.go("home")
-			main.ui.scrapbook()
+			main.ui.art_class.scrapbook()
 		"architect", "arch_test", "arch_fall":
 			main.start_city()
 			main.start_game("architect")
@@ -298,14 +298,14 @@ func _shot(name: String) -> void:
 			wait = 2.6 if name != "arch_fall" else 2.0
 		"coins":
 			main.start_city()
-			main.ui.coin_shop()
+			main.ui.shops.coin_shop()
 		"school":
 			main.start_city()
-			main.ui.place_menu(G.place("school"))
+			main.ui.menus.place_menu(G.place("school"))
 		"school2", "school3":
 			main.start_city()
 			G.save["schoolLevel"] = "easy" if name == "school2" else "hard"
-			main.ui.place_menu(G.place("school"))
+			main.ui.menus.place_menu(G.place("school"))
 		"track":
 			main.start_city()
 			main.city.px = G.place("track").x + 40.0
@@ -324,26 +324,26 @@ func _shot(name: String) -> void:
 		"friends":
 			main.start_city()
 			Net.server = "my-pc.example.net"
-			main.ui.friends_screen()
+			main.ui.online.friends_screen()
 		"title2":
-			main.ui.prof_test = true
+			main.ui.online.prof_test = true
 			main.go("title")
-			main.ui.title_screen()
+			main.ui.menus.title_screen()
 		"title3":
-			main.ui.prof_test = true
+			main.ui.online.prof_test = true
 			Prof.who = "ANNIE"
 			main.go("title")
-			main.ui.title_screen()
+			main.ui.menus.title_screen()
 		"profile":
 			main.go("title")
-			main.ui._prof_keep = ["ANNIE", "12"]
-			main.ui.profile_screen()
+			main.ui.online._prof_keep = ["ANNIE", "12"]
+			main.ui.online.profile_screen()
 		"profile2":
 			main.go("title")
-			main.ui.prof_new = false
+			main.ui.online.prof_new = false
 			Prof.msg = Prof.WHY["wrong"]
-			main.ui._prof_keep = ["ANNIE", "1234"]
-			main.ui.profile_screen()
+			main.ui.online._prof_keep = ["ANNIE", "1234"]
+			main.ui.online.profile_screen()
 		"hide_peek":
 			main.start_city()
 			main.start_game("hide")
@@ -365,17 +365,17 @@ func _shot(name: String) -> void:
 			wait = 0.35
 		"menu_arcade":
 			main.start_city()
-			main.ui.arcade()
+			main.ui.menus.arcade()
 		"menu_library":
 			main.start_city()
-			main.ui.place_menu(G.place("library"))
+			main.ui.menus.place_menu(G.place("library"))
 		"books":
 			main.start_city()
 			G.save["read"] = ["peter", "hare"]
-			main.ui.book_list()
+			main.ui.library.book_list()
 		"book_page", "book_page2", "book_end":
 			main.start_city()
-			main.ui.book_page(2 if name == "book_page2" else 0, {"book_page": 4, "book_page2": 0, "book_end": 9}[name])
+			main.ui.library.book_page(2 if name == "book_page2" else 0, {"book_page": 4, "book_page2": 0, "book_end": 9}[name])
 		"shelf2", "shelf3":
 			main.start_city()
 			main.start_game("shelf")
@@ -385,7 +385,7 @@ func _shot(name: String) -> void:
 			wait = 2.6
 		"menu_park":
 			main.start_city()
-			main.ui.place_menu(G.place("park"))
+			main.ui.menus.place_menu(G.place("park"))
 		"p_ttt", "p_c4", "p_rps", "p_rps2", "p_hide", "p_hide2", "p_hide3", "party_inv", "friends4", "p_bowl", "p_hockey", "p_goal", "p_kart":
 			# play-together games, with a pretend friend called Max
 			main.start_city()
@@ -397,11 +397,11 @@ func _shot(name: String) -> void:
 			Net.code = "ABCDEF"
 			var me_id = Net.my_id()
 			if name == "friends4":
-				main.ui.friends_screen()
+				main.ui.online.friends_screen()
 			elif name == "party_inv":
 				Party.sess = {"g": "p_hide", "n": 1, "host": 7, "players": []}
 				Party.phase = "invited"
-				main.ui.party_invited()
+				main.ui.online.party_invited()
 			else:
 				var gid = name.trim_suffix("2").trim_suffix("3")
 				Party.sess = {"g": gid, "n": 1, "host": me_id, "players": [me_id, 7, 8] if gid == "p_hide" else [me_id, 7]}
@@ -454,19 +454,19 @@ func _shot(name: String) -> void:
 				wait = 1.0
 		"friendsweb":
 			main.start_city()
-			main.ui.web_test = true
-			main.ui.friends_screen()
+			main.ui.online.web_test = true
+			main.ui.online.friends_screen()
 		"friends3":
 			main.start_city()
 			Net.mode = "net"
 			Net.code = "K7MPQ2X"
 			Net.hosting = true
 			Net.online = true
-			main.ui.friends_screen()
+			main.ui.online.friends_screen()
 		"friends2":
 			main.start_city()
 			Net.host()
-			main.ui.friends_screen()
+			main.ui.online.friends_screen()
 		"pal":
 			main.start_city()
 			main.city.px = 700.0
@@ -477,20 +477,20 @@ func _shot(name: String) -> void:
 			Net.my_emote_t = 9.0
 		"intro":
 			main.start_city()
-			main.ui.game_intro("fire")
+			main.ui.menus.game_intro("fire")
 		"intro_teacher":
 			main.start_city()
-			main.ui.game_intro("teacher")
+			main.ui.menus.game_intro("teacher")
 		"intro_rhythm":
 			main.start_city()
-			main.ui.game_intro("rhythm")
+			main.ui.menus.game_intro("rhythm")
 		"jobpick":
 			main.start_city()
-			main.ui.job_pick("🩺 Doctor", "doctor")
+			main.ui.menus.job_pick("🩺 Doctor", "doctor")
 		"menu_dance":
 			main.start_city()
 			G.save.clock = 22.0 * 60.0
-			main.ui.place_menu(G.place("dance"))
+			main.ui.menus.place_menu(G.place("dance"))
 		"teacher_hard":
 			main.start_city()
 			G.set_level("teacher", 2)

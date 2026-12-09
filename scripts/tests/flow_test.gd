@@ -81,7 +81,7 @@ func _flow() -> void:
 		await _wait(1.5)
 	_check("the lesson ends after 5 numbers (score %d)" % tg.score, main.mini.done and tg.score == 7)
 	await _click("Done")
-	main.ui.place_menu(G.place("school"))
+	main.ui.menus.place_menu(G.place("school"))
 	await _wait(0.1)
 	await _click("Medium")
 	await _click("Numbers")
@@ -105,10 +105,10 @@ func _flow() -> void:
 	_check("back in the city", main.scene == "city" and not G.modal)
 	_check("needs go down over time", G.need("fun") < 80.0 and G.need("food") < 80.0)
 
-	main.ui.place_menu(G.place("school"))
+	main.ui.menus.place_menu(G.place("school"))
 	await _wait(0.1)
 	_check("school has no jobs, only class and homework", _find_btn(main.ui.modal, "teacher") == null and _find_btn(main.ui.modal, "homework") != null)
-	main.ui.place_menu(G.place("dance"))
+	main.ui.menus.place_menu(G.place("dance"))
 	await _wait(0.1)
 	_check("dance floor is closed in the daytime", _find_btn(main.ui.modal, "Dance party") == null)
 	main.open_place(G.place("jobs"))
@@ -222,7 +222,7 @@ func _flow() -> void:
 	_check("diner: an angry customer ends the shift", main.mini.done and G.modal)
 	await _click("Done")
 
-	main.ui.place_menu(G.place("cafe"))
+	main.ui.menus.place_menu(G.place("cafe"))
 	await _wait(0.1)
 	G.save.needs.food = 30.0
 	c0 = G.save.coins
@@ -344,7 +344,7 @@ func _flow() -> void:
 	await _wait(0.8)
 	_check("map travel to the restaurant", not G.modal and abs(main.city.px - G.place("cafe").x) < 5.0)
 	await _click("Map")
-	main.ui._map_tap(G.place("police"))
+	main.ui.menus._map_tap(G.place("police"))
 	await _wait(0.6)
 	_check("map shows Uptown locked and refuses to go", G.modal and abs(main.city.px - G.place("cafe").x) < 5.0)
 	await _click("✖")
@@ -371,7 +371,7 @@ func _flow() -> void:
 	G.save.clock = 22.0 * 60.0
 	await _wait(0.4)
 	_check("night life: ghosts and disco lights come out", main.city.ghosts_c.visible and main.city.disco.visible)
-	main.ui.place_menu(G.place("dance"))
+	main.ui.menus.place_menu(G.place("dance"))
 	await _wait(0.1)
 	await _click("Dance party")
 	await _click("Start")
@@ -387,7 +387,7 @@ func _flow() -> void:
 	await _click("Done")
 
 	# the dance beat game, with its difficulty buttons
-	main.ui.place_menu(G.place("dance"))
+	main.ui.menus.place_menu(G.place("dance"))
 	await _wait(0.1)
 	await _click("Dance beat")
 	_check("dance beat asks how hard it should be", _find_btn(main.ui.modal, "Easy") != null and _find_btn(main.ui.modal, "Hard") != null)
@@ -458,7 +458,7 @@ func _flow() -> void:
 	await _click("✖")
 
 	G.save.coins = G.DISTRICTS[2].cost + 100
-	main.ui.unlock_city(2)
+	main.ui.menus.unlock_city(2)
 	await _wait(0.1)
 	await _click("Open it")
 	_check("Uptown unlocked", G.save.cityLevel == 2 and G.save.coins == 100)
@@ -478,16 +478,16 @@ func _flow() -> void:
 	await _wait(4.2)
 	_check("after the party the player can walk into Uptown", main.city.cer == null and main.city.hop == 0.0 and G.max_x() > G.place("police").x and not main.city.npcs.any(func(n): return n.get("busy", false)))
 	await _click("Map")
-	main.ui._map_tap(G.place("police"))
+	main.ui.menus._map_tap(G.place("police"))
 	await _wait(0.8)
 	_check("can now travel Uptown", abs(main.city.px - G.place("police").x) < 5.0)
-	main.ui.unlock_city(3)
+	main.ui.menus.unlock_city(3)
 	await _wait(0.1)
 	await _click("Open it")
 	_check("Seaside stays locked without enough coins", G.save.cityLevel == 2)
 	await _click("Not now")
 	G.save.coins = G.DISTRICTS[3].cost + 100
-	main.ui.unlock_city(3)
+	main.ui.menus.unlock_city(3)
 	await _wait(0.1)
 	await _click("Open it")
 	_check("Seaside unlocked, with its own ribbon cutting", G.save.cityLevel == 3 and G.save.coins == 100 and main.city.cer != null and main.city.cer.lvl == 3)
@@ -541,12 +541,12 @@ func _flow() -> void:
 		await _click("Done")
 	_check("ended back in the city", main.scene == "city" and not G.modal)
 
-	main.ui.char_select(true)
+	main.ui.characters.char_select(true)
 	await _wait(0.1)
 	await _click("Create")
 	await _click("Hair")
 	await _click("Surprise")
-	main.ui.cr_name.text = "Zoe"
+	main.ui.characters.cr_name.text = "Zoe"
 	await _click("✔ Done")
 	_check("made a third character and switched to it", G.save.chars.size() == 3 and G.me().name == "Zoe" and main.scene == "city")
 	print("FLOW DONE")
@@ -596,7 +596,7 @@ func _flow_library() -> void:
 	_check("what comes next: a wrong tap costs time and no points", g.score == 12 and g.time < t0 - 2.5 and g.filled == 0)
 	await _end_game()
 
-	main.ui.place_menu(G.place("library"))
+	main.ui.menus.place_menu(G.place("library"))
 	await _wait(0.1)
 	_check("the library offers both jobs and a Read a book button", _find_btn(main.ui.modal, "Read a book") != null
 		and _find_btn(main.ui.modal, "what comes next") != null and _find_btn(main.ui.modal, "find the pairs") != null)
@@ -611,21 +611,21 @@ func _flow_library() -> void:
 	await _click("Three Little Pigs")
 	await _wait(0.1)
 	var pg = Books.find("pigs").pages
-	main.ui.spoken = ""
+	main.ui.library.spoken = ""
 	await _click("Read to me")
 	await _wait(0.1)
-	_check("Read to me reads the title and the first page aloud", main.ui.read_aloud and main.ui.spoken.begins_with("The Three Little Pigs.") and main.ui.spoken.ends_with(pg[0][1])
+	_check("Read to me reads the title and the first page aloud", main.ui.library.read_aloud and main.ui.library.spoken.begins_with("The Three Little Pigs.") and main.ui.library.spoken.ends_with(pg[0][1])
 		and _find_btn(main.ui.modal, "Stop reading") != null)
 	await _click("Next")
 	await _wait(0.1)
-	_check("with reading on, turning the page reads the new page", main.ui.spoken == pg[1][1])
-	print("VOICE available=%s picked='%s' of %s" % [main.ui.tts_ok(), main.ui._pick_voice(), DisplayServer.tts_get_voices().map(func(vc): return vc.get("name", "")) if main.ui.tts_ok() else []])
-	main.ui.spoken = ""
+	_check("with reading on, turning the page reads the new page", main.ui.library.spoken == pg[1][1])
+	print("VOICE available=%s picked='%s' of %s" % [main.ui.library.tts_ok(), main.ui.library._pick_voice(), DisplayServer.tts_get_voices().map(func(vc): return vc.get("name", "")) if main.ui.library.tts_ok() else []])
+	main.ui.library.spoken = ""
 	await _click("Stop reading")
 	await _wait(0.1)
 	await _click("Back")
 	await _wait(0.1)
-	_check("Stop reading turns the voice off", not main.ui.read_aloud and main.ui.spoken == "" and _find_btn(main.ui.modal, "Read to me") != null)
+	_check("Stop reading turns the voice off", not main.ui.library.read_aloud and main.ui.library.spoken == "" and _find_btn(main.ui.modal, "Read to me") != null)
 	var pages = pg.size()
 	for k in pages - 1:
 		await _click("Next")
@@ -645,11 +645,12 @@ func _flow_library() -> void:
 
 ## Art class at school, and the scrapbook the pictures go into.
 func _flow_art() -> void:
-	var G5 = load("res://scripts/minigames/games_art.gd")
+	var Drawing = load("res://scripts/draw/art_class_drawing.gd")
+	var Games = load("res://scripts/minigames/games.gd")
 	G.save["scrap"] = []
 	if G.school_level() == "":
 		G.save["schoolLevel"] = "easy"
-	main.ui.place_menu(G.place("school"))
+	main.ui.menus.place_menu(G.place("school"))
 	await _wait(0.1)
 	await _click("Art class")
 	_check("school has an art class: paint, trace and dot to dot", _find_btn(main.ui.modal, "Paint") != null and _find_btn(main.ui.modal, "Trace") != null and _find_btn(main.ui.modal, "Dot to dot") != null)
@@ -692,7 +693,7 @@ func _flow_art() -> void:
 	_check("finishing a picture asks whether to keep it", G.modal and _find_btn(main.ui.modal, "Keep it") != null and _find_btn(main.ui.modal, "Don't keep") != null)
 	var idea0: String = g.idea
 	await _click("Keep it")
-	_check("keeping it puts the picture in the scrapbook", G.scrap().size() == 1 and G.scrap()[0].k == "paint" and G5.Easel.unpack(G.scrap()[0].s).size() == 1 and G.scrap()[0].f == g.COLS[3])
+	_check("keeping it puts the picture in the scrapbook", G.scrap().size() == 1 and G.scrap()[0].k == "paint" and Drawing.Easel.unpack(G.scrap()[0].s).size() == 1 and G.scrap()[0].f == g.COLS[3])
 	await _click("Make another")
 	await _wait(0.1)
 	g = main.mini.game
@@ -708,7 +709,7 @@ func _flow_art() -> void:
 	g = main.mini.game
 	o = g.o()
 	_check("tracing: a faint picture to go over (%s)" % g.pic.n, g.guide.size() > 40 and g.cover == 0.0)
-	for line in [G5.Pics.closed(g.pic.out)] + g.pic.ex:
+	for line in [Drawing.Pics.closed(g.pic.out)] + g.pic.ex:
 		g.down(o.x + line[0].x, o.y + line[0].y)
 		for i in range(1, line.size()):
 			for k in range(1, 11):
@@ -746,10 +747,10 @@ func _flow_art() -> void:
 	await _click("Keep it")
 	_check("dot to dot: the kept page remembers which picture it was", G.scrap().size() == 2 and G.scrap()[1].k == "dots" and G.scrap()[1].pic == g.pic.n)
 	await _click("Done")
-	G5.Games.Bag.bags.erase("art_dots")
+	Games.Bag.bags.erase("art_dots")
 	var starts = {}
 	for k in 12:
-		var d = G5.make("art_dots")
+		var d = Games.make("art_dots")
 		d.init()
 		starts[d.pic.n] = true
 	_check("dot to dot: a different picture each time (%d in 12 goes)" % starts.size(), starts.size() == 12)
@@ -762,12 +763,12 @@ func _flow_art() -> void:
 			pts.append(Vector2(q * 8.0, k * 15.0))
 		big.append({"c": "#ff6b6b", "w": 14, "p": pts})
 	for k in 60:
-		G.scrap_add({"k": "paint", "pic": "", "f": "", "s": G5.Easel.pack(big), "n": "Test %d" % k})
+		G.scrap_add({"k": "paint", "pic": "", "f": "", "s": Drawing.Easel.pack(big), "n": "Test %d" % k})
 	var bytes = Marshalls.raw_to_base64(var_to_bytes(G.save)).length()
 	_check("the scrapbook stops at 50 pages: the oldest make room (save is %d letters)" % bytes, G.scrap().size() == 50 and G.scrap()[0].n == "Test 10" and G.scrap()[49].n == "Test 59" and bytes < 300000)
-	var back = G5.Easel.unpack(G.scrap()[0].s)
+	var back = Drawing.Easel.unpack(G.scrap()[0].s)
 	_check("a kept picture comes back out as it was painted", back.size() == 28 and back[3].p.size() == 50 and back[3].p[10].distance_to(Vector2(80, 45)) < 2.5)
-	main.ui.scrapbook()
+	main.ui.art_class.scrapbook()
 	await _wait(0.1)
 	_check("the scrapbook opens on the newest page", _find_btn(main.ui.modal, "Take out") != null and _find_btn(main.ui.modal, "▶").disabled and not _find_btn(main.ui.modal, "◀").disabled)
 	await _click("◀")
@@ -780,7 +781,7 @@ func _flow_art() -> void:
 
 ## The architect builds a bridge and three travellers try it out.
 func _flow_architect() -> void:
-	main.ui.place_menu(G.place("jobs"))
+	main.ui.menus.place_menu(G.place("jobs"))
 	await _wait(0.1)
 	await _click("Architect")
 	await _click("Start")
@@ -989,7 +990,7 @@ func _flow_clinic() -> void:
 ## The arcade's sports games and the park games, each played for a moment.
 func _flow_sports() -> void:
 	var oy = main.mini.position.y
-	main.ui.arcade()
+	main.ui.menus.arcade()
 	await _wait(0.1)
 	var all_there = true
 	for nm in ["Balloon", "Whack", "Bowling", "Billiards", "Basketball", "Soccer", "Air Hockey", "Mini Racers"]:
@@ -998,12 +999,12 @@ func _flow_sports() -> void:
 	await _click("✖")
 	var pets = G.save.pets
 	G.save.pets = []
-	main.ui.place_menu(G.place("park"))
+	main.ui.menus.place_menu(G.place("park"))
 	await _wait(0.1)
 	_check("the park needs no pet: scavenger hunt, red light and hide and seek are there", _find_btn(main.ui.modal, "Scavenger") != null
 		and _find_btn(main.ui.modal, "Red light") != null and _find_btn(main.ui.modal, "Hide and seek") != null and _find_btn(main.ui.modal, "Treat") == null)
 	G.save.pets = pets
-	main.ui.place_menu(G.place("park"))
+	main.ui.menus.place_menu(G.place("park"))
 	await _wait(0.1)
 	_check("with a pet, the park also offers the two pet games", _find_btn(main.ui.modal, "Treat") != null and _find_btn(main.ui.modal, "Pet hide") != null)
 	await _click("✖")

@@ -11,15 +11,31 @@ const MAX_CHARS := 6
 
 const OPT := {
 	"skin": ["#ffe0c4", "#f6c8a0", "#e0a676", "#c1845a", "#94603c", "#6b4226"],
-	"hair": ["bald", "short", "bob", "long", "puffs", "spiky", "pony", "curly", "buns", "pigtails", "afro", "side", "braid", "mohawk"],
-	"hairColor": ["#2b1d14", "#111111", "#5a3a1e", "#a5642a", "#e8b54a", "#f26b4f", "#c0392b", "#ff8ac4", "#8e44ad", "#6b7bff", "#4fd1c5", "#27ae60", "#eeeeee"],
+	"hair": [
+		"bald", "short", "bob", "long", "puffs", "spiky", "pony",
+		"curly", "buns", "pigtails", "afro", "side", "braid", "mohawk",
+	],
+	"hairColor": [
+		"#2b1d14", "#111111", "#5a3a1e", "#a5642a", "#e8b54a", "#f26b4f", "#c0392b",
+		"#ff8ac4", "#8e44ad", "#6b7bff", "#4fd1c5", "#27ae60", "#eeeeee",
+	],
 	"eyes": ["dot", "big", "happy", "lash", "wink", "sleepy", "sparkle"],
 	"mouth": ["smile", "open", "tiny", "grin", "tongue", "cat", "teeth"],
 	"face": ["none", "freckles", "hearts", "whiskers", "star", "bandage"],
-	"top": ["tee", "stripes", "dress", "polka", "hoodie", "overalls", "star", "heart", "jersey", "sailor", "jacket"],
+	"top": [
+		"tee", "stripes", "dress", "polka", "hoodie", "overalls", "star",
+		"heart", "jersey", "sailor", "jacket",
+	],
 	"bottom": ["pants", "shorts", "skirt", "jeans", "tutu", "leggings"],
-	"colors": ["#ff6b6b", "#ff9f43", "#ffd93d", "#6bcb77", "#b8f2e6", "#4d96ff", "#9b5de5", "#ff8ac4", "#ffb7d5", "#ffffff", "#8d6748", "#3d3d5c", "#2b2b3a", "#00c2c7"],
-	"hat": ["none", "cap", "beanie", "bow", "flower", "party", "straw", "catears", "bunnyears", "headphones", "cowboy", "tophat", "pirate", "wizard", "halo", "crown"],
+	"colors": [
+		"#ff6b6b", "#ff9f43", "#ffd93d", "#6bcb77", "#b8f2e6", "#4d96ff", "#9b5de5",
+		"#ff8ac4", "#ffb7d5", "#ffffff", "#8d6748", "#3d3d5c", "#2b2b3a", "#00c2c7",
+	],
+	"hat": [
+		"none", "cap", "beanie", "bow", "flower", "party", "straw",
+		"catears", "bunnyears", "headphones", "cowboy", "tophat", "pirate", "wizard",
+		"halo", "crown",
+	],
 	"glasses": ["none", "round", "eyepatch", "monocle", "shades", "heart", "goggles", "star"],
 	"acc": ["none", "balloon", "bowtie", "scarf", "necklace", "backpack", "medal", "cape", "wings"],
 }
@@ -78,9 +94,14 @@ const NEIGHBORS := {
 
 # Daily goals: id -> [text, how many times]
 const GOAL_DEFS := {
-	"job": ["Do 2 jobs", 2], "class": ["Go to class or do homework", 1], "visit": ["Visit a neighbor's house", 1],
-	"talk": ["Say hi to 3 people", 3], "eat": ["Eat something yummy", 1], "arcade": ["Play an arcade game", 1],
-	"pet": ["Play a game with your pet", 1], "shop": ["Buy something new", 1],
+	"job": ["Do 2 jobs", 2],
+	"class": ["Go to class or do homework", 1],
+	"visit": ["Visit a neighbor's house", 1],
+	"talk": ["Say hi to 3 people", 3],
+	"eat": ["Eat something yummy", 1],
+	"arcade": ["Play an arcade game", 1],
+	"pet": ["Play a game with your pet", 1],
+	"shop": ["Buy something new", 1],
 }
 const GOAL_REWARD := 30
 
@@ -337,7 +358,7 @@ func max_x() -> float:
 	return world_w - 80.0
 
 
-# ------------------------------------------------------------ daily goals
+# --- Daily goals ---
 
 func ensure_goals() -> void:
 	if save.has("goals") and save.goals.get("day", -1) == save.day:
@@ -375,7 +396,7 @@ func goals_left() -> int:
 	return n
 
 
-# ------------------------------------------- school and job helper lookups
+# --- School and job helper lookups ---
 
 func school_level() -> String:
 	return save.get("schoolLevel", "")
@@ -414,7 +435,7 @@ func set_level(gid: String, lv: int) -> void:
 	save_game()
 
 
-# --------------------------------------------- the daily hidden caterpillar
+# --- The daily hidden caterpillar ---
 
 ## Every in-game day a caterpillar hides somewhere in the open part of town.
 ## Returns true when a new one has just come out.
@@ -466,7 +487,7 @@ func find_bug() -> void:
 	say("🐛 You found the caterpillar!  +%d 🪙" % BUG_REWARD)
 
 
-# ---------------------------------------------------------------- saving
+# --- Saving ---
 
 func new_save() -> Dictionary:
 	return {
@@ -534,7 +555,7 @@ func say(msg: String) -> void:
 	toast.emit(msg)
 
 
-# ---------------------------------------------------------------- helpers
+# --- Helpers ---
 
 func me() -> Dictionary:
 	if save.chars.is_empty():
@@ -573,7 +594,7 @@ func is_night() -> bool:
 	return h >= 20.0 or h < 5.0
 
 
-# ----------------------------------------------- needs: food, sleep, fun
+# --- Needs: food, sleep, fun ---
 
 func need(k: String) -> float:
 	return save.needs.get(k, 80.0)

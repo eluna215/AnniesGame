@@ -196,16 +196,16 @@ func _prof_test() -> void:
 		seed_n /= 26
 	_check("profile: the title screen offers profiles", Prof.available())
 	G.save.coins = 777
-	main.ui.prof_new = true
-	main.ui.profile_screen()
-	main.ui._prof_key("A")
-	main.ui._prof_go()
+	main.ui.online.prof_new = true
+	main.ui.online.profile_screen()
+	main.ui.online._prof_key("A")
+	main.ui.online._prof_go()
 	_check("profile: a name that is too short is not sent", not Prof.busy and Prof.msg != "")
-	main.ui._prof_key("<name")
+	main.ui.online._prof_key("<name")
 	for ch in nm + "12345":
-		main.ui._prof_key(ch)
-	_check("profile: the keypad types the name and 4 numbers", main.ui.prof_name.text == nm and main.ui.prof_pin.text == "1234")
-	main.ui._prof_go()
+		main.ui.online._prof_key(ch)
+	_check("profile: the keypad types the name and 4 numbers", main.ui.online.prof_name.text == nm and main.ui.online.prof_pin.text == "1234")
+	main.ui.online._prof_go()
 	await _prof_wait()
 	_check("profile: made a new profile (%s)" % nm, Prof.who == nm and main.ui._screen == "title")
 	G.save.coins = 888

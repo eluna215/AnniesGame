@@ -105,7 +105,7 @@ static func letters(text: String) -> String:
 	return s
 
 
-# ------------------------------------------------------------------ codes
+# --- Codes ---
 
 static func _pack(n: int, length: int) -> String:
 	var s = ""
@@ -177,7 +177,7 @@ static func local_ip() -> String:
 	return best
 
 
-# --------------------------------------------------------- start and stop
+# --- Start and stop ---
 
 func host() -> bool:
 	if OS.has_feature("web"):
@@ -341,7 +341,7 @@ func _friend_emote(id: int, e: String) -> void:
 		Snd.sfx("pop")
 
 
-# --------------------------------------------------------------- messages
+# --- Messages ---
 
 ## Never trust what arrives: rebuild the character from known options only.
 func _clean_char(c) -> Dictionary:
@@ -396,7 +396,7 @@ func send_emote(e: String) -> void:
 			emote.rpc(e)
 
 
-# ------------------------------------------------------- game messages
+# --- Game messages ---
 # Small messages for the play-together mini games (see party.gd). They reach everyone in
 # the same game, by either route. Whatever arrives is checked again by the game using it.
 
@@ -438,7 +438,7 @@ func r_gm(id: int, d: Dictionary) -> void:
 		game_msg.emit(id, d)
 
 
-# ------------------------------------------------- online: player's side
+# --- Online: player's side ---
 # Messages from the online server. Anything not sent by the server (peer 1) is ignored.
 
 func _from_server() -> bool:
@@ -492,7 +492,7 @@ func r_em(id: int, e: String) -> void:
 		_friend_emote(id, e)
 
 
-# ------------------------------------------------- online: server's side
+# --- Online: server's side ---
 # The relay keeps nothing on disk and writes no addresses to its log.
 
 ## Listens on this PC only. The web host (webhost.gd) is the public door: it hands

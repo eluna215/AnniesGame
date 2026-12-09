@@ -22,7 +22,12 @@ static func xf(x: float, y: float, s := 1.0, flip := 1.0) -> Transform2D:
 	return Transform2D(Vector2(s * flip, 0), Vector2(0, s), Vector2(x, y))
 
 
-# ------------------------------------------------------------ primitives
+## Restore the canvas after drawing with a temporary transform.
+static func reset_transform(ci: CanvasItem) -> void:
+	ci.draw_set_transform_matrix(Transform2D())
+
+
+# --- Primitives ---
 
 static func _clean(pts: PackedVector2Array) -> PackedVector2Array:
 	var out = PackedVector2Array()
@@ -167,7 +172,7 @@ static func hit(b: Dictionary, x: float, y: float) -> bool:
 	return x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h
 
 
-# ------------------------------------------------------------ characters
+# --- Characters ---
 
 const DARK := Color("#2b2b3a")
 
@@ -608,7 +613,7 @@ static func _draw_hat(ci: CanvasItem, hat: String, hy: float) -> void:
 			rr(ci, 6, hy - 22, 40, 16, 7, Color("#bfeaff"))
 
 
-# ------------------------------------------- shapes, caterpillar, race kart
+# --- Shapes, caterpillar, race kart ---
 
 const SHAPE_NAMES := {"circle": "Circle", "square": "Square", "triangle": "Triangle", "star": "Star", "heart": "Heart", "diamond": "Diamond"}
 
@@ -665,7 +670,7 @@ static func kart(ci: CanvasItem, driver: Dictionary, x: float, y: float, col: Co
 		line(ci, x + wx, y - 8, x + wx + cos(t * 14.0) * 5.0, y - 8 + sin(t * 14.0) * 5.0, Color("#33364a"), 2)
 
 
-# ------------------------------------------------------------------ pets
+# --- Pets ---
 
 ## Draws a pet with its feet at the origin of `base`. About 75 px tall.
 static func draw_pet(ci: CanvasItem, p: Dictionary, base: Transform2D, o: Dictionary = {}) -> void:
@@ -813,7 +818,7 @@ static func draw_car(ci: CanvasItem, d: Dictionary, base: Transform2D) -> void:
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-# ---------------------------------------------------------- food, ghosts
+# --- Food, ghosts ---
 
 const FOOD_NAMES := {"burger": "Burger", "pizza": "Pizza", "hotdog": "Hot dog", "fries": "Fries",
 	"salad": "Salad", "icecream": "Ice cream", "juice": "Juice", "donut": "Donut"}
@@ -901,7 +906,7 @@ static func draw_ghost(ci: CanvasItem, x: float, y: float, s: float, a: float, f
 	circ(ci, fx + 17 * s, y + 6 * s, 4.5 * s, Color(1, 0.55, 0.7, 0.45 * a))
 
 
-# ------------------------------------------------------------- furniture
+# --- Furniture ---
 
 ## Draws furniture with its bottom-centre at the origin of `base` (the floor line).
 static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
@@ -1045,7 +1050,7 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-# ------------------------------------------------------------- buildings
+# --- Buildings ---
 
 static func place_windows(b: Dictionary) -> Array:
 	var d = G.place_dims(b)

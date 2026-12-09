@@ -53,7 +53,7 @@ func _say(d: Dictionary) -> void:
 	Net.send_game(d)
 
 
-# ------------------------------------------------------------- inviting
+# --- Inviting ---
 
 func invite(g: String) -> void:
 	if phase != "" or not GAMES.has(g) or Net.friends.is_empty():
@@ -123,7 +123,7 @@ func _everyone_answered() -> bool:
 	return true
 
 
-# ------------------------------------------------------------- messages
+# --- Messages ---
 
 func _msg(from: int, d: Dictionary) -> void:
 	var t = d.get("t")
@@ -223,7 +223,7 @@ func _net_changed() -> void:
 			changed.emit()
 
 
-# ---------------------------------------------------- used by the games
+# --- Used by the games ---
 
 func send_state(s: Dictionary) -> void:
 	_say({"t": "st", "s": s})

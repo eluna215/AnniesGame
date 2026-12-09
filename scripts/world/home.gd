@@ -115,7 +115,7 @@ func _actions() -> void:
 		return
 	main.ui.set_actions("home", [
 		["🔨 Decorate", func(): set_edit(true)],
-		["📒 Scrapbook", func(): main.ui.scrapbook()],
+		["📒 Scrapbook", func(): main.ui.art_class.scrapbook()],
 		["🛏️ Sleep", func(): main.sleep()],
 		["🚪 Town", func(): main.leave_home()],
 	])
@@ -290,7 +290,7 @@ func tap(wx: float, y: float) -> void:
 	leaving = false
 
 
-# --------------------------------------------------------------- drawing
+# --- Drawing ---
 
 func _draw_room(ci: CanvasItem) -> void:
 	var rw = room_w()

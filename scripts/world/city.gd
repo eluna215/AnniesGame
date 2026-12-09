@@ -171,7 +171,7 @@ func _process(dt: float) -> void:
 				target = null
 				enter = null
 				G.move = 0
-				main.ui.map_screen()
+				main.ui.menus.map_screen()
 		else:
 			walk = 0.0
 		cam = clamp(px - vw * 0.5, 0.0, max(0.0, G.world_w - vw))
@@ -286,7 +286,7 @@ func _process(dt: float) -> void:
 		elif not near.has("id"):
 			# standing at a locked district gate
 			var lvl: int = near.lvl
-			main.ui.set_actions("gate:%d" % lvl, [["🔓 Open %s" % G.DISTRICTS[lvl].name, func(): main.ui.unlock_city(lvl)]])
+			main.ui.set_actions("gate:%d" % lvl, [["🔓 Open %s" % G.DISTRICTS[lvl].name, func(): main.ui.menus.unlock_city(lvl)]])
 		else:
 			var b = near
 			var label = "%s Go in" % b.icon
@@ -326,7 +326,7 @@ func _process(dt: float) -> void:
 	over.queue_redraw()
 
 
-# ----------------------------------------------------------------- input
+# --- Input ---
 
 func _unhandled_input(e: InputEvent) -> void:
 	if title_mode or G.modal or not visible:
@@ -344,7 +344,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			if near.has("id"):
 				main.open_place(near)
 			else:
-				main.ui.unlock_city(near.lvl)
+				main.ui.menus.unlock_city(near.lvl)
 
 
 func tap(wx: float, y: float) -> void:
@@ -363,10 +363,10 @@ func tap(wx: float, y: float) -> void:
 			return
 	for g in G.gates:
 		if G.save.cityLevel < g.lvl and abs(wx - g.x) < 110.0 and y > gy - 190.0 and y < gy + 40.0:
-			main.ui.unlock_city(g.lvl)
+			main.ui.menus.unlock_city(g.lvl)
 			return
 	if wx < 190.0 and y > gy - 214.0 and y < gy - 162.0:
-		main.ui.map_screen()
+		main.ui.menus.map_screen()
 		return
 	if abs(wx - G.sign_x) < 130.0 and y > gy - 150.0 and y < gy + 10.0:
 		G.say("✈️ New cities to visit are coming soon!")
@@ -398,7 +398,7 @@ func talk(n: Dictionary) -> void:
 		Snd.sfx("coin")
 
 
-# --------------------------------------------------------------- drawing
+# --- Drawing ---
 
 func _draw_sky(ci: CanvasItem) -> void:
 	var d = G.daylight()
@@ -602,7 +602,7 @@ func _draw_over(ci: CanvasItem) -> void:
 			bubble(ci, n.x, G.GY - 150.0 + n.lane, n.say)
 
 
-# ------------------------------------------------- opening a new part of town
+# --- Opening a new part of town ---
 # When a district is bought, the player walks up to a ribbon across its gate, townspeople
 # hurry over to watch, and a tap snips the ribbon: confetti, balloons, cheering.
 

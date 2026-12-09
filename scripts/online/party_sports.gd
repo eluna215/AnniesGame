@@ -3,11 +3,11 @@ extends RefCounted
 ## Same rules as party_games.gd: the host's copy is the referee and sends the whole
 ## situation (`s`) to everyone; friends only send what they did, and everything that
 ## arrives from another player is checked before it is used.
-## The lane, the hockey table and the race track are the arcade's own (games_arcade.gd).
+## Bowling, air hockey, and racing share their playing areas with the arcade versions.
 
 const Art = preload("res://scripts/draw/art.gd")
 const PartyGames = preload("res://scripts/online/party_games.gd")
-const Sports = preload("res://scripts/minigames/games_arcade.gd")
+const Sports = preload("res://scripts/minigames/games_arcade_sports.gd")
 
 
 static func make(id: String):
@@ -63,7 +63,7 @@ class NGame extends PartyGames.PGame:
 			Art.txt(ci, fmt % [label(i).left(9), pts[i]], x + 8, 100, 18, Color("#444455"))
 
 
-# ---------------------------------------------------------------- bowling
+# --- Bowling ---
 # Players take turns: 3 turns of 2 balls each. The bowler's copy picks where and which way
 # to roll and tells the host; every copy then rolls the same ball, and the host's result counts.
 
@@ -215,7 +215,7 @@ class PBowl extends NGame:
 		end_banner(ci)
 
 
-# -------------------------------------------------------------- air hockey
+# --- Air hockey ---
 # Two players. The host's copy moves the puck and tells the friend where it is ten times
 # a second; in between, the friend's copy keeps the puck sliding the way it was going.
 
@@ -359,7 +359,7 @@ class PHockey extends PartyGames.PGame:
 		end_banner(ci)
 
 
-# ----------------------------------------------------------- penalty kicks
+# --- Penalty kicks ---
 # Two players take turns to kick and to keep goal. Both pick a side in secret:
 # if the keeper picked the same side as the kicker, it is a save.
 
@@ -507,7 +507,7 @@ class PGoal extends PartyGames.PGame:
 		end_banner(ci)
 
 
-# ------------------------------------------------------------- mini racers
+# --- Mini racers ---
 # Up to four cars. Every player drives their own car on their own copy and says where
 # it is eight times a second; the host passes that on and decides who crossed the line first.
 

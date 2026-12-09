@@ -63,12 +63,16 @@ class PGame extends Games.Game:
 
 	func setup() -> void:
 		pass
+
 	func valid(_st: Dictionary) -> bool:
 		return true
+
 	func changed() -> void:
 		pass
+
 	func on_input(_from: int, _a: Dictionary) -> void:
 		pass
+
 	func on_event(_e: Dictionary) -> void:
 		pass
 
@@ -145,7 +149,7 @@ class PGame extends Games.Game:
 			done_in(1.8, "%s wins!" % Party.name_of(players[win]), 1)
 
 
-# ------------------------------------------------------------ tic tac toe
+# --- Tic tac toe ---
 
 class TTT extends PGame:
 	const LINES := [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
@@ -224,7 +228,7 @@ class TTT extends PGame:
 		end_banner(ci)
 
 
-# ----------------------------------------------------------- four in a row
+# --- Four in a row ---
 
 class Four extends PGame:
 	const W := 7
@@ -306,7 +310,7 @@ class Four extends PGame:
 		end_banner(ci)
 
 
-# ---------------------------------------------------- rock paper scissors
+# --- Rock paper scissors ---
 
 class RPS extends PGame:
 	const HANDS := ["✊", "✋", "✌️"]
@@ -422,7 +426,7 @@ class RPS extends PGame:
 		end_banner(ci)
 
 
-# ----------------------------------------------------------- hide and seek
+# --- Hide and seek ---
 # In a house. One player seeks; the others turn into furniture. The seeker taps furniture
 # to check it. Now and then a hider's furniture gives a small shake that gives it away.
 

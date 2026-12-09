@@ -66,7 +66,7 @@ func _ready() -> void:
 	Prof.main = self
 	Party.main = self
 	go("title")
-	ui.title_screen()
+	ui.menus.title_screen()
 	_run_tests()
 
 
@@ -139,13 +139,13 @@ func refresh_all() -> void:
 	mall.refresh_all()
 
 
-# ------------------------------------------------------------------ flow
+# --- Flow ---
 
 func play() -> void:
 	if G.save.chars.is_empty():
-		ui.creator(-1, start_city)
+		ui.characters.creator(-1, start_city)
 	else:
-		ui.char_select(false)
+		ui.characters.char_select(false)
 
 
 func start_city() -> void:
@@ -154,7 +154,7 @@ func start_city() -> void:
 	if not G.save.get("seenHelp", false):
 		G.save["seenHelp"] = true
 		G.save_game()
-		ui.help()
+		ui.menus.help()
 
 
 func open_place(b: Dictionary) -> void:
@@ -171,7 +171,7 @@ func open_place(b: Dictionary) -> void:
 		"mall":
 			ui.fade(func(): go("mall"))
 		_:
-			ui.place_menu(b)
+			ui.menus.place_menu(b)
 
 
 func leave_mall() -> void:
@@ -284,9 +284,9 @@ func game_finished(id: String, game, coins: int) -> void:
 	G.add_coins(coins + bonus)
 	Snd.sfx("win")
 	if game.art:
-		ui.art_done(id, game, coins)   # art class ends by asking about the scrapbook
+		ui.art_class.art_done(id, game, coins)   # art class ends by asking about the scrapbook
 		return
-	ui.result(id, game, coins, bonus)
+	ui.menus.result(id, game, coins, bonus)
 
 
 func leave_game() -> void:
@@ -294,7 +294,7 @@ func leave_game() -> void:
 	go(prev, false)
 
 
-# ----------------------------------------------------------------- testing
+# --- Testing ---
 # The tests live in scripts/tests/. They are only loaded when the game is started with a
 # test switch, for example:  godot --path . -- --flow   (the README lists them all).
 

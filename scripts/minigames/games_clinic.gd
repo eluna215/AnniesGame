@@ -56,7 +56,7 @@ class Kit:
 					spark(ci, f.p.x, f.p.y, f.r * 1.6 * a, Color(1.0, 0.88, 0.4, a))
 
 
-# ------------------------------------------------- dentist: clean the teeth
+# --- Dentist: clean the teeth ---
 # Each dirty tooth has one of three problems, and each problem needs its own tool:
 # yellow stains -> toothbrush, bits of food -> water sprayer, germs -> polisher.
 
@@ -175,8 +175,10 @@ class Dentist extends Games.Game:
 			return
 		pressing = true
 		pos = Vector2(x, y)
+
 	func move(x: float, y: float) -> void:
 		pos = Vector2(x, y)
+
 	func up() -> void:
 		pressing = false
 
@@ -294,7 +296,7 @@ class Dentist extends Games.Game:
 			draw_tool(ci, tool, pos, 1.0, true)
 
 
-# ------------------------------------------------- doctor: help the patients
+# --- Doctor: help the patients ---
 # A patient walks in and says what is wrong. Pick the right tool from the tray and
 # watch it work. Later patients can have two things wrong.
 

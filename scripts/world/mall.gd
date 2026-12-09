@@ -89,15 +89,15 @@ func open_spot(s: Dictionary) -> void:
 		"exit":
 			main.leave_mall()
 		"clothes":
-			main.ui.clothes_shop()
+			main.ui.shops.clothes_shop()
 		"furn":
-			main.ui.home_store("furn")
+			main.ui.shops.home_store("furn")
 		"pets":
-			main.ui.pet_shop("adopt")
+			main.ui.shops.pet_shop("adopt")
 		"vend":
-			main.ui.vending()
+			main.ui.shops.vending()
 		"arcade":
-			main.ui.arcade()
+			main.ui.menus.arcade()
 
 
 func _process(dt: float) -> void:
@@ -192,7 +192,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			open_spot(near)
 
 
-# --------------------------------------------------------------- drawing
+# --- Drawing ---
 
 func _draw_room(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(-3000, -3000, W + 6000, 6000), Color("#3d3d5c"))

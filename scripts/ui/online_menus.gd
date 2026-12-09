@@ -37,7 +37,7 @@ func _code_key(k: String) -> void:
 func friends_screen() -> void:
 	if not G.online_allowed():
 		return
-	var v = ui.open("👫 Play together", true, Vector2.ZERO, "friends")
+	var v = ui.open("👫 Play together", true, Vector2(530, 402) if Net.online else Vector2.ZERO, "friends")
 	if Net.joining:
 		v.add_child(ui.mk_lbl("Looking for the game...", 22, ui.INK, 420.0))
 		v.add_child(ui.mk_btn("Stop", Color.WHITE, func(): Net.leave(), 20, Vector2(160, 50)))

@@ -13,6 +13,8 @@ const Games = preload("res://scripts/minigames/games.gd")
 
 
 static func make(id: String):
+	if Party.GAMES.get(id, {}).get("shared", false):
+		return load("res://scripts/online/party_shared.gd").new(id)
 	# the sports games live in party_sports.gd (loaded here, when first needed)
 	var extra = load("res://scripts/online/party_sports.gd").make(id)
 	if extra != null:

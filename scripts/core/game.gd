@@ -12,6 +12,9 @@ const KitchenProps = preload("res://scripts/world/kitchen_props.gd")
 const PortableProp = preload("res://scripts/world/portable_prop.gd")
 const HomePlay = preload("res://scripts/world/home_play.gd")
 const TownPlay = preload("res://scripts/world/town_play.gd")
+const Discovery = preload("res://scripts/world/discovery.gd")
+const AdventureData = preload("res://scripts/world/adventure_data.gd")
+const SaveFiles = preload("res://scripts/core/save_files.gd")
 const DAY_SECONDS := 300.0        # real seconds for one in-game day
 const MAX_CHARS := 6
 
@@ -521,18 +524,17 @@ func new_save() -> Dictionary:
 		"extra_props": {},
 		"home_play": HomePlay.fresh(),
 		"town_play": TownPlay.fresh(),
+		"discovery": Discovery.fresh(),
+		"adventures": AdventureData.fresh(),
 		"needs": {"food": 80.0, "sleep": 80.0, "fun": 80.0},
 	}
 
 
 func load_game() -> void:
 	save = new_save()
-	if FileAccess.file_exists(save_path):
-		var f = FileAccess.open(save_path, FileAccess.READ)
-		if f != null:
-			var data = f.get_var()
-			if typeof(data) == TYPE_DICTIONARY and typeof(data.get("chars")) == TYPE_ARRAY:
-				save = _prepare_save(data)
+	var data := SaveFiles.read_game(save_path, SaveFiles.WEB_PRIMARY if save_path == SAVE_PATH else "")
+	if not data.is_empty():
+		save = _prepare_save(data)
 
 
 func _prepare_save(data: Dictionary) -> Dictionary:
@@ -548,6 +550,8 @@ func _prepare_save(data: Dictionary) -> Dictionary:
 	prepared.portable_prop = PortableProp.prepare(prepared.portable_prop, mini(prepared.chars.size(), MAX_CHARS), world_w)
 	prepared.home_play = HomePlay.prepare(prepared.home_play, mini(prepared.chars.size(), MAX_CHARS))
 	prepared.town_play = TownPlay.prepare(prepared.town_play)
+	prepared.discovery = Discovery.prepare(prepared.discovery)
+	prepared.adventures = AdventureData.prepare(prepared.adventures)
 	var saved_props = prepared.extra_props
 	prepared.extra_props = {}
 	if typeof(saved_props) == TYPE_DICTIONARY:
@@ -598,10 +602,33 @@ func _shift_legacy_street_positions(prepared: Dictionary) -> void:
 func save_game() -> void:
 	if no_save:
 		return
-	var f = FileAccess.open(save_path, FileAccess.WRITE)
-	if f != null:
-		f.store_var(save)
+	_write_local_progress(save)
 	Prof.mark()   # a signed-in profile also keeps a copy on the server
+
+
+func _write_local_progress(data: Dictionary) -> bool:
+	return SaveFiles.write_game(save_path, data, SaveFiles.WEB_PRIMARY if save_path == SAVE_PATH else "")
+
+
+func recovery_progress() -> Dictionary:
+	return SaveFiles.read_game(save_path + ".recovery", SaveFiles.WEB_RECOVERY if save_path == SAVE_PATH else "")
+
+
+func keep_recovery(data: Dictionary) -> bool:
+	var key := SaveFiles.WEB_RECOVERY if save_path == SAVE_PATH else ""
+	return no_save or SaveFiles.write_game(save_path + ".recovery", data, key)
+
+
+func replace_local_progress(data: Dictionary) -> bool:
+	if not SaveFiles.valid_progress(data):
+		return false
+	var progress := _prepare_save(data)
+	if not no_save:
+		if not keep_recovery(save) or not _write_local_progress(progress):
+			return false
+	save = progress
+	changed.emit()
+	return true
 
 
 ## Replaces the whole save (used when a profile is opened). False if it is not a real save.

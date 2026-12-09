@@ -73,6 +73,7 @@ func _art_after_btns(v: VBoxContainer, gid: String) -> void:
 func scrapbook(i := -1) -> void:
 	var pages = G.scrap()
 	var v = ui.open("📒 My scrapbook")
+	v.add_child(ui.mk_btn("Discovery book", ui.BLUE, func(): load("res://scripts/ui/discovery_play.gd").book(ui), 17))
 	if pages.is_empty():
 		v.add_child(ui.mk_lbl("Your scrapbook is empty.", 24))
 		v.add_child(ui.mk_lbl("Go to art class at school, make a picture and choose to keep it. It holds %d pages." % G.SCRAP_MAX, 18, Color("#8a8aa0"), 440.0))

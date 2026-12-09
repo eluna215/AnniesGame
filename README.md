@@ -16,6 +16,10 @@ Open **Grown-up settings** from the title screen or the town's **?** menu. **Rel
 
 The settings also have separate music and sound effects controls, a reduced-motion option, and a device-wide switch for multiplayer and online profiles. Switching online access off keeps the current save on the device and closes any active online session. Reopening an existing cloud profile loads its server copy.
 
+Open **Grown-up settings → Save tools** to download or save a Bloomville backup file, restore a backup, or recover the copy that was on the device before a restore. Backups include game progress. Device settings and the profile PIN stay on the device.
+
+For **offline browser play**, first open Bloomville online over HTTPS or on localhost. Let the game load and wait for Save tools to report that you can reopen the link offline. Use the same address and browser profile when you go offline. Single-player progress saves on the device as you play.
+
 At your own home, tap **Kitchen** to cook for free. Open the fridge or cupboard and drag food to a station, or tap an ingredient and then tap its destination. Try milk and strawberry in the blender, bread and cheese on the plate, or batter in the oven. Share food with your character, undo a move, or reset the worktop. The kitchen saves as you play.
 
 Tap **👤** at home or on the street to open the **Character tray**. Choose **Home** or **Street** on a character's card to move them there and play as them. The game remembers where each character was, so you can pick up at home or on the street next time. Use **Edit characters** to create or change a character.
@@ -39,6 +43,10 @@ Use the living room's **Toy shelf** to put out a picnic basket, toy train, or ba
 Find the **Bakery**, **Grocery**, **Salon**, **Art and Music Studio**, and **Daycare** on the Downtown map. Decorate a cake, check out a cart of groceries, try a reversible hairstyle, stamp a collage and record a short music loop, or play through snack time, stories, dress-up, and naps with saved characters.
 
 Choose **Playground** at the Park for swings, the slide, the sandbox, and bubbles. Open **Farm Garden** at the Farm to grow flowers, carrots, and tomatoes. Plants wait for you to water them. Tap **Story** while visiting Mimi, Otto, Juno, or Leo to help with an errand. The garden, collage, saved music loop, and neighbor story progress save automatically.
+
+Open the **Discovery book** from your home scrapbook. Look for stickers near the Library, Studio, and Farm, and open tiny doors near the Park, Bakery, and Beach to meet Bloomies. Offer them food and try building their favorite habitat. **Weather play** changes the town's sky without moving its clock. In **Imagination mode**, place saved characters, try a pretend outfit, change the weather and props, and save up to twelve in-game snapshots.
+
+Open **Outings** from the Town Map for the car wash, train station, dinosaur dig, campsite, moon trip, submarine trip, and robot workshop. The Race Track also links to the car wash and train station. Each outing has a way back to the street or home, and completed projects and collected items are saved.
 
 ## What's in the game
 
@@ -95,7 +103,7 @@ Tap the 👫 button. One player taps **Start a game** and reads out the code; th
 - **Same Wi-Fi game** works with no setup. The code is the host's local address plus two secret letters, so a wrong code is turned away.
 - **Online game** works over the internet through a small server you run yourself (below). It gives a 7-letter code.
 - **iPads and other tablets** play the browser version: they open a link in Safari. In the browser only online games are offered, and codes are typed on an on-screen keypad.
-- Up to 4 players. Friends are visible in the street (not inside homes, the mall or mini games). Each player keeps their own coins and save.
+- Up to 4 players. Friends are visible in the street and appear together during shared activities and visits. Each player keeps their own coins and save.
 - There is no chat. Players can only send four fixed emotes, and tapping a friend waves at them. Friends do see each other's character name.
 
 ### Games to play together
@@ -109,7 +117,8 @@ These only appear on the 👫 screen once a friend has joined. One player taps a
 - **Air Hockey**: two players, one pad each. First to 5 goals, or the most after 90 seconds.
 - **Penalty Kicks**: two players take turns to kick and to keep goal. Both secretly pick left, middle or right; the same side is a save. 6 kicks.
 - **Mini Racers**: 2 to 4 cars on one track. First to finish 3 laps wins.
-- Everyone gets a few coins; the winner gets more. If a player closes the game or leaves, it ends for the others.
+- **Decorate a cake**, **Build a fort**, and **Shared scavenger hunt** let everyone work on the same project. **Home visit** and **Birthday visit** show the host's home colors and furnishings, with objects and fixed emotes that everyone can use.
+- Competitive games award coins. Shared projects and visits are untimed and leave both players' saved homes and coins as they were. If a player leaves, the activity closes for the others.
 - The player who started the game is the referee: their copy keeps the board and checks every move.
 
 ### Running the online server on your PC
@@ -124,10 +133,10 @@ The server is this same game started without a window. It does two jobs on port 
 
 Good to know:
 
-- The game only works while the minimized game server window is open and the PC is awake. The Tailscale link itself stays on in the background, even after a restart.
+- The first Web load, online multiplayer, and profile sync need the minimized game server window open and the PC awake. Cached single-player can reopen offline at the same address. The Tailscale link itself stays on in the background, even after a restart.
 - The link does not show your home's IP address. Anyone who has the link can open the game, but they still need a code to join a game.
 - Without a profile, each iPad keeps its save inside Safari, tied to the link: a new link starts a new game. With a profile (below) the game comes back on any link or device.
-- The first load on each device is about 20 MB. After that the browser keeps a copy and only checks for a newer version.
+- The first load downloads the Web build. Save tools reports when the browser has cached the files for offline startup and offers a reload when an update is ready.
 - No router changes are needed. At home, devices on your Wi-Fi can also use `http://<this PC's local address>:24843` in a browser if Windows Firewall allows Godot.
 - The server limits itself to 64 players and 32 rooms, drops anyone who sends too many messages, and closes the connection after 5 wrong codes.
 - The Cloudflare fallback's account-less tunnels have no uptime guarantee and fall under Cloudflare's online terms of use.
@@ -142,7 +151,8 @@ When the online server is set up, the title screen shows a **My profile** button
 - While a profile is open, the game is saved on the server PC about every 15 seconds, in `server/profiles` (one small file per profile). Back that folder up to keep the kids' games; delete a file to remove a profile. The folder is not in git.
 - The device remembers the profile, so next time the player is signed in already. **Switch** closes it and leaves a fresh game for the next player.
 - The secret number is stored scrambled. Five wrong tries lock a profile for five minutes. There is room for 50 profiles.
-- If two devices play the same profile at the same time, the one that saved last wins.
+- If two devices have different progress for the same profile, syncing pauses. A grown-up can open **Save tools → Compare device and cloud copies** to choose which progress to keep. The other copy is available under **Restore previous progress**.
+- Re-export the Web game and restart the host with the matching Bloomville build when updating profile sync. Existing profile names, secret numbers, and server saves still work.
 - A forgotten secret number cannot be looked up. A grown-up can delete the profile's file so the name can be made again (the game in it is lost).
 
 ### A link that stays the same

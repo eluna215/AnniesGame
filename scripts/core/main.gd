@@ -367,7 +367,7 @@ func leave_game() -> void:
 # test switch, for example:  godot --path . -- --flow   (the README lists them all).
 
 const TESTS := {"--flow": "flow_test", "--shot=": "shots", "--perf": "perf_test", "--proftest": "online_test", "--partyhost": "online_test",
-	"--partyjoin": "online_test", "--mphost": "online_test", "--mpjoin": "online_test"}
+	"--partyjoin": "online_test", "--mphost": "online_test", "--mpjoin": "online_test", "--saveconflicts": "online_test"}
 
 
 ## Test switches. In a browser they come from the page address instead

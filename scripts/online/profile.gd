@@ -7,6 +7,7 @@ signal changed
 
 const FILE := "user://profile.cfg"
 const SAVE_EVERY := 15.0
+const SaveFiles = preload("res://scripts/core/save_files.gd")
 const WHY := {
 	"taken": "That name is taken. Try another one!",
 	"wrong": "That name and secret number don't match.",
@@ -28,6 +29,9 @@ var _try := {}
 var _auto := false     # the request in flight is the quiet sign-in at start-up
 var _edits := 0        # counts changes, to notice one made while a save was on its way
 var _sent := 0
+var _revision := ""
+var _base_local := ""
+var conflict := {}
 
 
 func _ready() -> void:
@@ -51,16 +55,23 @@ func _base() -> String:
 
 ## This device remembers the last profile, so the player is signed in again next time.
 func _remembered() -> void:
-	if not available() or OS.get_cmdline_user_args().size() > 0 or (main != null and not main._args().is_empty()):
+	if busy or not available() or OS.get_cmdline_user_args().size() > 0 or (main != null and not main._args().is_empty()):
 		return
-	var cfg = ConfigFile.new()
-	if cfg.load(FILE) != OK:
+	if OS.has_feature("web") and JavaScriptBridge.eval("navigator.onLine ? 'online' : 'offline'") == "offline":
 		return
+	var cfg := _remembered_login()
 	var n = str(cfg.get_value("profile", "name", ""))
 	var p = str(cfg.get_value("profile", "pin", ""))
 	if n != "" and p != "":
 		_auto = true
 		_send("load", {"name": n, "pin": p})
+
+
+func _remembered_login() -> ConfigFile:
+	var cfg := ConfigFile.new()
+	if FileAccess.file_exists(FILE):
+		cfg.load(FILE)
+	return cfg
 
 
 func _remember() -> void:
@@ -70,6 +81,8 @@ func _remember() -> void:
 	if who != "":
 		cfg.set_value("profile", "name", who)
 		cfg.set_value("profile", "pin", pin)
+		cfg.set_value("profile", "revision", _revision)
+		cfg.set_value("profile", "base", _base_local)
 	cfg.save(FILE)
 
 
@@ -101,12 +114,20 @@ func sign_in(n: String, p: String) -> void:
 
 
 func sign_out() -> void:
-	if who != "" and dirty and not busy:
-		push()
+	if not conflict.is_empty():
+		G.say("Open Save tools to resolve the profile copies first.")
+		return
+	if who != "" and dirty:
+		if not busy:
+			push()
+		G.say("Your device copy is saved while the profile syncs. Switch after it finishes.")
+		return
 	var had = who != ""
 	who = ""
 	pin = ""
 	dirty = false
+	_revision = ""
+	_base_local = ""
 	_remember()
 	# the next player on this device starts fresh instead of inheriting this profile's game
 	if had and (main == null or main.scene == "title"):
@@ -125,6 +146,9 @@ func disconnect_for_offline() -> void:
 	who = ""
 	pin = ""
 	dirty = false
+	conflict = {}
+	_revision = ""
+	_base_local = ""
 	_remember()
 	changed.emit()
 
@@ -137,17 +161,21 @@ func mark() -> void:
 
 
 func push() -> void:
-	if who != "" and not busy:
+	if who != "" and not busy and conflict.is_empty() and _revision.length() == 64:
 		wait = 0.0
-		_send("save", {"name": who, "pin": pin, "save": _pack()})
+		_send("save", {"name": who, "pin": pin, "save": _pack(), "revision": _revision})
 
 
 func _process(dt: float) -> void:
-	if who == "" or not dirty or busy:
+	if busy or not conflict.is_empty() or (who != "" and not dirty):
 		return
 	wait += dt
 	if wait >= SAVE_EVERY:
-		push()
+		wait = 0.0
+		if who == "":
+			_remembered()
+		else:
+			push()
 
 
 func _done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
@@ -168,36 +196,99 @@ func _done(result: int, code: int, _headers: PackedStringArray, body: PackedByte
 			if str(r.get("why", "")) == "wrong":
 				who = ""
 				pin = ""
+				_remember()
 				G.say("☁️ Your profile was closed. Open it again to keep saving.")
+			elif r.get("why") == "conflict":
+				_set_conflict(SaveFiles.unpack_progress(r.get("save")), str(r.get("revision", "")))
+			else:
+				msg = "The server couldn't save your profile. This device still has your progress."
 		elif not auto:
 			msg = WHY.get(str(r.get("why", "")), "That didn't work. Try again!")
 		changed.emit()
 		return
 	match _what:
 		"new":
+			if str(r.get("revision", "")).length() != 64:
+				msg = "The host needs the current Bloomville build before this device can sync."
+				changed.emit()
+				return
 			who = str(r.get("name", ""))
 			pin = str(_try.get("pin", ""))
-			dirty = false
+			_revision = str(r.get("revision", ""))
+			_base_local = str(_try.get("save", "")).sha256_text()
+			dirty = _pack().sha256_text() != _base_local
 			_remember()
 			G.say("☁️ Profile %s is ready!" % who)
 		"load":
-			# never swap the game under a player who is already walking around town
-			var at_title = main == null or main.scene == "title"
-			if at_title:
-				var raw = Marshalls.base64_to_raw(str(r.get("save", "")))
-				var data = bytes_to_var(raw) if raw.size() > 0 else null
-				if not G.use_save(data):
-					msg = "That profile could not be opened."
-					changed.emit()
-					return
-				G.save_game()
-			who = str(r.get("name", ""))
-			pin = str(_try.get("pin", ""))
-			dirty = not at_title
-			_remember()
-			if not auto:
-				G.say("☁️ Welcome back, %s!" % who)
+			_open_progress(r, auto)
 		"save":
+			_revision = str(r.get("revision", ""))
+			_base_local = str(_try.get("save", "")).sha256_text()
 			if _edits == _sent:
 				dirty = false
+			_remember()
 	changed.emit()
+
+
+func _open_progress(reply: Dictionary, automatic: bool) -> void:
+	var name := str(reply.get("name", ""))
+	var remote := SaveFiles.unpack_progress(reply.get("save"))
+	var server_revision := str(reply.get("revision", ""))
+	if remote.is_empty() or server_revision.length() != 64:
+		msg = "This profile could not be opened. The host needs the current Bloomville build."
+		return
+	var local_hash := _pack().sha256_text()
+	var remembered := _remembered_login()
+	var same_profile: bool = remembered.get_value("profile", "name", "") == name
+	var base := str(remembered.get_value("profile", "base", "")) if same_profile else ""
+	var expected := str(remembered.get_value("profile", "revision", "")) if same_profile else ""
+	var changed_here := base != "" and base != local_hash
+	var at_title: bool = main == null or main.scene == "title"
+	if (changed_here and expected != server_revision and local_hash != server_revision) or (not at_title and local_hash != server_revision and not (changed_here and expected == server_revision)):
+		who = name
+		pin = str(_try.get("pin", ""))
+		_revision = expected
+		_base_local = base
+		_set_conflict(remote, server_revision)
+		return
+	if not changed_here and local_hash != server_revision and not G.replace_local_progress(remote):
+		msg = "The profile couldn't be saved to this device."
+		return
+	who = name
+	pin = str(_try.get("pin", ""))
+	_revision = server_revision
+	_base_local = base if changed_here and local_hash != server_revision else _pack().sha256_text()
+	dirty = changed_here and local_hash != server_revision
+	_remember()
+	if not automatic:
+		G.say("☁️ Welcome back, %s!" % who)
+
+
+func _set_conflict(remote: Dictionary, revision: String) -> void:
+	if remote.is_empty() or revision.length() != 64:
+		msg = "The server returned a copy that couldn't be opened. This device's save is still here."
+		return
+	conflict = {"remote": remote, "revision": revision}
+	G.say("Cloud and device progress differ. A grown-up can choose a copy in Save tools.")
+
+
+func resolve_conflict(keep_device: bool) -> bool:
+	if conflict.is_empty() or busy or who == "":
+		return false
+	if keep_device:
+		if not G.keep_recovery(conflict.remote):
+			return false
+		_revision = conflict.revision
+		conflict = {}
+		dirty = true
+		push()
+	else:
+		if not G.replace_local_progress(conflict.remote):
+			return false
+		_revision = conflict.revision
+		_base_local = _pack().sha256_text()
+		conflict = {}
+		dirty = false
+		_remember()
+	changed.emit()
+	return true

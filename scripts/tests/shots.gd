@@ -141,6 +141,15 @@ func _shot(name: String) -> void:
 				outdoors.playground(main.ui)
 			else:
 				outdoors.garden(main.ui)
+		"discovery_scene":
+			main.ui.close()
+			main.go("home")
+			load("res://scripts/ui/discovery_play.gd").imagination(main.ui)
+		"adventure_train":
+			main.ui.close()
+			main.go("city")
+			G.save.adventures.track = [1, 2, 1]
+			load("res://scripts/ui/adventures.gd").open(main.ui, "train")
 		"decorate":
 			main.start_city()
 			main.go("home")

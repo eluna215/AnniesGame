@@ -4,7 +4,15 @@ extends "res://scripts/tests/test_base.gd"
 ## "FLOW ok" lines are checks that passed, "FLOW FAIL" lines need looking at.
 
 func run(arg: String) -> void:
-	if arg == "--flow=features":
+	if arg == "--flow=saves":
+		await _flow_save_tools()
+		print("FLOW DONE")
+		get_tree().quit()
+	elif arg == "--flow=outings":
+		await _flow_outings()
+		print("FLOW DONE")
+		get_tree().quit()
+	elif arg == "--flow=features":
 		_demo_save()
 		await _flow_settings()
 		await _flow_kitchen()
@@ -17,6 +25,8 @@ func run(arg: String) -> void:
 		await _flow_pet_water_and_bedtime()
 		await _flow_home_phases()
 		await _flow_town_phase()
+		await _flow_outings()
+		await _flow_save_tools()
 		print("FLOW DONE")
 		get_tree().quit()
 	else:
@@ -576,6 +586,8 @@ func _flow() -> void:
 	await _flow_pet_water_and_bedtime()
 	await _flow_home_phases()
 	await _flow_town_phase()
+	await _flow_outings()
+	await _flow_save_tools()
 	print("FLOW DONE")
 	get_tree().quit()
 
@@ -1179,6 +1191,22 @@ func _flow_home_phases() -> void:
 
 func _flow_town_phase() -> void:
 	var test = load("res://scripts/tests/town_phase.gd").new()
+	test.main = main
+	add_child(test)
+	await test.run("")
+	test.queue_free()
+
+
+func _flow_outings() -> void:
+	var test = load("res://scripts/tests/outings_flow.gd").new()
+	test.main = main
+	add_child(test)
+	await test.run("")
+	test.queue_free()
+
+
+func _flow_save_tools() -> void:
+	var test = load("res://scripts/tests/save_tools_flow.gd").new()
 	test.main = main
 	add_child(test)
 	await test.run("")

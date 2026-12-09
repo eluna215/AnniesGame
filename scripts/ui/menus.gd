@@ -195,7 +195,11 @@ func map_screen() -> void:
 	var tip = "Tap a place to go there."
 	if spots.has(here):
 		tip = "📍 You are here. " + tip
-	v.add_child(ui.mk_lbl(tip, 15, Color("#8a8aa0")))
+	var links = ui.hbox()
+	v.add_child(links)
+	links.add_child(ui.mk_lbl(tip, 15, Color("#8a8aa0")))
+	links.add_child(ui.mk_btn("Weather play", Color.WHITE, func(): load("res://scripts/ui/discovery_play.gd").weather(ui), 16))
+	links.add_child(ui.mk_btn("Outings", ui.BLUE, func(): load("res://scripts/ui/adventures.gd").index(ui), 16))
 
 
 func _map_tap(b: Dictionary) -> void:
@@ -338,6 +342,10 @@ func place_menu(b: Dictionary) -> void:
 		v.add_child(ui.mk_btn("Playground", ui.GREEN, func(): TownOutdoors.playground(ui), 20, Vector2(430, 48)))
 	elif b.id == "farm":
 		v.add_child(ui.mk_btn("Farm Garden", ui.GREEN, func(): TownOutdoors.garden(ui), 20, Vector2(430, 48)))
+	elif b.id == "track":
+		var outings = load("res://scripts/ui/adventures.gd")
+		v.add_child(ui.mk_btn("Garage & car wash", ui.GREEN, func(): outings.open(ui, "garage"), 20))
+		v.add_child(ui.mk_btn("Train station", ui.BLUE, func(): outings.open(ui, "train"), 20))
 	for i in list.size():
 		var gid = list[i][1]
 		v.add_child(ui.mk_btn(list[i][0], cols[i % 3], func(): game_intro(gid), 21, Vector2(430, 58)))

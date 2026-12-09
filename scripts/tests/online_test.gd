@@ -5,6 +5,8 @@ extends "res://scripts/tests/test_base.gd"
 func run(a: String) -> void:
 	if a == "--proftest":
 		_prof_test()
+	elif a == "--saveconflicts":
+		_save_conflicts()
 	elif a.begins_with("--partyhost="):
 		_party_test(true, a.substr(12))
 	elif a.begins_with("--partyjoin"):
@@ -64,6 +66,18 @@ func _party_bot(g) -> void:
 					if sl.k != "" and not sl.f and not sl.c:
 						g.act({"tap": k})
 						break
+		"p_cake", "p_fort", "p_hunt", "p_visit", "p_birthday":
+			if g.host:
+				if g.s.placed[0] == 0:
+					g.act({"slot": 0})
+				elif not 0 in g.s.placed and g.s.emotes[1] >= 0:
+					g.act({"finish": true})
+			elif g.s.emotes[i] < 0:
+				g.act({"emote": 0})
+			elif g.s.placed[0] == 1 and g.s.placed[1] == 0:
+				g.act({"slot": 1})
+			elif g.s.placed[1] == 1 and g.s.placed[2] == 0:
+				g.act({"slot": 2})
 		_:
 			g.bot()   # the sports games play themselves (party_sports.gd)
 
@@ -120,6 +134,7 @@ func _party_test(is_host: bool, arg: String) -> void:
 	_check("%s: the game started for everyone who said yes (%d players)" % [who, Party.sess.get("players", []).size()], Party.phase == "playing" and main.scene == "mini" and main.mini.gid == g)
 	var game = main.mini.game
 	var coins = G.save.coins
+	var home_before: Dictionary = G.save.home.duplicate(true)
 	waited = 0.0
 	_party_idle = arg.contains("idle")
 	if is_host and g == "p_hockey":
@@ -149,7 +164,12 @@ func _party_test(is_host: bool, arg: String) -> void:
 		await _wait(0.3)
 		waited += 0.3
 	_check("%s: the game finished: \"%s\"" % [who, game.end_text], main.mini.done and game.end_text != "" and not game.end_text.contains("left"))
-	_check("%s: playing paid some coins (+%d)" % [who, G.save.coins - coins], G.save.coins > coins)
+	if Party.GAMES.get(g, {}).get("shared", false):
+		_check("%s: both players finished the same project and shared an emote" % who, game.s.placed == [1, 1, 1]
+			and game.s.emotes[1] == 0 and game.s.done == 1)
+		_check("%s: co-op kept the local home and coins intact" % who, G.save.coins == coins and G.save.home == home_before)
+	else:
+		_check("%s: playing paid some coins (+%d)" % [who, G.save.coins - coins], G.save.coins > coins)
 	_check("%s: the result screen is showing and the game is closed" % who, G.modal and Party.phase == "")
 	match g:
 		"p_ttt", "p_c4":
@@ -185,6 +205,102 @@ func _prof_wait() -> void:
 
 
 # Profile test: start a test server with --relay=24899 first, then run with --proftest.
+func _save_conflicts() -> void:
+	_demo_save()
+	var old_path := G.save_path
+	G.save_path = "user://flow_conflicts_%s.dat" % Time.get_ticks_usec()
+	G.no_save = false
+	Net.server = _test_server()
+	var name := "C"
+	var unique := Time.get_ticks_usec() ^ int(Time.get_unix_time_from_system() * 1000.0)
+	for _i in 8:
+		name += "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[unique % 26]
+		unique /= 26
+	var credentials := {"name": name, "pin": "1357"}
+	Prof.create(name, "1357")
+	await _prof_wait()
+	var original := await _other_device("load", credentials)
+	_check("cloud save provides a shared starting revision", Prof.who == name and str(original.get("revision", "")).length() == 64)
+	var remote := G.save.duplicate(true)
+	remote.coins = 901
+	var first := await _write_other_device(credentials, remote, original.get("revision", ""))
+	G.save.coins = 802
+	G.save_game()
+	Prof.push()
+	await _prof_wait()
+	_check("a stale device write pauses sync and keeps both copies", Prof.conflict.get("remote", {}).get("coins") == 901
+		and G.save.coins == 802 and first.get("ok") == true)
+	var tools = main.ui.settings.save_tools
+	tools.screen(main.ui.menus.title_screen)
+	await _wait(0.1)
+	await _click("Compare device and cloud copies")
+	await _click("Keep device and sync")
+	await _click("Confirm copy")
+	await _prof_wait()
+	var device_kept := await _other_device("load", credentials)
+	var exported := G.SaveFiles.unpack_progress(device_kept.get("save", ""))
+	_check("keeping the device copy syncs it and preserves the cloud copy for recovery",
+		Prof.conflict.is_empty() and exported.get("coins") == 802 and G.recovery_progress().get("coins") == 901)
+	remote.coins = 903
+	var second := await _write_other_device(credentials, remote, device_kept.get("revision", ""))
+	G.save.coins = 804
+	G.save_game()
+	Prof.push()
+	await _prof_wait()
+	_check("the next divergent write is detected again", second.get("ok") == true and Prof.conflict.get("remote", {}).get("coins") == 903)
+	tools.screen(main.ui.menus.title_screen)
+	await _wait(0.1)
+	await _click("Compare device and cloud copies")
+	await _click("Use cloud copy")
+	await _click("Confirm copy")
+	G.load_game()
+	_check("using the cloud copy saves it locally and keeps the device copy for recovery",
+		Prof.conflict.is_empty() and G.save.coins == 903 and G.recovery_progress().get("coins") == 804)
+	var synced := await _other_device("load", credentials)
+	remote.coins = 906
+	await _write_other_device(credentials, remote, synced.get("revision", ""))
+	# Simulate a restarted client whose local progress changed while offline.
+	Prof.who = ""
+	Prof.pin = ""
+	G.save.coins = 805
+	G.save_game()
+	Prof.sign_in(name, "1357")
+	await _prof_wait()
+	_check("signing back in keeps offline edits when the cloud copy also changed", G.save.coins == 805
+		and Prof.conflict.get("remote", {}).get("coins") == 906)
+	Prof.disconnect_for_offline()
+	G.no_save = true
+	for path in [G.save_path, G.save_path + ".recovery"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	G.save_path = old_path
+	print("FLOW DONE")
+	get_tree().quit()
+
+
+func _write_other_device(credentials: Dictionary, progress: Dictionary, revision: String) -> Dictionary:
+	var request := credentials.duplicate()
+	request.save = Marshalls.raw_to_base64(var_to_bytes(progress))
+	request.revision = revision
+	return await _other_device("save", request)
+
+
+func _other_device(path: String, data: Dictionary) -> Dictionary:
+	var http := HTTPRequest.new()
+	http.timeout = 8.0
+	add_child(http)
+	var error := http.request(Prof._base() + "/api/" + path, ["Content-Type: application/json"],
+		HTTPClient.METHOD_POST, JSON.stringify(data))
+	if error != OK:
+		http.queue_free()
+		return {}
+	var response: Array = await http.request_completed
+	http.queue_free()
+	if response[0] != HTTPRequest.RESULT_SUCCESS or response[1] != 200:
+		return {}
+	var result = JSON.parse_string(response[3].get_string_from_utf8())
+	return result if typeof(result) == TYPE_DICTIONARY else {}
+
+
 func _prof_test() -> void:
 	_demo_save()
 	Net.server = _test_server()

@@ -43,13 +43,35 @@ Work began on `codex/game-file-organization` at `7f19d16`. This branch already h
 - The Park has swings, a slide, a sandbox, and bubbles. The Farm Garden has three plots for flowers, carrots, and tomatoes. Crops grow through watering and keep their progress between visits. The existing Park games and Farm jobs still use the same menus.
 - Mimi, Otto, Juno, and Leo each have an errand available from **Story** during a visit. The game saves the item you found and whether you returned it.
 
+## Roadmap Phase 4 — Discovery and imagination
+
+- Three tiny doors and three stickers appear near town landmarks. Discovered Bloomies can be offered three kinds of food and three habitat choices. The scrapbook links to the Discovery book and an album of up to twelve snapshots of your pretend scenes.
+- Weather play adds rain, snow, puddles, a snow creature, and fireflies. The town's visual daylight setting leaves the in-game clock and daily goals alone. Imagination mode lets players try scene props, character outfits, and lighting and save the result.
+
+## Roadmap Phase 5 — Vehicles and adventures
+
+- The Town Map opens seven outings. The car wash lets players wash, paint, and drive a car, and the train station has buildable track, junctions, travel, and a delivery. The remaining outings have a dinosaur display, a campsite, moon rocks, a shell reef, and a robot workshop with a portal to the Moonberry room.
+- Outing projects and collections survive reloading. Players can return to the street or home from every outing.
+
+## Roadmap Phase 6 — Playing together
+
+- The existing code-based rooms offer cake decorating, fort building, a scavenger hunt, and home and birthday visits. Both players see the host's shared project and existing fixed emotes. Visits show a read-only view of the host's furniture and colors. The shared objects live in the session, separately from each player's home and coins.
+
+## Roadmap Run 9 — Offline play and saves
+
+- The Web export warms the game package and page in its service-worker cache. Save tools reports when offline startup is ready and offers an update reload when Godot has a newer build waiting.
+- Local save files are replaced only after a complete write. The browser also keeps a synchronous copy to cover the delay before its virtual filesystem flushes to IndexedDB.
+- Grown-ups can save and restore a checked backup file and undo a restore via the previous progress copy. Cloud writes compare revisions so a stale device cannot silently overwrite a newer server save. Choosing a copy preserves the other one for local recovery.
+
 ## Verification
 
 | Check | Result |
 |---|---|
 | Baseline `godot --headless --fixed-fps 60 --path . -- --flow` | 243 passed |
-| Updated `godot --headless --fixed-fps 60 --path . -- --flow` | 375 passed, including 132 focused feature checks |
-| Focused `godot --headless --fixed-fps 60 --path . -- --flow=features` | 132 passed, including town access, checkout, touch collage, old street saves, garden progress, and four neighbor stories |
+| Updated `godot --headless --fixed-fps 60 --path . -- --flow` | 389 passed, including 146 focused feature checks |
+| Focused `godot --headless --fixed-fps 60 --path . -- --flow=saves` | 7 passed, including invalid backups, confirmation, restore, and recovery |
+| Isolated relay with `--proftest` and `--saveconflicts` | 18 checks passed across the existing profile workflow, both conflict choices, and signing back in after offline changes |
+| Isolated relay with a host and guest for each of the five shared activities | 66 passed, including agreement on the project and emotes, preservation of each home and coin balance, and closing a visit when the friend left |
 | Isolated local relay `--relay=24899` and `--proftest` | 12 profile checks passed |
 | Isolated local relay `--relay=25599`, `--partyhost=ttt,net`, and `--partyjoin=net` with `--server=127.0.0.1:25599` | 12 two-player checks passed across host and guest |
 | Windows compatibility renderer `--shot=home`, `--shot=kitchen`, `--shot=settings` | Captured before and after home views, the new settings, and landscape and portrait kitchen views. Rechecked the revised home action row at 960 × 540. |
@@ -60,6 +82,7 @@ Work began on `codex/game-file-organization` at `7f19d16`. This branch already h
 | Windows compatibility renderer `--shot=pet_bedtime` | Checked the dimmed room, sleeping pet, and wake button at 960 × 540. |
 | Windows compatibility renderer `--shot=pet_tricks`, `--shot=home_backyard` | Checked trick controls, room navigation, and the backyard course layout at 960 × 540. |
 | Windows compatibility renderer `--shot=town_bakery` and other `town_*` panels | Captured the new town interiors, playground, and garden at 1024 × 768. |
+| Windows compatibility renderer `--shot=discovery_scene`, `--shot=adventure_train` | Checked the Imagination controls and train track at 960 × 540. |
 | Windows compatibility renderer `--perf` at 960 × 540 | Average frame time before → after was 15.02 → 13.47 ms on the title, 61.31 → 59.32 ms standing in town, 100.06 → 93.21 ms walking, 97.19 → 93.17 ms at night, and 7.77 → 8.12 ms in a mini-game. This is one desktop comparison. |
 
 Godot can emit an audio cleanup warning on shutdown. The tests above completed. Native iPad testing requires a device.
@@ -69,6 +92,8 @@ Godot can emit an audio cleanup warning on shutdown. The tests above completed. 
 - `godot --headless --path . --export-release Web <local-output>/index.html` built with Godot 4.7.2's matching Web templates. The build ran on a loopback server with an isolated Chrome profile.
 - At 1024 × 768 with touch emulation, all 20 Phase 3 checks passed, including a direct touchscreen event on the collage board. The wider suite recorded a kitchen reopen failure and a missing close button afterward. Godot also logged IndexedDB sync warnings.
 - At 960 × 540, all 132 focused Chrome checks passed, including the kitchen reopen check. A filesystem warning and a JavaScript exception appeared after `FLOW DONE`.
+- The separate `/?flow=outings` Chrome suite passed all seven discovery and outing checks.
 - Separate Chrome restart checks verified that a completed fetch round, a filled food bowl, and a finished meal survived closing Chrome and reopening the same isolated profile. The older saved pets kept their earlier activities and the new happiness boosts.
 - The full Web play-through reached 158 passing checks before the browser run timed out. The complete Windows headless play-through passed.
-- Reloading with networking disabled returned `ERR_INTERNET_DISCONNECTED`. The branch's Web preset has no PWA service worker enabled, so offline reload is still pending. The build was tested locally.
+- The current Web build started twice in a fresh Chrome process with networking disabled and the origin server stopped. Chrome served the page, WebAssembly, and game package from the worker cache. An existing saved pet kept its completed fetch round and happiness boost, and another round played offline survived the second restart.
+- In the second offline session, Chrome also downloaded a backup, opened it through the browser file picker, restored it, and kept the progress that was replaced as its recovery copy.

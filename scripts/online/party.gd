@@ -15,6 +15,11 @@ const GAMES := {
 	"p_hockey": {"name": "Air Hockey", "icon": "🏒", "max": 2},
 	"p_goal": {"name": "Penalty Kicks", "icon": "⚽", "max": 2},
 	"p_kart": {"name": "Mini Racers", "icon": "🏎️", "max": 4},
+	"p_cake": {"name": "Decorate a cake", "icon": "🎂", "max": 4, "shared": true},
+	"p_fort": {"name": "Build a fort", "icon": "🛋️", "max": 4, "shared": true},
+	"p_hunt": {"name": "Shared scavenger hunt", "icon": "🔎", "max": 4, "shared": true},
+	"p_visit": {"name": "Home visit", "icon": "🏠", "max": 4, "shared": true},
+	"p_birthday": {"name": "Birthday visit", "icon": "🎉", "max": 4, "shared": true},
 }
 const WAIT := 14.0      # how long an invite stays open
 

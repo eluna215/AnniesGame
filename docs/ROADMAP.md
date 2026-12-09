@@ -8,7 +8,7 @@ The phases below are in suggested build order. Each phase can ship in smaller up
 
 Work on one themed group per run. Each group can be built and tested in smaller steps. Finish the group's playable features and checks before moving on. The feature tables below describe the first playable version of each item. Accessibility and save checks apply to every run.
 
-**Phases 1 through 3 are complete.** Runs 1 through 4 are complete. Daycare and neighbor stories from Run 5 are playable. Phase 4 starts with tiny doors, hidden stickers, and scrapbook upgrades.
+**Phases 1 through 6 and all nine runs are complete.** The Web game can reopen offline after its first online load. Save tools includes backup, recovery, and profile-copy selection.
 
 | Run | Group | Features to build together | Build order within the run |
 |---|---|---|---|
@@ -16,11 +16,11 @@ Work on one themed group per run. Each group can be built and tested in smaller 
 | 2 | Pets and home rooms | Pet tricks, pet dress-up at home, more home rooms, interactive furniture, and the backyard pet obstacle course | Completed. |
 | 3 | Props, parties, and outdoor play | More portable props, pillow forts and pretend parties, playable playground, and garden at the farm | Completed. |
 | 4 | Town shops and studios | Bakery, grocery store, salon, and art and music studio | Completed. |
-| 5 | Town stories and collections | Daycare, neighbor stories, tiny doors and hidden stickers, scrapbook upgrades, and Bloomies | Daycare and neighbor stories are playable. Add discoveries and their scrapbook pages before introducing Bloomies. |
-| 6 | Imagination and outdoor adventures | Weather and time controls, Imagination mode, dinosaur dig, camping, and robots and magical portals | Build the weather and time controls first, then use the scene and prop controls for the outings and fantasy room. |
-| 7 | Vehicles and exploration | Car wash and garage, train station, space adventure, and underwater adventure | Build ground travel first, then reuse vehicle controls for the rocket and submarine. |
-| 8 | Playing together | Co-op play and family visits | Test shared objects in one co-op activity, then add home visits using the existing room codes. |
-| 9 | Offline play and saves | Offline startup, save backup and restore, and profile conflict handling | Verify offline startup with a local save, then add recovery controls and test conflicts between devices. |
+| 5 | Town stories and collections | Daycare, neighbor stories, tiny doors and hidden stickers, scrapbook upgrades, and Bloomies | Completed. |
+| 6 | Imagination and outdoor adventures | Weather and time controls, Imagination mode, dinosaur dig, camping, and robots and magical portals | Completed. |
+| 7 | Vehicles and exploration | Car wash and garage, train station, space adventure, and underwater adventure | Completed. |
+| 8 | Playing together | Co-op play and family visits | Completed. |
+| 9 | Offline play and saves | Offline startup, save backup and restore, and profile conflict handling | Completed. |
 
 ## Phase 1 — Everyday pet care
 

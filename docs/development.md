@@ -11,6 +11,7 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | **[`scripts/core/`](../scripts/core/)** | **The parts every screen uses** |
 | [`core/main.gd`](../scripts/core/main.gd) | The root of the game. Owns the city, home, mall, mini-game runner and menus, and switches between them |
 | [`core/game.gd`](../scripts/core/game.gd) | The `G` autoload stores the save, prices, items, places, and jobs |
+| [`core/save_files.gd`](../scripts/core/save_files.gd), [`web/bloomville.html`](../web/bloomville.html) | Atomic save writes, browser mirror, backup format, and the Web loader with offline cache prep |
 | [`core/sound.gd`](../scripts/core/sound.gd) | The `Snd` autoload synthesizes sound effects and music |
 | **[`scripts/draw/`](../scripts/draw/)** | **Drawing** |
 | [`draw/art.gd`](../scripts/draw/art.gd) | Shared drawing primitives, lettering, and small illustrations |
@@ -18,6 +19,7 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`draw/pets.gd`](../scripts/draw/pets.gd) | Pet species, markings, and accessories |
 | [`draw/furniture.gd`](../scripts/draw/furniture.gd) | Furniture and decorations for rooms and previews |
 | [`draw/home_room_art.gd`](../scripts/draw/home_room_art.gd) | Playable room panels, party decorations, and backyard obstacles |
+| [`draw/adventure_art.gd`](../scripts/draw/adventure_art.gd) | Outing scenes, vehicles, and project displays |
 | [`draw/buildings.gd`](../scripts/draw/buildings.gd) | Buildings, signs, trees, and night-time window lights |
 | [`draw/vehicles.gd`](../scripts/draw/vehicles.gd) | Side-view cars and race karts |
 | [`draw/art_class_drawing.gd`](../scripts/draw/art_class_drawing.gd) | Tracing and dot-to-dot outlines, paint rendering, and the scrapbook page format |
@@ -30,6 +32,7 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`world/pet_bowl.gd`](../scripts/world/pet_bowl.gd) | Food bowl art and fill interaction bounds |
 | [`world/home_play.gd`](../scripts/world/home_play.gd) | Room, party, and obstacle course save data |
 | [`world/town_play.gd`](../scripts/world/town_play.gd) | Bounded garden, studio, and neighbor story save data |
+| [`world/discovery.gd`](../scripts/world/discovery.gd), [`world/adventure_data.gd`](../scripts/world/adventure_data.gd) | Discovery, scene snapshot, and outing save data |
 | [`world/kitchen_props.gd`](../scripts/world/kitchen_props.gd) | Bounded kitchen state, moving food, and recipes |
 | [`world/portable_prop.gd`](../scripts/world/portable_prop.gd) | Save validation, hit testing, and drawing for the portable teddy |
 | [`world/kitchen_room.gd`](../scripts/world/kitchen_room.gd) | Kitchen drawing, hit testing, and tap, mouse, and touch interactions |
@@ -48,11 +51,13 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`ui/pet_grooming.gd`](../scripts/ui/pet_grooming.gd) | Home brushing and bathing panels with shared swipe controls |
 | [`ui/pet_play.gd`](../scripts/ui/pet_play.gd) | Pet trick practice and outfit presets |
 | [`ui/home_rooms.gd`](../scripts/ui/home_rooms.gd) | Room navigation, fort and party controls, toy shelf, and backyard course |
+| [`ui/save_tools.gd`](../scripts/ui/save_tools.gd) | Grown-up backup, restore, and profile-copy screens |
 | [`ui/town_panel.gd`](../scripts/ui/town_panel.gd) | Shared town interior panel, actions, and navigation footer |
 | [`ui/town_shops.gd`](../scripts/ui/town_shops.gd) | Bakery, Grocery, and Salon |
 | [`ui/town_outdoors.gd`](../scripts/ui/town_outdoors.gd) | Playground and Farm Garden |
 | [`ui/town_studio.gd`](../scripts/ui/town_studio.gd) | Collage and looping instruments |
 | [`ui/town_social.gd`](../scripts/ui/town_social.gd) | Daycare and neighbor errands |
+| [`ui/discovery_play.gd`](../scripts/ui/discovery_play.gd), [`ui/adventures.gd`](../scripts/ui/adventures.gd) | Discovery book, weather and imagination, and the Town Map outings |
 | [`ui/books.gd`](../scripts/ui/books.gd) | The library's twelve stories |
 | **[`scripts/minigames/`](../scripts/minigames/)** | **Jobs, classes and arcade games** |
 | [`minigames/mini.gd`](../scripts/minigames/mini.gd) | Runs the mini-game clock, updates the score bar, handles input, and pays out coins |
@@ -80,6 +85,7 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`online/net.gd`](../scripts/online/net.gd) | The `Net` autoload handles join codes, player positions, and the relay server |
 | [`online/party.gd`](../scripts/online/party.gd) | The `Party` autoload manages game invitations and passes moves between players |
 | [`online/party_games.gd`](../scripts/online/party_games.gd) | Tic Tac Toe, Four in a Row, Rock Paper Scissors, Hide and Seek |
+| [`online/party_shared.gd`](../scripts/online/party_shared.gd) | Host-owned shared projects, visits, and fixed emotes |
 | [`online/party_sports.gd`](../scripts/online/party_sports.gd) | Bowling, Air Hockey, Penalty Kicks, Mini Racers for two or more |
 | [`online/profile.gd`](../scripts/online/profile.gd) | The `Prof` autoload signs players in and sends saves to the server |
 | [`online/profiles.gd`](../scripts/online/profiles.gd) | The server's side of profiles |
@@ -126,17 +132,22 @@ The flow test uses a fixed frame rate so timing-sensitive checks run consistentl
 
 ```sh
 godot --headless --fixed-fps 60 --path . -- --flow  # runs the automated play-through
-godot --headless --fixed-fps 60 --path . -- --flow=features  # runs settings, kitchen, tray, portable prop, and pet activity checks
+godot --headless --fixed-fps 60 --path . -- --flow=features  # runs feature checks from device settings through outings
+godot --headless --fixed-fps 60 --path . -- --flow=outings   # runs the discovery and adventure checks alone
+godot --headless --fixed-fps 60 --path . -- --flow=saves     # runs backup, restore, and recovery checks
 godot --path . -- --shot=city     # saves a picture of one screen into shots/
 godot --path . -- --perf          # how long a frame takes in the street and a mini game (--perf=parts: which layer costs most)
 godot --path . -- --mphost        # play-together test: start this one first...
 godot --path . -- --mpjoin        # ...then this one in a second window while the first waits
-godot --path . -- --partyhost=ttt # play-together game test (ttt, c4, rps, hide, bowl, hockey, goal or kart): start this one first...
+godot --path . -- --partyhost=ttt # play-together game test: start this one first
 godot --path . -- --partyjoin     # ...then this one (hide needs two of these). The copies play by themselves
 godot --headless --path . -- --relay=24899   # online test: start a test server...
 godot --path . -- --proftest                 # ...then the profile test...
+godot --path . -- --saveconflicts            # ...or the two-writer profile conflict test
 godot --path . -- --mphost=net               # ...or a host...
 godot --path . -- --mpjoin=net               # ...then a friend
 ```
 
 For the browser play-through, open [the local web build with flow testing enabled](http://localhost:24843/?flow). The results appear in the browser console.
+
+Use the Web preset to export `index.html` and the accompanying PWA files. Serve the whole export at the same origin. To verify an offline release, load it online in a fresh browser profile, finish an activity, wait for Save tools to show offline readiness, and close every Chrome process using that profile. Stop the origin server, reopen the same link without networking, and check that the saved activity is present. Save again offline and repeat the restart.

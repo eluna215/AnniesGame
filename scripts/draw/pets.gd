@@ -89,9 +89,12 @@ static func draw_pet(ci: CanvasItem, p: Dictionary, base: Transform2D, o: Dictio
 		Art.circ(ci, hx - 13, hy + 8, 7, light)
 		Art.circ(ci, hx + 13, hy + 8, 7, light)
 	Art.ell(ci, hx, hy + 8, 11, 8, light)
-	var eyec = Color.WHITE if t == "panda" else Art.DARK
-	Art.circ(ci, hx - 8, hy - 3, 3.2, eyec)
-	Art.circ(ci, hx + 8, hy - 3, 3.2, eyec)
+	for side in [-1, 1]:
+		var ex = hx + side * 8
+		Art.ell(ci, ex, hy - 3, 3.9, 4.5, Color("#241f30"))
+		Art.circ(ci, ex - 1, hy - 4.5, 1.4, Color.WHITE)
+		Art.ell(ci, hx + side * 13, hy + 5, 3.8, 2.2, Color(1, 0.54, 0.57, 0.55))
+		ci.draw_arc(Vector2(hx + side * 2.8, hy + 6), 2.8, 0, PI, 7, Color("#59404a"), 1.4, true)
 	Art.ell(ci, hx, hy + 4, 4, 3, Color("#3a2a2a"))
 	if t == "cat":
 		for i in [-1, 1]:

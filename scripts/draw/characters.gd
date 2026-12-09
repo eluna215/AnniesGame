@@ -32,6 +32,7 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 			ci.draw_rect(Rect2(lx - 8, -30, 16, 4), Color(1, 1, 1, 0.6))
 			ci.draw_rect(Rect2(lx - 8, -21, 16, 4), Color(1, 1, 1, 0.6))
 		Art.rr(ci, lx - 10, -10, 24, 11, 5, shoes)
+		Art.rr(ci, lx - 9, -3, 22, 4, 2, shoes.lightened(0.35))
 	var acc = c.get("acc", "none")
 
 	var b2 = base * Transform2D(0.0, Vector2(0, bob))
@@ -142,9 +143,10 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 			Art.rr(ci, 13, -56, 10, 9, 2, topc.darkened(0.2))
 
 	# head
-	Art.circ(ci, -39, hy + 4, 8, skin)
-	Art.circ(ci, 39, hy + 4, 8, skin)
-	Art.circ(ci, 0, hy, 40, skin)
+	for side in [-1, 1]:
+		Art.circ(ci, side * 40, hy + 6, 8, skin)
+		Art.ell(ci, side * 42, hy + 7, 3.5, 4, skin.lerp(Color("#ce7677"), 0.45))
+	Art.ell(ci, 0, hy, 42, 40, skin)
 
 	# things worn around the neck
 	match acc:
@@ -212,23 +214,23 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 
 	# face (shifted a little toward where the character is looking)
 	var fx = 6.0
-	var ey = hy + 2
+	var ey = hy + 4
 	for i in [-1, 1]:
 		var ex = fx + i * 15
 		match c.eyes:
 			"big":
 				Art.circ(ci, ex, ey, 8.5, Color.WHITE)
-				Art.circ(ci, ex + 1, ey, 5, Art.DARK)
+				Art.ell(ci, ex + 1, ey, 6.5, 7.5, Art.DARK)
 				Art.circ(ci, ex + 3, ey - 2, 1.8, Color.WHITE)
 			"happy":
 				ci.draw_arc(Vector2(ex, ey + 3), 7, PI * 1.1, PI * 1.9, 10, Art.DARK, 3.2, true)
 			"lash":
-				Art.circ(ci, ex, ey, 4.5, Art.DARK)
+				_draw_bright_eye(ci, ex, ey)
 				Art.line(ci, ex + i * 4, ey - 4, ex + i * 8, ey - 8, Art.DARK, 1.6)
 				Art.line(ci, ex + i * 1, ey - 5, ex + i * 2, ey - 10, Art.DARK, 1.6)
 			"wink":
 				if i < 0:
-					Art.circ(ci, ex, ey, 4.5, Art.DARK)
+					_draw_bright_eye(ci, ex, ey)
 				else:
 					ci.draw_arc(Vector2(ex, ey + 3), 7, PI * 1.1, PI * 1.9, 10, Art.DARK, 3.2, true)
 			"sleepy":
@@ -238,8 +240,10 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 				Art.circ(ci, ex + 3, ey - 3, 3.4, Color.WHITE)
 				Art.circ(ci, ex - 3, ey + 3.5, 1.7, Color.WHITE)
 			_:
-				Art.circ(ci, ex, ey, 4.5, Art.DARK)
-		Art.circ(ci, fx + i * 25, hy + 15, 7, Color(1, 0.4, 0.5, 0.28))
+				_draw_bright_eye(ci, ex, ey)
+		Art.ell(ci, fx + i * 25, hy + 15, 8, 4.8, skin.lerp(Color("#ec818a"), 0.52))
+	if c.get("face", "none") != "whiskers":
+		Art.ell(ci, fx + 1, hy + 12, 3.2, 2.2, skin.lerp(Color("#a96153"), 0.52))
 	match c.get("face", "none"):
 		"freckles":
 			for i in [-1, 1]:
@@ -314,6 +318,12 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 
 	_draw_hat(ci, hat, hy)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+static func _draw_bright_eye(ci: CanvasItem, x: float, y: float) -> void:
+	Art.ell(ci, x, y, 5.4, 6.7, Art.DARK)
+	Art.ell(ci, x + 0.7, y + 3, 2.8, 1.7, Color("#866354"))
+	Art.circ(ci, x - 1.6, y - 2.5, 2.0, Color.WHITE)
 
 
 static func _draw_hat(ci: CanvasItem, hat: String, hy: float) -> void:

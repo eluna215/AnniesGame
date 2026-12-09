@@ -5,6 +5,7 @@ const Props = preload("res://scripts/world/kitchen_props.gd")
 const Art = preload("res://scripts/draw/art.gd")
 const Characters = preload("res://scripts/draw/characters.gd")
 const INK := Color("#444455")
+const FINISHES := {"counter": "#eac59a", "plate": "#ddd0ba", "blender": "#aac5b7", "oven": "#a4b8be", "serve": "#fff7e7"}
 const STORAGE := {"fridge": Rect2(16, 14, 129, 62), "cupboard": Rect2(154, 14, 129, 62)}
 const TARGETS := {
 	"counter": Rect2(16, 184, 235, 94), "plate": Rect2(260, 184, 108, 94),
@@ -185,20 +186,57 @@ func _prop_at(at: Vector2) -> Dictionary:
 
 
 func _draw() -> void:
-	Art.rr(self, 0, 0, 680, 326, 24, Color("#fff1dd"))
+	Art.rr(self, 0, 0, 680, 326, 24, Color("#f7efdd"))
+	# Offset tiles, recipe card and a butcher-block edge behind the stations.
+	for row in 5:
+		var y = 28 + row * 32
+		draw_rect(Rect2(8, y, 664, 2), Color("#e1d8c5"))
+		for x in range(30 + (row % 2) * 33, 670, 66):
+			draw_rect(Rect2(x, y, 2, 32), Color("#e1d8c5"))
+	Art.rr(self, 295, 19, 284, 137, 8, Color("#ccaa86"))
+	Art.rr(self, 298, 15, 278, 137, 7, Color("#fffbeb"))
+	Art.rr(self, 416, 12, 42, 9, 3, Color("#ba8f66"))
+	Art.rr(self, 8, 172, 664, 14, 4, Color("#c69670"))
+	Art.rr(self, 8, 169, 664, 6, 3, Color("#ebc59b"))
 	var hover = _target_at(pointer_pos) if dragging else ""
 	for slot in TARGETS:
 		var at: Rect2 = TARGETS[slot]
-		var color = Color("#ffe187") if hover == slot else Color("#fffcf7")
+		var color = Color("#ffe187") if hover == slot else Color(FINISHES[slot])
 		Art.rr(self, at.position.x, at.position.y, at.size.x, at.size.y, 16, color)
+		match slot:
+			"counter":
+				Art.rr(self, 24, 221, 219, 49, 9, Color("#d1a478"))
+				Art.rr(self, 30, 225, 207, 40, 7, Color("#f4d6ac"))
+			"plate":
+				Art.ell(self, 314, 247, 48, 23, Color("#fffcf4"))
+				Art.ell(self, 314, 247, 37, 15, Color("#d5e6df"))
+			"blender":
+				Art.rr(self, 449, 224, 18, 25, 6, Color("#527e78"))
+				Art.rr(self, 453, 229, 10, 15, 3, color)
+				Art.polyf(self, [393, 222, 454, 222, 447, 256, 400, 256], Color("#e3f5ec"))
+				Art.rr(self, 392, 218, 63, 6, 3, Color("#61877e"))
+				Art.rr(self, 397, 255, 55, 17, 4, Color("#51847e"))
+				Art.circ(self, 440, 264, 3, Color("#ffe195"))
+			"oven":
+				Art.rr(self, 493, 220, 85, 51, 7, Color("#526574"))
+				Art.rr(self, 499, 229, 73, 35, 4, Color("#887971"))
+				Art.rr(self, 501, 218, 69, 5, 2, Color("#f5e5cc"))
 		if slot != "serve":
 			Art.txt(self, LABELS[slot], at.get_center().x, 205, 17, INK)
 			for index in kitchen[slot].size():
 				_draw_food(slot, index, kitchen[slot][index])
 	for door in STORAGE:
 		var at: Rect2 = STORAGE[door]
-		var color = Color("#addefb") if storage == door else Color("#d7eefa")
-		Art.rr(self, at.position.x, at.position.y, at.size.x, at.size.y, 16, color)
+		var color = Color("#b4d6cf") if door == "fridge" else Color("#e6bd92")
+		var edge = color.darkened(0.34)
+		Art.rr(self, at.position.x, at.position.y, at.size.x, at.size.y, 9, edge)
+		Art.rr(self, at.position.x + 3, at.position.y + 3, at.size.x - 6, at.size.y - 7, 7,
+			color.lightened(0.22) if storage == door else color)
+		Art.rr(self, at.end.x - 14, at.position.y + 18, 5, 23, 2, edge)
+		if door == "fridge":
+			draw_rect(Rect2(at.position.x + 3, at.position.y + 12, at.size.x - 6, 2), edge)
+		if storage == door:
+			Art.rr(self, at.position.x + 14, at.end.y - 10, at.size.x - 28, 4, 2, Color("#587765"))
 		Art.txt(self, "Fridge" if door == "fridge" else "Cupboard", at.get_center().x, at.get_center().y, 20, INK)
 	if storage != "":
 		for index in Props.SUPPLIES[storage].size():

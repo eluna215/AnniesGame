@@ -14,6 +14,8 @@ static func place_windows(b: Dictionary) -> Array:
 		for c in cols:
 			var wx = b.x - d.w * 0.5 + cw * c + cw * 0.5
 			var wy = G.GY - d.h + 38 + r * 88
+			if rows == 2 and r == 1 and cols == 2:
+				wx = b.x + (c * 2 - 1) * (d.w * 0.5 - 40)
 			if rows == 2 and r == 1 and abs(wx - b.x) < 62:
 				continue   # leave room for the door
 			out.append({"x": wx - 24, "y": wy, "w": 48, "h": 52, "lit": (c * 7 + r * 13 + int(b.x)) % 3 != 0})
@@ -125,25 +127,64 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	var x = b.x - d.w * 0.5
 	var y = gy - d.h
 	var col = Color("#b9bfcc") if locked else Color(d.color)
+	var trim = col.lerp(Color("#514050"), 0.56)
+	var ivory = Color("#fff2d8")
+	Art.rr(ci, x, y, d.w, d.h + 9, 5, col)
+	var residential = b.id == "home" or b.has("house")
+	if residential:
+		for board_y in range(22, int(d.h) - 14, 19):
+			ci.draw_rect(Rect2(x + 8, y + board_y, d.w - 16, 2), col.darkened(0.08))
+	for side_x in [x + 4, x + d.w - 15]:
+		ci.draw_rect(Rect2(side_x, y + 8, 11, d.h - 8), col.lightened(0.22))
+	ci.draw_rect(Rect2(x, gy - 14, d.w, 18), col.darkened(0.21))
 	if d.roof == "tri":
-		Art.polyf(ci, [x - 18, y + 16, b.x, y - 74, x + d.w + 18, y + 16], col.darkened(0.28))
-	Art.rr(ci, x, y, d.w, d.h + 14, 18, col)
+		Art.rr(ci, x + 41, y - 54, 24, 62, 2, trim)
+		Art.rr(ci, x + 37, y - 58, 32, 8, 2, trim.lightened(0.22))
+		Art.polyf(ci, [x - 13, y + 14, b.x, y - 67, x + d.w + 13, y + 14], ivory)
+		Art.polyf(ci, [x - 18, y + 7, b.x, y - 76, x + d.w + 18, y + 7], trim)
+		Art.polyf(ci, [b.x - 76, y + 7, b.x, y - 41, b.x + 76, y + 7], col.lightened(0.24))
+	elif d.h >= 230:
+		ci.draw_rect(Rect2(x, y + 108, d.w, 6), col.lightened(0.32))
 	if d.roof == "flat":
 		Art.rr(ci, x - 10, y - 16, d.w + 20, 30, 10, col.darkened(0.2))
+		Art.rr(ci, x - 13, y - 19, d.w + 26, 8, 3, trim)
+		ci.draw_rect(Rect2(x - 5, y + 7, d.w + 10, 5), ivory)
 	elif d.roof == "awning":
 		var n = int((d.w + 20) / 28.0)
 		var sw = (d.w + 20) / float(n)
 		for k in n:
-			Art.rr(ci, x - 10 + k * sw, y - 14, sw + 0.5, 30, 6, Color.WHITE if k % 2 == 0 else col.darkened(0.25))
+			var stripe = ivory if k % 2 == 0 else trim
+			var sx = x - 10 + k * sw
+			Art.polyf(ci, [sx + 6, y - 23, sx + sw + 6, y - 23, sx + sw, y + 5, sx, y + 5], stripe)
+			Art.rr(ci, sx, y + 2, sw, 14, 6, stripe.darkened(0.08))
 	for w in place_windows(b):
 		Art.rr(ci, w.x - 5, w.y - 5, w.w + 10, w.h + 10, 10, Color.WHITE)
-		Art.rr(ci, w.x, w.y, w.w, w.h, 7, Color("#9ad8ff"))
+		_window_glass(ci, w, Color("#83c9dc"))
 		Art.rr(ci, w.x - 8, w.y + w.h + 4, w.w + 16, 7, 3, col.darkened(0.2))
-	var dc = col.darkened(0.38)
-	Art.dome(ci, b.x, gy - 74, 32, dc)
-	Art.rr(ci, b.x - 32, gy - 76, 64, 76, 4, dc)
-	Art.circ(ci, b.x + 18, gy - 38, 4.5, Color("#ffd93d"))
+		if residential and d.roof == "tri":
+			for sprig in 5:
+				var stem_x = w.x + 4 + sprig * 10
+				var stem_y = w.y + w.h + 3 - (sprig % 2) * 3
+				Art.ell(ci, stem_x, stem_y, 5, 4, Color("#638e70"))
+				if sprig % 2 == 1:
+					Art.circ(ci, stem_x, stem_y - 3, 3.4, Color("#ffdf92"))
+			Art.rr(ci, w.x - 4, w.y + w.h + 3, w.w + 8, 9, 2, Color("#a96d57"))
+	Art.rr(ci, b.x - 38, gy - 104, 76, 106, 5, ivory)
+	Art.rr(ci, b.x - 32, gy - 99, 64, 99, 3, trim)
+	Art.rr(ci, b.x - 24, gy - 91, 48, 37, 3, Color("#aedee5"))
+	ci.draw_rect(Rect2(b.x - 2, gy - 91, 4, 37), trim)
+	Art.rr(ci, b.x - 24, gy - 44, 48, 34, 3, trim.darkened(0.21))
+	Art.rr(ci, b.x - 21, gy - 41, 42, 28, 2, trim.lightened(0.11))
+	Art.circ(ci, b.x + 21, gy - 49, 4.5, Color("#ffda83"))
+	Art.rr(ci, b.x - 45, gy, 90, 7, 3, ivory)
 	sign_board(ci, b.x, y - (16 if d.roof == "tri" else 1), ("🔒 " if locked else b.icon + " ") + b.name)
+
+
+static func _window_glass(ci: CanvasItem, w: Dictionary, glass: Color) -> void:
+	Art.rr(ci, w.x, w.y, w.w, w.h, 4, glass)
+	Art.polyf(ci, [w.x + 6, w.y + 5, w.x + 20, w.y + 5, w.x + 5, w.y + 24, w.x + 5, w.y + 8], glass.lightened(0.36))
+	ci.draw_rect(Rect2(w.x + w.w * 0.5 - 2, w.y, 4, w.h), Color("#fff2d8"))
+	ci.draw_rect(Rect2(w.x, w.y + 19, w.w, 4), Color("#fff2d8"))
 
 
 static func draw_place_lights(ci: CanvasItem, b: Dictionary) -> void:
@@ -152,4 +193,4 @@ static func draw_place_lights(ci: CanvasItem, b: Dictionary) -> void:
 	for w in place_windows(b):
 		if w.lit:
 			Art.rr(ci, w.x - 8, w.y - 8, w.w + 16, w.h + 16, 12, Color(1, 0.9, 0.45, 0.25))
-			Art.rr(ci, w.x, w.y, w.w, w.h, 7, Color("#ffe27a"))
+			_window_glass(ci, w, Color("#ffce73"))

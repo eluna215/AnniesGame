@@ -15,14 +15,22 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 			Art.rr(ci, -74, -58, 150, 26, 10, Color.WHITE)
 			Art.rr(ci, -70, -72, 42, 20, 8, Color("#fff4d6"))
 			Art.rr(ci, -26, -62, 104, 32, 10, Color("#6fa8ff"))
+			Art.rr(ci, -26, -62, 16, 32, 5, Color("#bad9fa"))
+			for x in [2, 27, 52]:
+				Art.polyf(ci, [x, -54, x + 7, -48, x, -42, x - 7, -48], Color("#d4e7ff"))
+			Art.rr(ci, -78, -22, 156, 6, 2, wood.lightened(0.24))
 		"lamp":
 			Art.ell(ci, 0, -3, 20, 5, Color("#6a7288"))
 			Art.rr(ci, -3, -124, 6, 122, 2, Color("#6a7288"))
 			Art.polyf(ci, [-14, -150, 14, -150, 24, -112, -24, -112], Color("#ffd93d"))
+			Art.ell(ci, 0, -112, 24, 4, Color("#fff1b0"))
+			Art.line(ci, 13, -110, 13, -92, wood, 1.7)
+			Art.circ(ci, 13, -90, 3, wood)
 		"plant":
 			for a in [-0.9, -0.3, 0.3, 0.9]:
 				ci.draw_set_transform_matrix(base * Transform2D(a, Vector2(0, -34)))
 				Art.ell(ci, 0, -30, 11, 32, Color("#4fb86a"))
+				Art.line(ci, 0, -6, 0, -48, Color("#38915e"), 2)
 			ci.draw_set_transform_matrix(base)
 			Art.polyf(ci, [-24, -40, 24, -40, 18, 0, -18, 0], Color("#d9774a"))
 			Art.rr(ci, -27, -46, 54, 10, 4, Color("#e88a5c"))
@@ -42,6 +50,9 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 		"rug":
 			Art.rr(ci, -105, -3, 210, 14, 7, Color("#ff8ac4"))
 			Art.rr(ci, -90, 0, 180, 7, 3, Color("#ffd0e6"))
+			for side in [-1, 1]:
+				for y in [0, 5, 10]:
+					Art.line(ci, side * 101, y, side * 110, y + 1, Color("#e79bb5"), 2)
 		"toybox":
 			Art.circ(ci, -20, -62, 16, Color("#ff6b6b"))
 			Art.circ(ci, 18, -58, 12, Color("#4d96ff"))
@@ -57,8 +68,14 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 		"beanbag":
 			Art.ell(ci, 0, -28, 54, 30, Color("#9b5de5"))
 			Art.ell(ci, -6, -44, 30, 16, Color("#b583f0"))
+			ci.draw_polyline(Art.quad_pts(Vector2(-37, -39), Vector2(-18, -19), Vector2(34, -32)), Color("#8356b4"), 2, true)
 		"sofa":
 			Art.rr(ci, -84, -98, 168, 66, 18, Color("#e06767"))
+			for x in [-73, 2]:
+				Art.rr(ci, x, -92, 71, 44, 13, Color("#f18b86"))
+				Art.circ(ci, x + 35, -76, 2.8, Color("#cc6d6c"))
+			Art.rr(ci, -65, -81, 31, 30, 8, Color("#ffdfaa"))
+			Art.polyf(ci, [-50, -74, -42, -66, -50, -58, -58, -66], Color("#e8a56e"))
 			Art.rr(ci, -90, -52, 180, 52, 14, Color("#ff8a8a"))
 			Art.rr(ci, -70, -62, 66, 24, 10, Color("#ffa3a3"))
 			Art.rr(ci, 4, -62, 66, 24, 10, Color("#ffa3a3"))
@@ -72,6 +89,7 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 				for k in 6:
 					var bh = 30 + ((k * 7 + r * 5) % 4) * 4
 					Art.rr(ci, -46 + k * 15.5, -122 + r * 56 - bh, 12, bh, 2, Color(cols[(k + r * 2) % 6]))
+					ci.draw_rect(Rect2(-44 + k * 15.5, -119 + r * 56 - bh, 8, 3), Color("#fff0cb"))
 		"fridge":
 			Art.rr(ci, -42, -166, 84, 166, 10, Color("#e8f1f5"))
 			Art.rr(ci, -42, -106, 84, 4, 0, Color("#c5d3da"))
@@ -80,6 +98,9 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 			Art.rr(ci, -30, -146, 18, 14, 3, Color("#ffd93d"))
 		"tv":
 			Art.rr(ci, -54, -42, 108, 42, 6, wood.darkened(0.2))
+			Art.rr(ci, -45, -33, 90, 21, 3, wood.darkened(0.44))
+			Art.rr(ci, -37, -23, 37, 7, 2, Color("#c9a57c"))
+			Art.rr(ci, 8, -23, 28, 7, 2, Color("#87a49d"))
 			Art.rr(ci, -66, -126, 132, 82, 8, Color("#2b2b3a"))
 			Art.rr(ci, -59, -119, 118, 68, 5, Color("#5cc8ff"))
 			Art.circ(ci, 30, -98, 11, Color("#ffd93d"))
@@ -93,6 +114,10 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 			Art.ell(ci, 24, -70, 10, 6, Color("#ff6b6b"))
 			Art.polyf(ci, [34, -70, 43, -76, 43, -64], Color("#ff6b6b"))
 			Art.rr(ci, -6, -72, 5, 22, 2, Color("#4fb86a"))
+			Art.circ(ci, -12, -87, 1.8, Art.DARK)
+			Art.circ(ci, 19, -71, 1.5, Art.DARK)
+			for bubble in [Vector2(-7,-98), Vector2(-3,-106), Vector2(9,-81)]:
+				ci.draw_arc(bubble, 2.5, 0, TAU, 10, Color("#e2f8ff"), 1.3, true)
 		"piano":
 			Art.rr(ci, -74, -86, 148, 86, 8, Color("#3d3d5c"))
 			Art.rr(ci, -66, -64, 132, 20, 3, Color.WHITE)
@@ -115,6 +140,8 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D) -> void:
 			Art.rr(ci, -54, -14, 108, 14, 7, Color("#9b5de5"))
 		"cattree":
 			Art.rr(ci, -8, -152, 16, 152, 4, Color("#d9b38c"))
+			for y in range(-143, -12, 8):
+				Art.line(ci, -7, y + 4, 7, y, Color("#bd916c"), 2)
 			Art.rr(ci, -48, -10, 96, 10, 4, wood)
 			Art.rr(ci, -46, -84, 64, 11, 5, Color("#9be3b0"))
 			Art.rr(ci, -12, -160, 62, 12, 6, Color("#9be3b0"))

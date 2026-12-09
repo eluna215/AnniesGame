@@ -2,6 +2,7 @@ extends RefCounted
 ## Activities at the ice cream stand, farm, and beach.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -98,7 +99,7 @@ class Scoops extends Games.Game:
 		if wait > 0.0:
 			c.mouth = "open"
 			c.eyes = "happy"
-		Art.draw_char(ci, c, Art.xf(cx() + 320, 400, 1.3, -1.0))
+		Characters.draw_char(ci, c, Art.xf(cx() + 320, 400, 1.3, -1.0))
 		# the cone being made
 		var sx = sin(shake * 60.0) * 8.0 if shake > 0.0 else 0.0
 		cone(ci, built, cx() + 110 + sx, 300, 1.0)

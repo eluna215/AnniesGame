@@ -2,6 +2,7 @@ extends Node
 ## Character selection, creation, and editing.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
 
 const TABS := {
 	"Skin": [["skin", "color", "skin"]],
@@ -57,7 +58,7 @@ func char_select(from_city: bool) -> void:
 	var chars = G.save.chars
 	for i in chars.size():
 		var c = chars[i]
-		var pic = ui.mk_pic(Vector2(130, 150), func(ci): Art.draw_char(ci, c, Art.xf(65, 142, 0.78)))
+		var pic = ui.mk_pic(Vector2(130, 150), func(ci): Characters.draw_char(ci, c, Art.xf(65, 142, 0.78)))
 		var row = ui.hbox(4)
 		row.add_child(ui.mk_btn("✏️", Color.WHITE, func(): creator(i, func(): char_select(from_city)), 16, Vector2(48, 40)))
 		row.add_child(ui.mk_btn("🗑️", Color.WHITE, func(): _delete_char(i, from_city), 16, Vector2(48, 40)))
@@ -95,7 +96,7 @@ func creator(idx: int, done: Callable) -> void:
 	var left = VBoxContainer.new()
 	left.add_theme_constant_override("separation", 8)
 	h.add_child(left)
-	cr_prev = ui.mk_pic(Vector2(200, 246), func(ci): Art.draw_char(ci, cr_c, Art.xf(100, 238, 1.18)))
+	cr_prev = ui.mk_pic(Vector2(200, 246), func(ci): Characters.draw_char(ci, cr_c, Art.xf(100, 238, 1.18)))
 	left.add_child(cr_prev)
 	cr_name = LineEdit.new()
 	cr_name.placeholder_text = "Name"
@@ -164,9 +165,9 @@ func _cr_opts() -> void:
 					Art.circ(ci, 25, 23, 19, Color(0, 0, 0, 0.14))
 					Art.circ(ci, 25, 23, 17, Color(val))
 			elif kind == "head":
-				fn = func(ci): Art.draw_char(ci, cc, Art.xf(36, 116, 0.6))
+				fn = func(ci): Characters.draw_char(ci, cc, Art.xf(36, 116, 0.6))
 			else:
-				fn = func(ci): Art.draw_char(ci, cc, Art.xf(36, 72, 0.42))
+				fn = func(ci): Characters.draw_char(ci, cc, Art.xf(36, 72, 0.42))
 			f.add_child(ui.opt_btn(cr_c.get(key, "none") == val, locked, size, fn, func():
 				if locked:
 					G.say("🔒 You can buy that at the Clothes Shop!")

@@ -2,6 +2,8 @@ extends RefCounted
 ## Dance Party and Dance Beat at the dance floor.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
+const Pets = preload("res://scripts/draw/pets.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -104,10 +106,10 @@ class Dance extends Games.Game:
 			Art.button(ci, p, col.lightened(0.25) if on else col.darkened(0.45))
 		var me = G.me()
 		if not me.is_empty():
-			Art.draw_char(ci, me, Art.xf(cx() - 330, 500, 1.35, 1.0 if sin(t * 4.0) > 0.0 else -1.0), {"walk": t * 9.0})
+			Characters.draw_char(ci, me, Art.xf(cx() - 330, 500, 1.35, 1.0 if sin(t * 4.0) > 0.0 else -1.0), {"walk": t * 9.0})
 		var p2 = G.my_pet()
 		if not p2.is_empty():
-			Art.draw_pet(ci, p2, Art.xf(cx() + 330, 500, 1.5, -1.0), {"walk": t * 10.0})
+			Pets.draw_pet(ci, p2, Art.xf(cx() + 330, 500, 1.5, -1.0), {"walk": t * 10.0})
 
 
 # --- Dance floor: the beat ---
@@ -253,9 +255,9 @@ class Rhythm extends Games.Game:
 		if vw > 860.0:
 			var me = G.me()
 			if not me.is_empty():
-				Art.draw_char(ci, me, Art.xf(cx() - 360, 500, 1.3, 1.0 if sin(t * 4.0) > 0.0 else -1.0), {"walk": t * 9.0})
+				Characters.draw_char(ci, me, Art.xf(cx() - 360, 500, 1.3, 1.0 if sin(t * 4.0) > 0.0 else -1.0), {"walk": t * 9.0})
 				ci.draw_set_transform_matrix(Transform2D())
 			var p2 = G.my_pet()
 			if not p2.is_empty():
-				Art.draw_pet(ci, p2, Art.xf(cx() + 360, 500, 1.4, -1.0), {"walk": t * 10.0})
+				Pets.draw_pet(ci, p2, Art.xf(cx() + 360, 500, 1.4, -1.0), {"walk": t * 10.0})
 				ci.draw_set_transform_matrix(Transform2D())

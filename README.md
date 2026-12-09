@@ -134,5 +134,5 @@ The game itself needs no change for any of these: in a browser it talks to whate
 ## Not finished yet
 
 - **There are no ads in the game.** Real-money purchases are a placeholder: "Buy coins" is free in demo mode. Real payments need store accounts, child-safety settings (COPPA / Families policy) and a parental gate review before release.
-- **Art and music are made from code** (simple shapes and a tiny synthesizer) so the game is playable now. Real artwork and music can replace them in `scripts/draw/art.gd` and `scripts/core/sound.gd`.
+- **Art and music are made from code** (simple shapes and a tiny synthesizer) so the game is playable now. The drawing scripts live in `scripts/draw/`, and the synthesizer lives in `scripts/core/sound.gd`.
 - "New cities" (the world beyond the town) is only a sign at the end of the street.

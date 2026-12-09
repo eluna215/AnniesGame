@@ -2,6 +2,8 @@ extends Node2D
 ## Inside the player's home: walk around, decorate, play with the pet, sleep.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Buildings = preload("res://scripts/draw/buildings.gd")
+const Furniture = preload("res://scripts/draw/furniture.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
 
@@ -330,12 +332,12 @@ func _draw_room(ci: CanvasItem) -> void:
 	Art.dome(ci, 90, FY - 138, 38, Color("#a9805c"))
 	Art.rr(ci, 52, FY - 140, 76, 140, 4, Color("#a9805c"))
 	Art.circ(ci, 118, FY - 70, 5, Color("#ffd93d"))
-	Art.sign_board(ci, 90, FY - 226, "🚪 Town", 15)
+	Buildings.sign_board(ci, 90, FY - 226, "🚪 Town", 15)
 
 	for layer in 3:
 		for it in hm.items:
 			if G.FURN[it.id].layer == layer:
-				Art.draw_furn(ci, it.id, Art.xf(it.x, FY + (10 if layer == 0 else 0)))
+				Furniture.draw_furn(ci, it.id, Art.xf(it.x, FY + (10 if layer == 0 else 0)))
 
 
 func _draw_over(ci: CanvasItem) -> void:

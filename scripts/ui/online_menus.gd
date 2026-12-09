@@ -2,6 +2,7 @@ extends Node
 ## Friends, multiplayer invitations, and player profiles.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
 
 var ui
 
@@ -170,7 +171,7 @@ func party_invited() -> void:
 	var pg = Party.GAMES[Party.sess.g]
 	var who = Party.sess.host
 	var v = ui.open("", false, Vector2.ZERO, "party")
-	var pic = ui.mk_pic(Vector2(150, 150), func(ci): Art.draw_char(ci, Party.char_of(who), Art.xf(75, 144, 0.72)))
+	var pic = ui.mk_pic(Vector2(150, 150), func(ci): Characters.draw_char(ci, Party.char_of(who), Art.xf(75, 144, 0.72)))
 	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(pic)
 	v.add_child(ui.mk_lbl("%s wants to play\n%s %s!" % [Party.name_of(who), pg.icon, pg.name], 26, ui.INK, 440.0))

@@ -2,6 +2,7 @@ extends RefCounted
 ## The architect job and its bridge-building challenge.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Buildings = preload("res://scripts/draw/buildings.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -322,8 +323,8 @@ class Architect extends Games.Game:
 		ci.draw_rect(Rect2(rx, DECK, vw + 600, 12), Color(th[2]))
 		ci.draw_rect(Rect2(lx - 10, DECK + 12, 10, 2000), Color(th[2]))
 		ci.draw_rect(Rect2(rx, DECK + 12, 10, 2000), Color(th[2]))
-		Art.tree(ci, lx - 150, DECK, 0.8)
-		Art.tree(ci, rx + 170, DECK, 0.7)
+		Buildings.tree(ci, lx - 150, DECK, 0.8)
+		Buildings.tree(ci, rx + 170, DECK, 0.7)
 		# pillars
 		for j in n - 1:
 			var px = x0() + (j + 1) * sw()

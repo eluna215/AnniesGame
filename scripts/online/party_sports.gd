@@ -6,6 +6,7 @@ extends RefCounted
 ## Bowling, air hockey, and racing share their playing areas with the arcade versions.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
 const PartyGames = preload("res://scripts/online/party_games.gd")
 const Sports = preload("res://scripts/minigames/games_arcade_sports.gd")
 
@@ -468,7 +469,7 @@ class PGoal extends PartyGames.PGame:
 		var keeper = Party.char_of(players[1 - kick])
 		if s.ph == "show":
 			var k = clamp(anim / 0.35, 0.0, 1.0)
-			Art.draw_char(ci, keeper, Art.xf(lerp(cx(), zone_x(s.g), k), 306, 0.66), {})
+			Characters.draw_char(ci, keeper, Art.xf(lerp(cx(), zone_x(s.g), k), 306, 0.66), {})
 			ci.draw_set_transform_matrix(Transform2D())
 			var bp = Vector2(cx(), 372).lerp(Vector2(zone_x(s.k), 214), k)
 			Art.circ(ci, bp.x, bp.y, lerp(20.0, 13.0, k), Color.WHITE)
@@ -481,7 +482,7 @@ class PGoal extends PartyGames.PGame:
 				msg = "You saved it!" if kick != my_i else "%s saved it!" % Party.name_of(players[1 - kick])
 			banner(ci, msg, Color("#2f7a3a") if is_goal == (kick == my_i) else Color("#444455"))
 		else:
-			Art.draw_char(ci, keeper, Art.xf(cx(), 306, 0.66), {})
+			Characters.draw_char(ci, keeper, Art.xf(cx(), 306, 0.66), {})
 			ci.draw_set_transform_matrix(Transform2D())
 			Art.circ(ci, cx(), 372, 20, Color.WHITE)
 			Art.circ(ci, cx(), 372, 7, Color("#333344"))

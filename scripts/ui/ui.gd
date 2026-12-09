@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Owns the HUD, the shared menu frame, and the feature scripts that fill it.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Furniture = preload("res://scripts/draw/furniture.gd")
 const Preview = preload("res://scripts/draw/preview.gd")
 const Menus = preload("res://scripts/ui/menus.gd")
 const Shops = preload("res://scripts/ui/shops.gd")
@@ -477,7 +478,7 @@ func show_tray(on: bool) -> void:
 	for id in G.FURN:
 		if G.save.furn.has(id):
 			var yoff = 150.0 if G.FURN[id].layer == 1 else 70.0
-			h.add_child(opt_btn(main.home.is_placed(id), false, Vector2(84, 76), func(ci): Art.draw_furn(ci, id, Art.xf(42, yoff, 0.38)), func():
+			h.add_child(opt_btn(main.home.is_placed(id), false, Vector2(84, 76), func(ci): Furniture.draw_furn(ci, id, Art.xf(42, yoff, 0.38)), func():
 				main.home.toggle_item(id)
 				show_tray(true)))
 	h.add_child(mk_lbl("  Walls", 15, Color("#8a8aa0")))

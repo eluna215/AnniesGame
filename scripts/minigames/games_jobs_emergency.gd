@@ -2,6 +2,7 @@ extends RefCounted
 ## Police patrol, putting out fires, and rescuing the kitten.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -229,7 +230,7 @@ class Order extends Games.Game:
 			Art.rr(ci, lx - 22, ry - 4, 50, 8, 3, Color("#ff6b6b") if i < done else Color("#c9d3e0"))
 		# the firefighter stands on the highest rung climbed so far
 		var fy = 500.0 - max(0.0, done - 0.5) * step
-		Art.draw_char(ci, G.in_uniform("fire"), Art.xf(lx + 2, fy, 0.5))
+		Characters.draw_char(ci, G.in_uniform("fire"), Art.xf(lx + 2, fy, 0.5))
 		ci.draw_set_transform_matrix(Transform2D())
 		Art.txt(ci, "Tap %d" % next_n if next_n <= n else "Rescued!", cx() + 132, 100, 24, Color("#667"))
 		for i in nums.size():

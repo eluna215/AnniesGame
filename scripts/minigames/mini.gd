@@ -2,6 +2,7 @@ extends Node2D
 ## Runs one mini game: timer, score bar, input, and paying out coins at the end.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 const PartyGames = preload("res://scripts/online/party_games.gd")
 
@@ -29,7 +30,7 @@ func _ready() -> void:
 		Art.circ(ci, 36, 36, 36, Color("#ffd93d"))
 		Art.circ(ci, 36, 36, 32, Color("#e4f0fa"))
 		if gid != "":
-			Art.draw_char(ci, G.in_uniform(gid), Art.xf(36, 100, 0.46))
+			Characters.draw_char(ci, G.in_uniform(gid), Art.xf(36, 100, 0.46))
 	add_child(badge)
 
 

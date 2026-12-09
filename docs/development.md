@@ -13,7 +13,12 @@ Bloomville uses GDScript for Godot 4. The game starts in [main.tscn](../main.tsc
 | [`core/game.gd`](../scripts/core/game.gd) | The `G` autoload stores the save, prices, items, places, and jobs |
 | [`core/sound.gd`](../scripts/core/sound.gd) | The `Snd` autoload synthesizes sound effects and music |
 | **[`scripts/draw/`](../scripts/draw/)** | **Drawing** |
-| [`draw/art.gd`](../scripts/draw/art.gd) | All the drawings (people, pets, furniture, buildings) and the small drawing helpers |
+| [`draw/art.gd`](../scripts/draw/art.gd) | Shared drawing primitives, lettering, and small illustrations |
+| [`draw/characters.gd`](../scripts/draw/characters.gd) | Character bodies, faces, clothes, and accessories |
+| [`draw/pets.gd`](../scripts/draw/pets.gd) | Pet species, markings, and accessories |
+| [`draw/furniture.gd`](../scripts/draw/furniture.gd) | Furniture and decorations for rooms and previews |
+| [`draw/buildings.gd`](../scripts/draw/buildings.gd) | Buildings, signs, trees, and night-time window lights |
+| [`draw/vehicles.gd`](../scripts/draw/vehicles.gd) | Side-view cars and race karts |
 | [`draw/art_class_drawing.gd`](../scripts/draw/art_class_drawing.gd) | Tracing and dot-to-dot outlines, paint rendering, and the scrapbook page format |
 | [`draw/actor.gd`](../scripts/draw/actor.gd) | A character, pet or car standing in the world |
 | [`draw/canvas.gd`](../scripts/draw/canvas.gd), [`draw/preview.gd`](../scripts/draw/preview.gd) | Nodes that run drawing functions in the world and in menus |

@@ -1,7 +1,9 @@
 extends Node2D
 ## A character, pet or car standing in the world. Only redraws when its pose changes.
 
-const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
+const Pets = preload("res://scripts/draw/pets.gd")
+const Vehicles = preload("res://scripts/draw/vehicles.gd")
 
 var kind := "char"   # char | pet | car
 var data := {}
@@ -34,8 +36,8 @@ func _draw() -> void:
 	var base = Transform2D(Vector2(size * face, 0), Vector2(0, size), Vector2.ZERO)
 	match kind:
 		"char":
-			Art.draw_char(self, data, base, {"walk": walk, "hat": hat})
+			Characters.draw_char(self, data, base, {"walk": walk, "hat": hat})
 		"pet":
-			Art.draw_pet(self, data, base, {"walk": walk})
+			Pets.draw_pet(self, data, base, {"walk": walk})
 		"car":
-			Art.draw_car(self, data, base)
+			Vehicles.draw_car(self, data, base)

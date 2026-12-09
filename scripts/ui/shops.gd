@@ -2,6 +2,9 @@ extends Node
 ## Clothes, homes, pets, vending machines, and the coin shop.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
+const Furniture = preload("res://scripts/draw/furniture.gd")
+const Pets = preload("res://scripts/draw/pets.gd")
 
 var ui
 
@@ -35,9 +38,9 @@ func clothes_shop(tab := "") -> void:
 		cc[slot] = id
 		var pic: Control
 		if slot == "top" or slot == "acc":
-			pic = ui.mk_pic(Vector2(120, 104), func(ci): Art.draw_char(ci, cc, Art.xf(54, 100, 0.6)))
+			pic = ui.mk_pic(Vector2(120, 104), func(ci): Characters.draw_char(ci, cc, Art.xf(54, 100, 0.6)))
 		else:
-			pic = ui.mk_pic(Vector2(120, 104), func(ci): Art.draw_char(ci, cc, Art.xf(60, 156, 0.78)))
+			pic = ui.mk_pic(Vector2(120, 104), func(ci): Characters.draw_char(ci, cc, Art.xf(60, 156, 0.78)))
 		var b: Button
 		if not G.owns(slot, id):
 			b = ui.mk_btn("🪙 %d" % price, ui.YELLOW, func():
@@ -81,7 +84,7 @@ func home_store(tab: String) -> void:
 		for id in G.FURN:
 			var d = G.FURN[id]
 			var yoff = 230.0 if d.layer == 1 else 100.0
-			var pic = ui.mk_pic(Vector2(130, 108), func(ci): Art.draw_furn(ci, id, Art.xf(65, yoff, 0.58)))
+			var pic = ui.mk_pic(Vector2(130, 108), func(ci): Furniture.draw_furn(ci, id, Art.xf(65, yoff, 0.58)))
 			var b: Button
 			if G.save.furn.has(id):
 				b = ui.mk_btn("✔ Yours", Color.WHITE, Callable(), 17)
@@ -157,7 +160,7 @@ func pet_shop(tab: String) -> void:
 			var d = G.PET_TYPES[id]
 			var price: int = 0 if first else d.price
 			var p = {"type": id, "color": d.color, "acc": "none"}
-			var pic = ui.mk_pic(Vector2(130, 100), func(ci): Art.draw_pet(ci, p, Art.xf(55, 90, 1.25)))
+			var pic = ui.mk_pic(Vector2(130, 100), func(ci): Pets.draw_pet(ci, p, Art.xf(55, 90, 1.25)))
 			var b = ui.mk_btn("Free!" if first else "🪙 %d" % price, ui.GREEN if first else ui.YELLOW, func():
 				if G.save.pets.size() >= 6:
 					G.say("Your home is full of pets already!")
@@ -189,7 +192,7 @@ func _pet_row(i: int) -> PanelContainer:
 	h.add_child(left)
 	var pic = ui.mk_pic(Vector2(130, 104), func(ci):
 		Art.rr(ci, 0, 0, 130, 104, 14, Color("#e4f0fa"))
-		Art.draw_pet(ci, p, Art.xf(55, 94, 1.3)))
+		Pets.draw_pet(ci, p, Art.xf(55, 94, 1.3)))
 	left.add_child(pic)
 	left.add_child(ui.mk_lbl("❤️ %d%%" % int(p.get("happy", 50)), 16))
 	var right = VBoxContainer.new()

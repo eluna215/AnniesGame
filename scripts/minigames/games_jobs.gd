@@ -2,6 +2,7 @@ extends RefCounted
 ## Count coins at the bank, match stamps at the post office, and cook at the diner.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -108,7 +109,7 @@ class Bank extends Games.Game:
 		if state == "happy":
 			c.mouth = "open"
 			c.eyes = "happy"
-		Art.draw_char(ci, c, Art.xf(x, 420, 1.5), {"walk": t * 9.0 if x < cx() - 302.0 else 0.0})
+		Characters.draw_char(ci, c, Art.xf(x, 420, 1.5), {"walk": t * 9.0 if x < cx() - 302.0 else 0.0})
 		# counter
 		ci.draw_rect(Rect2(-200, 340, vw + 400, 2000), Color("#7c9a8a"))
 		ci.draw_rect(Rect2(-200, 340, vw + 400, 16), Color("#a5c2b2"))
@@ -381,7 +382,7 @@ class Diner extends Games.Game:
 			c.eyes = "happy"
 		elif patience < 0.35:
 			c.mouth = "tiny"
-		Art.draw_char(ci, c, Art.xf(x, 420, 1.5), {"walk": t * 9.0 if x < cx() - 232.0 else 0.0})
+		Characters.draw_char(ci, c, Art.xf(x, 420, 1.5), {"walk": t * 9.0 if x < cx() - 232.0 else 0.0})
 		# counter
 		ci.draw_rect(Rect2(-200, 330, vw + 400, 2000), Color("#c98f5a"))
 		ci.draw_rect(Rect2(-200, 330, vw + 400, 16), Color("#e0aa74"))

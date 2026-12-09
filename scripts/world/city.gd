@@ -2,6 +2,7 @@ extends Node2D
 ## The side-scrolling city street: buildings, day/night sky, NPCs, cars, the player and their pet.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Buildings = preload("res://scripts/draw/buildings.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
 
@@ -476,7 +477,7 @@ func _redraw_bld() -> void:
 func _draw_bld(ci: CanvasItem, k: int) -> void:
 	for b in G.places:
 		if _chunk(b.x) == k:
-			Art.draw_place(ci, b, G.place_locked(b))
+			Buildings.draw_place(ci, b, G.place_locked(b))
 	# today's caterpillar: small, still, and drawn before the pavement, lamps and trees,
 	# so those can cover part of it. People always walk in front of it.
 	if not title_mode and G.bug_hiding() and _chunk(G.save.bug.x) == k:
@@ -488,7 +489,7 @@ func _draw_street(ci: CanvasItem, k: int) -> void:
 	if k == 0:
 		# the way to the town map, at the left end of the street
 		Art.rr(ci, 20, gy - 180, 8, 184, 3, Color("#8d6748"))
-		Art.sign_board(ci, 24 + Art.txt_w("⬅ 🗺️ Town Map", 17) * 0.5, gy - 188, "⬅ 🗺️ Town Map")
+		Buildings.sign_board(ci, 24 + Art.txt_w("⬅ 🗺️ Town Map", 17) * 0.5, gy - 188, "⬅ 🗺️ Town Map")
 	# pavement and road: the first and last stretches run on past the ends of the street
 	var x0 = -3000.0 if k == 0 else k * CHUNK
 	var x1 = G.world_w + 3000.0 if k == _chunks() - 1 else (k + 1) * CHUNK
@@ -504,7 +505,7 @@ func _draw_street(ci: CanvasItem, k: int) -> void:
 		if _chunk(x) != k:
 			continue
 		if i % 2 == 1:
-			Art.tree(ci, x, gy + 4, 0.6)
+			Buildings.tree(ci, x, gy + 4, 0.6)
 		else:
 			Art.rr(ci, x - 4, gy - 150, 8, 154, 3, Color("#55607a"))
 			Art.rr(ci, x - 18, gy - 162, 36, 14, 7, Color("#55607a"))
@@ -521,20 +522,20 @@ func _draw_street(ci: CanvasItem, k: int) -> void:
 			for j in 6:
 				ci.draw_rect(Rect2(gx - 72 + j * 24, gy - 62, 24.5, 20), Color("#ff5a5a") if j % 2 == 0 else Color.WHITE)
 			Art.rr(ci, gx - 4, gy - 150, 8, 90, 3, Color("#55607a"))
-			Art.sign_board(ci, gx, gy - 166, "🔒 %s  %d 🪙" % [d.name, d.cost])
+			Buildings.sign_board(ci, gx, gy - 166, "🔒 %s  %d 🪙" % [d.name, d.cost])
 		else:
 			Art.rr(ci, gx - 4, gy - 110, 8, 114, 3, Color("#8d6748"))
-			Art.sign_board(ci, gx, gy - 118, "%s %s ➡" % [d.icon, d.name])
+			Buildings.sign_board(ci, gx, gy - 118, "%s %s ➡" % [d.icon, d.name])
 	if _chunk(G.sign_x) == k:
 		Art.rr(ci, G.sign_x - 4, gy - 110, 8, 114, 3, Color("#8d6748"))
-		Art.sign_board(ci, G.sign_x, gy - 118, "✈️ New cities coming soon!")
+		Buildings.sign_board(ci, G.sign_x, gy - 118, "✈️ New cities coming soon!")
 
 
 ## Window and lamp glow at night, in stretches like the buildings (see CHUNK).
 func _draw_lights(ci: CanvasItem, k: int) -> void:
 	for b in G.places:
 		if not G.place_locked(b) and _chunk(b.x) == k:
-			Art.draw_place_lights(ci, b)
+			Buildings.draw_place_lights(ci, b)
 	for i in G.lamps.size():
 		if i % 2 == 0 and _chunk(G.lamps[i]) == k:
 			var x = G.lamps[i]

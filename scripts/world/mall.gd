@@ -2,6 +2,10 @@ extends Node2D
 ## Inside the mall: the three shops, the vending machines and the arcade.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Buildings = preload("res://scripts/draw/buildings.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
+const Furniture = preload("res://scripts/draw/furniture.gd")
+const Pets = preload("res://scripts/draw/pets.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
 
@@ -214,7 +218,7 @@ func _draw_room(ci: CanvasItem) -> void:
 	Art.rr(ci, 50, FY - 152, 100, 152, 4, Color("#8d6748"))
 	Art.dome(ci, 100, FY - 138, 38, Color("#bfe9ff"))
 	Art.rr(ci, 62, FY - 140, 76, 140, 4, Color("#bfe9ff"))
-	Art.sign_board(ci, 100, FY - 226, "🚪 Town", 15)
+	Buildings.sign_board(ci, 100, FY - 226, "🚪 Town", 15)
 
 	for s in SPOTS:
 		match s.id:
@@ -223,17 +227,17 @@ func _draw_room(ci: CanvasItem) -> void:
 			"vend":
 				_vending(ci, s.x - 58, Color("#ff6b6b"), ["#ffd93d", "#6bcb77", "#ff9f43"])
 				_vending(ci, s.x + 58, Color("#4d96ff"), ["#ff8ac4", "#ffffff", "#ffd93d"])
-				Art.sign_board(ci, s.x, FY - 262, s.label)
+				Buildings.sign_board(ci, s.x, FY - 262, s.label)
 			"arcade":
 				Art.rr(ci, s.x - 230, FY - 272, 460, 272, 18, Color("#2a2550"))
 				for k in 9:
 					Art.circ(ci, s.x - 200 + k * 50, FY - 250, 6, Color(["#ffd93d", "#ff6b6b", "#4d96ff"][k % 3]))
 				_cabinet(ci, s.x - 110, Color("#9b5de5"), "balloon")
 				_cabinet(ci, s.x + 110, Color("#00a7c7"), "star")
-				Art.sign_board(ci, s.x, FY - 296, s.label)
+				Buildings.sign_board(ci, s.x, FY - 296, s.label)
 	# plants and a bench between the shops
 	for x in [248.0, 995.0, 1365.0, 1680.0]:
-		Art.draw_furn(ci, "plant", Art.xf(x, FY, 0.9))
+		Furniture.draw_furn(ci, "plant", Art.xf(x, FY, 0.9))
 	Art.rr(ci, 590, FY - 44, 70, 10, 4, Color("#c98f5a"))
 	Art.rr(ci, 596, FY - 44, 7, 44, 2, Color("#8d6748"))
 	Art.rr(ci, 647, FY - 44, 7, 44, 2, Color("#8d6748"))
@@ -248,13 +252,13 @@ func _shop_front(ci: CanvasItem, s: Dictionary) -> void:
 	Art.rr(ci, x - 128, FY - 190, 154, 138, 6, Color("#e3f4ff"))
 	match s.id:
 		"clothes":
-			Art.draw_char(ci, MANNEQUIN, Art.xf(x - 52, FY - 58, 0.62))
+			Characters.draw_char(ci, MANNEQUIN, Art.xf(x - 52, FY - 58, 0.62))
 		"furn":
-			Art.draw_furn(ci, "sofa", Art.xf(x - 52, FY - 58, 0.62))
-			Art.draw_furn(ci, "lamp", Art.xf(x - 112, FY - 58, 0.62))
+			Furniture.draw_furn(ci, "sofa", Art.xf(x - 52, FY - 58, 0.62))
+			Furniture.draw_furn(ci, "lamp", Art.xf(x - 112, FY - 58, 0.62))
 		"pets":
-			Art.draw_pet(ci, {"type": "cat", "color": "#f2a65a", "acc": "bow"}, Art.xf(x - 92, FY - 60, 1.0))
-			Art.draw_pet(ci, {"type": "bunny", "color": "#ffffff", "acc": "none"}, Art.xf(x - 22, FY - 60, 0.9, -1.0))
+			Pets.draw_pet(ci, {"type": "cat", "color": "#f2a65a", "acc": "bow"}, Art.xf(x - 92, FY - 60, 1.0))
+			Pets.draw_pet(ci, {"type": "bunny", "color": "#ffffff", "acc": "none"}, Art.xf(x - 22, FY - 60, 0.9, -1.0))
 	Art.rr(ci, x - 134, FY - 52, 166, 8, 3, col.darkened(0.25))
 	# door
 	Art.rr(ci, x + 50, FY - 170, 84, 170, 8, col.darkened(0.4))
@@ -264,7 +268,7 @@ func _shop_front(ci: CanvasItem, s: Dictionary) -> void:
 	var n = 11
 	for k in n:
 		Art.rr(ci, x - 160 + k * (320.0 / n), FY - 258, 320.0 / n + 0.5, 34, 7, Color.WHITE if k % 2 == 0 else col.darkened(0.25))
-	Art.sign_board(ci, x, FY - 282, s.label)
+	Buildings.sign_board(ci, x, FY - 282, s.label)
 
 
 func _vending(ci: CanvasItem, x: float, col: Color, snacks: Array) -> void:

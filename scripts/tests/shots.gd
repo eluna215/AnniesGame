@@ -13,6 +13,9 @@ func run(arg: String) -> void:
 ## A contact sheet of every hairstyle, hat, accessory, pet and furniture item, for checking the art.
 func _draw_looks(ci: CanvasItem) -> void:
 	const Art = preload("res://scripts/draw/art.gd")
+	const Characters = preload("res://scripts/draw/characters.gd")
+	const Furniture = preload("res://scripts/draw/furniture.gd")
+	const Pets = preload("res://scripts/draw/pets.gd")
 	ci.draw_rect(Rect2(0, 0, 2000, 2000), Color("#eef2f6"))
 	var base = G.save.chars[0].duplicate()
 	base.hat = "none"
@@ -26,7 +29,7 @@ func _draw_looks(ci: CanvasItem) -> void:
 		y = 0.0
 		x = 50.0
 		for id in G.FURN:
-			Art.draw_furn(ci, id, Art.xf(x, 200.0 if G.FURN[id].layer != 1 else 330.0, 0.5))
+			Furniture.draw_furn(ci, id, Art.xf(x, 200.0 if G.FURN[id].layer != 1 else 330.0, 0.5))
 			x += 44.0 + G.FURN[id].w * 0.25
 		x = 40.0
 		y = 220.0
@@ -34,7 +37,7 @@ func _draw_looks(ci: CanvasItem) -> void:
 		for v in r[1]:
 			var c = base.duplicate()
 			c[r[0]] = v
-			Art.draw_char(ci, c, Art.xf(x, y, 0.5))
+			Characters.draw_char(ci, c, Art.xf(x, y, 0.5))
 			x += 58.0
 			if x > 930.0:
 				x = 40.0
@@ -43,7 +46,7 @@ func _draw_looks(ci: CanvasItem) -> void:
 	y += 96.0
 	for t in G.PET_TYPES:
 		for a in [["none", false], ["crown", true], ["cape", false], ["glasses", false], ["bandana", false], ["flower", false]]:
-			Art.draw_pet(ci, {"type": t, "color": G.PET_TYPES[t].color, "acc": a[0], "spots": a[1]}, Art.xf(x, y, 0.62))
+			Pets.draw_pet(ci, {"type": t, "color": G.PET_TYPES[t].color, "acc": a[0], "spots": a[1]}, Art.xf(x, y, 0.62))
 			x += 46.0
 			if x > 930.0:
 				x = 40.0

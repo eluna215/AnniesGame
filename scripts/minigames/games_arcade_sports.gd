@@ -2,6 +2,8 @@ extends RefCounted
 ## Arcade sports, including the lane, rink, and track shared with multiplayer.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Buildings = preload("res://scripts/draw/buildings.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -350,7 +352,7 @@ class Hoops extends Games.Game:
 		Art.line(ci, h.x - 18, h.y + 20, h.x + 18, h.y + 20, Color(1, 1, 1, 0.9), 2)
 		Art.rr(ci, h.x - 30, h.y - 4, 62, 8, 4, Color("#ff8a3d"))
 		# the player
-		Art.draw_char(ci, G.me(), Art.xf(cx() - 270, 474, 0.9), {})
+		Characters.draw_char(ci, G.me(), Art.xf(cx() - 270, 474, 0.9), {})
 		Art.reset_transform(ci)
 		var b = start() if k < 0.0 else ball_pos()
 		Art.circ(ci, b.x, b.y, 19, Color("#e8762c"))
@@ -450,7 +452,7 @@ class Goal extends Games.Game:
 		var landed = k >= 1.0
 		if landed and not wide:
 			_ball(ci, target, 13)
-		Art.draw_char(ci, keeper, Art.xf(cx() + kx, GROUND + 2.0, 0.72), {"walk": t * 9.0})
+		Characters.draw_char(ci, keeper, Art.xf(cx() + kx, GROUND + 2.0, 0.72), {"walk": t * 9.0})
 		Art.reset_transform(ci)
 		Art.ell(ci, cx(), 474, 34, 9, Color(1, 1, 1, 0.5))
 		if flying:
@@ -689,8 +691,8 @@ class Track:
 		for i in 8:
 			for j in 2:
 				ci.draw_rect(Rect2(o.x - 6.0 + j * 6.0, o.y + RY - HWID + i * (HWID * 2 / 8.0), 6, HWID * 2 / 8.0), Color.WHITE if (i + j) % 2 == 0 else Color("#333344"))
-		Art.tree(ci, o.x - 80, o.y + 40, 0.7)
-		Art.tree(ci, o.x + 70, o.y + 30, 0.6)
+		Buildings.tree(ci, o.x - 80, o.y + 40, 0.7)
+		Buildings.tree(ci, o.x + 70, o.y + 30, 0.6)
 		Art.ell(ci, o.x - 10, o.y - 30, 46, 20, Color("#8fd3ff"))
 
 	static func draw_car(ci: CanvasItem, o: Vector2, p: Vector2, a: float, col: Color, me := false) -> void:

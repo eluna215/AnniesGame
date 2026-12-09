@@ -2,6 +2,7 @@ extends RefCounted
 ## The three-lane kart race at the Race Track.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Vehicles = preload("res://scripts/draw/vehicles.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -182,12 +183,12 @@ class Race extends Games.Game:
 				if boost > 0.0:
 					for k in 3:
 						Art.rr(ci, PX - 120 - k * 34, y + 2 + k * 5 - 8, 40, 6, 3, Color(1, 1, 1, 0.6 - k * 0.15))
-				Art.kart(ci, me, PX, y + 24.0, Color(me.topColor), dist * 0.02)
+				Vehicles.kart(ci, me, PX, y + 24.0, Color(me.topColor), dist * 0.02)
 			else:
 				var r = it[1]
 				var sx = PX + (r.d - dist)
 				if sx > -120.0 and sx < vw + 120.0:
-					Art.kart(ci, r.c, sx, r.y + 24.0, r.col, r.d * 0.02)
+					Vehicles.kart(ci, r.c, sx, r.y + 24.0, r.col, r.d * 0.02)
 		# how far everyone is
 		Art.rr(ci, cx() - 250, 78, 500, 20, 10, Color(1, 1, 1, 0.9))
 		Art.txt(ci, "🏁", cx() + 262, 88, 20, Color.WHITE)

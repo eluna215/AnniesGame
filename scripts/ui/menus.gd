@@ -2,6 +2,8 @@ extends Node
 ## Title, town map, help, venue menus, and mini-game results.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
+const Pets = preload("res://scripts/draw/pets.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 const MAP_W := 650.0
@@ -415,9 +417,9 @@ func game_intro(gid: String) -> void:
 	var v = ui.open(g.title)
 	var pic: Control
 	if g.pet:
-		pic = ui.mk_pic(Vector2(180, 130), func(ci): Art.draw_pet(ci, G.my_pet(), Art.xf(80, 118, 1.5)))
+		pic = ui.mk_pic(Vector2(180, 130), func(ci): Pets.draw_pet(ci, G.my_pet(), Art.xf(80, 118, 1.5)))
 	else:
-		pic = ui.mk_pic(Vector2(180, 190), func(ci): Art.draw_char(ci, G.in_uniform(gid), Art.xf(90, 184, 0.9)))
+		pic = ui.mk_pic(Vector2(180, 190), func(ci): Characters.draw_char(ci, G.in_uniform(gid), Art.xf(90, 184, 0.9)))
 	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(pic)
 	v.add_child(ui.mk_lbl(g.how, 18 if g.how.length() > 150 else 20, ui.INK, 470.0))

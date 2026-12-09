@@ -3,6 +3,7 @@ extends RefCounted
 ## player a tray of tools and show what each tool does. Same rules as games.gd.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -508,7 +509,7 @@ class Doctor extends Games.Game:
 			cc.eyes = "sleepy"
 			cc.mouth = "tiny"
 		var shake = sin(ft * 44.0) * 7.0 if phase == "wrong" else 0.0
-		Art.draw_char(ci, cc, Art.xf(px + shake, FLOOR, S), {"walk": t * 9.0 if (phase == "in" or phase == "out") else 0.0})
+		Characters.draw_char(ci, cc, Art.xf(px + shake, FLOOR, S), {"walk": t * 9.0 if (phase == "in" or phase == "out") else 0.0})
 		Kit.reset(ci)
 		if bandaged:
 			bandage(ci, 1.0)

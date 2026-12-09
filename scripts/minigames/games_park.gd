@@ -2,6 +2,9 @@ extends RefCounted
 ## Park activities, including games for players with pets.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Buildings = preload("res://scripts/draw/buildings.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
+const Pets = preload("res://scripts/draw/pets.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -90,7 +93,7 @@ class Hunt extends Games.Game:
 		bg(ci, Color("#bfe9ff"))
 		ci.draw_rect(Rect2(-200, 176, vw + 400, 2000), Color("#8fd67f"))
 		for k in 5:
-			Art.tree(ci, cx() + (k - 2) * 170.0 + 40.0, 200, 0.8)
+			Buildings.tree(ci, cx() + (k - 2) * 170.0 + 40.0, 200, 0.8)
 		Art.ell(ci, cx(), 372, 380, 34, Color("#e8d7ae"))
 		for b in bushes:
 			Art.ell(ci, cx() + b.x, b.y + 8, 46, 28, Color("#4fb86a"))
@@ -194,8 +197,8 @@ class RedLight extends Games.Game:
 	func draw(ci: CanvasItem) -> void:
 		bg(ci, Color("#bfe9ff"))
 		ci.draw_rect(Rect2(-200, 440, vw + 400, 2000), Color("#8fd67f"))
-		Art.tree(ci, cx() - 200, 446, 1.1)
-		Art.tree(ci, cx() + 120, 446, 0.9)
+		Buildings.tree(ci, cx() - 200, 446, 1.1)
+		Buildings.tree(ci, cx() + 120, 446, 0.9)
 		# the start and finish lines
 		ci.draw_rect(Rect2(cx() - 304, 440, 6, 70), Color.WHITE)
 		for i in 7:
@@ -212,12 +215,12 @@ class RedLight extends Games.Game:
 			Art.circ(ci, cx() + (i - 1) * 60.0, 122, 25, lit[i] if on else Color("#55556a"))
 		Art.txt(ci, {"green": "GO!", "yellow": "Get ready to stop...", "red": "STOP!"}[light], cx(), 196, 34, {"green": Color("#2f9a48"), "yellow": Color("#c79a10"), "red": Color("#e04040")}[light])
 		# the friend at the finish line looks round on red
-		Art.draw_char(ci, caller, Art.xf(cx() + 316, 486, 0.8, -1.0 if light == "red" else 1.0), {})
+		Characters.draw_char(ci, caller, Art.xf(cx() + 316, 486, 0.8, -1.0 if light == "red" else 1.0), {})
 		Art.reset_transform(ci)
 		if light == "red":
 			Art.txt(ci, "👀", cx() + 300, 318, 30, Color.WHITE)
 		if caught <= 0.0 or int(caught * 10.0) % 2 == 0:   # blinks after being caught
-			Art.draw_char(ci, G.me(), Art.xf(px(), 492, 0.85), {"walk": walk})
+			Characters.draw_char(ci, G.me(), Art.xf(px(), 492, 0.85), {"walk": walk})
 			Art.reset_transform(ci)
 		if pos == 0.0 and score == 0 and t < 8.0:
 			Art.txt(ci, "Hold down to run. Let go on red!", cx(), 240, 22, Color("#667"))
@@ -362,15 +365,15 @@ class ParkHide extends Games.Game:
 				# peeking over the top (or round the side of the tree)
 				var up = clamp(min(peek_t, max(0.45, 0.9 - rnd * 0.08) - peek_t) / 0.15, 0.0, 1.0)
 				if SPOTS[i][0] == "tree" or SPOTS[i][0] == "tent":
-					Art.draw_char(ci, who[k].c, Art.xf(p.x + 10.0 + up * (24.0 if SPOTS[i][0] == "tree" else 34.0), p.y, 0.6), {})
+					Characters.draw_char(ci, who[k].c, Art.xf(p.x + 10.0 + up * (24.0 if SPOTS[i][0] == "tree" else 34.0), p.y, 0.6), {})
 				else:
-					Art.draw_char(ci, who[k].c, Art.xf(p.x, p.y - (tall - 62.0) * up, 0.6), {})
+					Characters.draw_char(ci, who[k].c, Art.xf(p.x, p.y - (tall - 62.0) * up, 0.6), {})
 				Art.reset_transform(ci)
 				Art.txt(ci, "hee hee!", p.x + 10, p.y - tall - 60.0, 18, Color("#667"))
 			_thing(ci, SPOTS[i][0], Vector2(p.x + sx, p.y))
 			if k >= 0 and who[k].found:
 				var hop = abs(sin(who[k].hop * 7.0)) * 14.0 * max(0.0, 1.0 - who[k].hop)
-				Art.draw_char(ci, who[k].c, Art.xf(p.x + 8, p.y + 6 - hop, 0.62), {})
+				Characters.draw_char(ci, who[k].c, Art.xf(p.x + 8, p.y + 6 - hop, 0.62), {})
 				Art.reset_transform(ci)
 		var left = who.filter(func(w): return not w.found).size()
 		Art.txt(ci, "Friends still hiding: %d" % left, cx(), 100, 24, Color("#444455"))
@@ -431,13 +434,13 @@ class Treats extends Games.Game:
 	func draw(ci: CanvasItem) -> void:
 		bg(ci, Color("#bfe9ff"))
 		ci.draw_rect(Rect2(-200, 450, vw + 400, 2000), Color("#7fd18b"))
-		Art.tree(ci, 90, 460, 1.3)
-		Art.tree(ci, vw - 90, 460, 1.1)
+		Buildings.tree(ci, 90, 460, 1.3)
+		Buildings.tree(ci, vw - 90, 460, 1.1)
 		for it in items:
 			Art.txt(ci, "🧦" if it.bad else "🦴", it.x, it.y, 44, Color.WHITE)
 		var p = G.my_pet()
 		if not p.is_empty():
-			Art.draw_pet(ci, p, Art.xf(px, 486, 1.6, face), {"walk": walk})
+			Pets.draw_pet(ci, p, Art.xf(px, 486, 1.6, face), {"walk": walk})
 
 
 # --- Pet Hide and Seek ---
@@ -550,7 +553,7 @@ class Hide extends Games.Game:
 				elif phase == "reveal":
 					up = clamp(pt / 0.25, 0.0, 1.0)
 				if up > 0.0:
-					Art.draw_pet(ci, p, Art.xf(pos.x - 26, pos.y + 40 - 100 * up, 1.5), {})
+					Pets.draw_pet(ci, p, Art.xf(pos.x - 26, pos.y + 40 - 100 * up, 1.5), {})
 			Art.ell(ci, pos.x, pos.y + 30, 104, 60, Color("#4fb86a"))
 			Art.ell(ci, pos.x - 56, pos.y + 46, 54, 40, Color("#5fc97a"))
 			Art.ell(ci, pos.x + 58, pos.y + 48, 58, 38, Color("#5fc97a"))

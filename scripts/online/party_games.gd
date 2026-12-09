@@ -7,6 +7,8 @@ extends RefCounted
 ## Anything that arrives from another player is checked by valid() before it is used.
 
 const Art = preload("res://scripts/draw/art.gd")
+const Characters = preload("res://scripts/draw/characters.gd")
+const Furniture = preload("res://scripts/draw/furniture.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 
 
@@ -125,7 +127,7 @@ class PGame extends Games.Game:
 			if i == turn:
 				Art.circ(ci, x, 330, 58, Color("#ffd93d"))
 				Art.circ(ci, x, 330, 52, Color(1, 1, 1, 0.85))
-			Art.draw_char(ci, Party.char_of(players[i]), Art.xf(x, 392, 0.62))
+			Characters.draw_char(ci, Party.char_of(players[i]), Art.xf(x, 392, 0.62))
 			ci.draw_set_transform_matrix(Transform2D())
 			Art.txt(ci, "You" if players[i] == me else Party.name_of(players[i]), x, 420, 18, Color("#444455"))
 			if i < marks.size():
@@ -397,7 +399,7 @@ class RPS extends PGame:
 		var my_i = idx(me)
 		for i in 2:
 			var x = cx() + (-1.0 if i == 0 else 1.0) * min(200.0, vw * 0.5 - 110.0)
-			Art.draw_char(ci, Party.char_of(players[i]), Art.xf(x, 250, 0.62))
+			Characters.draw_char(ci, Party.char_of(players[i]), Art.xf(x, 250, 0.62))
 			ci.draw_set_transform_matrix(Transform2D())
 			Art.txt(ci, "You" if players[i] == me else Party.name_of(players[i]), x, 278, 18, Color("#444455"))
 			Art.txt(ci, "⭐".repeat(s.score[i]) if s.score[i] > 0 else "·", x, 304, 20, Color("#e0a020"))
@@ -699,11 +701,11 @@ class Seek extends PGame:
 			if shake.has(i):
 				base = base * Transform2D(sin(t * 38.0) * 0.035, Vector2.ZERO)
 			Art.ell(ci, p.x, p.y, 58 * sc, 8 * sc, Color(0, 0, 0, 0.12))
-			Art.draw_furn(ci, sl.k, base)
+			Furniture.draw_furn(ci, sl.k, base)
 			ci.draw_set_transform_matrix(Transform2D())
 			if sl.f:
 				# found: the player pops out beside the furniture
-				Art.draw_char(ci, Party.char_of(sl.p), Art.xf(p.x + 38.0 * sc, p.y + 4.0, 0.5 * sc))
+				Characters.draw_char(ci, Party.char_of(sl.p), Art.xf(p.x + 38.0 * sc, p.y + 4.0, 0.5 * sc))
 				ci.draw_set_transform_matrix(Transform2D())
 				Art.txt(ci, "You" if sl.p == me else Party.name_of(sl.p), p.x + 38.0 * sc, p.y - 96.0 * sc, 15, Color("#444455"))
 			elif sl.c:

@@ -8,6 +8,10 @@ signal toast(msg)
 const GY := 430.0                 # y of the pavement line in world space
 const SAVE_PATH := "user://save.dat"
 const SaveFile = preload("res://scripts/core/save_file.gd")
+const DEVICE_SETTINGS_PATH := "user://device_settings.cfg"
+const DEVICE_DEFAULTS := {"reduced_motion": false, "online": true}
+const KitchenProps = preload("res://scripts/world/kitchen_props.gd")
+const PortableProp = preload("res://scripts/world/portable_prop.gd")
 const DAY_SECONDS := 300.0        # real seconds for one in-game day
 const MAX_CHARS := 6
 
@@ -322,6 +326,9 @@ var sign_x := 0.0
 
 var save := {}
 var save_path := SAVE_PATH
+var device_settings_path := DEVICE_SETTINGS_PATH
+var device_settings := DEVICE_DEFAULTS.duplicate()
+var _system_reduced_motion := false
 var no_save := false # used by test runs so they never touch the real save
 var local_save_loaded := false
 var _saved_bytes := PackedByteArray()
@@ -333,6 +340,9 @@ var move := 0        # -1 / 0 / 1 from the on-screen arrows
 func _ready() -> void:
 	_layout()
 	load_game()
+	load_device_settings()
+	if OS.has_feature("web"):
+		_system_reduced_motion = JavaScriptBridge.eval("window.matchMedia('(prefers-reduced-motion: reduce)').matches") == true
 
 
 func _layout() -> void:
@@ -514,15 +524,18 @@ func find_bug() -> void:
 
 func new_save() -> Dictionary:
 	return {
-		"coins": 60, "chars": [], "active": 0, "owned": {},
+		"coins": 60, "chars": [], "active": 0, "character_places": [], "owned": {},
 		"furn": {"bed": true, "lamp": true},
 		"home": {"type": "apartment", "wall": "#ffe6b3", "floor": "#d19a66",
 			"items": [{"id": "bed", "x": 360.0}, {"id": "lamp", "x": 560.0}]},
 		"homes": {"apartment": true},
 		"door_stickers": {},
 		"town_stickers": {},
-		"pets": [], "activePet": 0,
+		"pets": [], "activePet": 0, "pet_bowl_full": false,
 		"clock": 480.0, "day": 1, "cityLevel": 1, "jobs": 0, "gifts": {}, "sound": true,
+		"play_mode": "challenge", "music": true, "effects": true,
+		"kitchen": KitchenProps.empty(),
+		"portable_prop": PortableProp.fresh(),
 		"needs": {"food": 80.0, "sleep": 80.0, "fun": 80.0},
 	}
 
@@ -590,7 +603,27 @@ func use_save(data) -> bool:
 func _prepare_save(data) -> Dictionary:
 	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("chars")) != TYPE_ARRAY:
 		return {}
+	data = data.duplicate(true)
 	var defaults = new_save()
+	var places = data.get("character_places", [])
+	data.character_places = []
+	if places is Array:
+		for location in places.slice(0, mini(data.chars.size(), MAX_CHARS)):
+			data.character_places.append("home" if location is String and location == "home" else "city")
+	data.kitchen = KitchenProps.prepare(data.get("kitchen"))
+	data.portable_prop = PortableProp.prepare(data.get("portable_prop"), mini(data.chars.size(), MAX_CHARS), world_w)
+	data.pet_bowl_full = data.get("pet_bowl_full", false) if data.get("pet_bowl_full") is bool else false
+	data.play_mode = "relaxed" if data.get("play_mode") is String and data.play_mode == "relaxed" else "challenge"
+	for key in ["sound", "music", "effects"]:
+		if not data.get(key) is bool:
+			data[key] = true
+	var needs = data.get("needs", {})
+	if not needs is Dictionary:
+		needs = {}
+	for key in defaults.needs:
+		var value = needs.get(key)
+		needs[key] = clampf(value, 0.0, 100.0) if typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(value) else defaults.needs[key]
+	data.needs = needs
 	for key in defaults:
 		if not data.has(key):
 			continue
@@ -692,12 +725,16 @@ func need(k: String) -> float:
 
 
 func need_add(k: String, v: float) -> void:
+	if v < 0.0 and is_relaxed():
+		return
 	save.needs[k] = clamp(need(k) + v, 0.0, 100.0)
 	changed.emit()
 
 
 ## The need that most wants attention right now ("" if all are fine).
 func low_need() -> String:
+	if is_relaxed():
+		return ""
 	var worst = ""
 	var val = 25.0
 	for k in ["food", "sleep", "fun"]:
@@ -709,11 +746,11 @@ func low_need() -> String:
 
 ## Everyone works better when they are fed, rested and happy.
 func is_happy() -> bool:
-	return need("food") >= 50.0 and need("sleep") >= 50.0 and need("fun") >= 50.0
+	return is_relaxed() or (need("food") >= 50.0 and need("sleep") >= 50.0 and need("fun") >= 50.0)
 
 
 func is_worn_out() -> bool:
-	return need("food") < 8.0 or need("sleep") < 8.0 or need("fun") < 8.0
+	return not is_relaxed() and (need("food") < 8.0 or need("sleep") < 8.0 or need("fun") < 8.0)
 
 
 func clock_text() -> String:
@@ -745,3 +782,163 @@ func random_char() -> Dictionary:
 		"face": ["none", "none", "none", "freckles", "hearts"].pick_random(),
 		"acc": "none",
 	}
+
+
+func load_device_settings() -> void:
+	device_settings = DEVICE_DEFAULTS.duplicate()
+	var cfg = ConfigFile.new()
+	if cfg.load(device_settings_path) == OK:
+		for key in DEVICE_DEFAULTS:
+			var value = cfg.get_value("device", key, DEVICE_DEFAULTS[key])
+			if typeof(value) == TYPE_BOOL:
+				device_settings[key] = value
+
+
+## Device controls stay in effect when players open or switch cloud profiles.
+
+
+func set_device_setting(key: String, value: bool) -> bool:
+	if not DEVICE_DEFAULTS.has(key):
+		return false
+	if not no_save:
+		var cfg = ConfigFile.new()
+		for setting in device_settings:
+			cfg.set_value("device", setting, value if setting == key else device_settings[setting])
+		if cfg.save(device_settings_path) != OK:
+			say("Could not save this device setting.")
+			return false
+	device_settings[key] = value
+	if key == "online" and not value:
+		Net.leave()
+		Prof.disconnect_for_offline()
+	changed.emit()
+	return true
+
+
+func online_allowed() -> bool:
+	return device_settings.online
+
+
+func reduced_motion() -> bool:
+	return device_settings.reduced_motion or _system_reduced_motion
+
+
+func is_relaxed() -> bool:
+	return save.play_mode == "relaxed"
+
+
+func audio_enabled(channel: String) -> bool:
+	return save.sound and save[channel]
+
+
+func character_place(index: int) -> String:
+	if index < 0 or index >= save.chars.size() or index >= save.character_places.size():
+		return "city"
+	return save.character_places[index]
+
+
+func remember_character_place(index: int, location: String) -> void:
+	if index < 0 or index >= mini(save.chars.size(), MAX_CHARS) or location not in ["home", "city"]:
+		return
+	if character_place(index) == location:
+		return
+	while save.character_places.size() <= index:
+		save.character_places.append("city")
+	save.character_places[index] = location
+	save_game()
+
+
+func remove_character(index: int) -> void:
+	var prop = save.portable_prop
+	if prop.carrier == index:
+		prop.carrier = -1
+	elif prop.carrier > index:
+		prop.carrier -= 1
+	save.chars.remove_at(index)
+	if index < save.character_places.size():
+		save.character_places.remove_at(index)
+	if save.active > index:
+		save.active -= 1
+	elif save.active == index:
+		save.active = mini(index, maxi(0, save.chars.size() - 1))
+	save_game()
+
+
+func toggle_portable_prop(scene: String, position_x: float, face: float, bounds: Vector2) -> bool:
+	if save.active < 0 or save.active >= mini(save.chars.size(), MAX_CHARS):
+		return false
+	var prop = save.portable_prop
+	if prop.carrier == save.active:
+		prop.scene = scene
+		prop.x = clampf(position_x + face * 57.0, bounds.x, bounds.y)
+		prop.carrier = -1
+	elif prop.carrier == -1 and prop.scene == scene:
+		if absf(PortableProp.resting_x(prop, bounds) - position_x) > PortableProp.REACH:
+			say("Walk closer to pick up the teddy.")
+			return false
+		prop.carrier = save.active
+	else:
+		return false
+	save_game()
+	Snd.sfx("pop")
+	return true
+
+
+func fill_pet_bowl() -> bool:
+	if save.pet_bowl_full or my_pet().is_empty():
+		return false
+	save.pet_bowl_full = true
+	save_game()
+	return true
+
+
+func finish_pet_meal(pet: Dictionary) -> bool:
+	if not save.pet_bowl_full or not _reward_active_pet(pet, 10):
+		return false
+	save.pet_bowl_full = false
+	pet["fed_day"] = save.day
+	save_game()
+	changed.emit()
+	return true
+
+
+const PET_GROOMING := {
+	"brush": {"day_key": "brushed_day", "gain": 12},
+	"bath": {"day_key": "bathed_day", "gain": 15},
+}
+
+
+func pet_groomed_today(pet: Dictionary, activity: String) -> bool:
+	var day = pet.get(PET_GROOMING[activity].day_key)
+	return typeof(day) == TYPE_INT and day == save.day
+
+
+func finish_pet_grooming(pet: Dictionary, activity: String) -> void:
+	var result: Dictionary = PET_GROOMING[activity]
+	if not _reward_active_pet(pet, result.gain):
+		return
+	pet[result.day_key] = save.day
+	save_game()
+	changed.emit()
+
+
+func finish_pet_fetch(pet: Dictionary) -> bool:
+	if not _reward_active_pet(pet, 8):
+		return false
+	var rounds = pet.get("fetch_rounds", 0)
+	if typeof(rounds) != TYPE_INT:
+		rounds = 0
+	pet["fetch_rounds"] = maxi(0, rounds) + 1
+	save_game()
+	changed.emit()
+	return true
+
+
+func _reward_active_pet(pet: Dictionary, gain: int) -> bool:
+	if pet.is_empty() or not is_same(pet, my_pet()):
+		return false
+	var happy = pet.get("happy", 50)
+	if typeof(happy) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(happy):
+		happy = 50
+	pet["happy"] = mini(100, clampi(int(happy), 0, 100) + gain)
+	return true

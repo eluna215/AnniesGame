@@ -2,12 +2,14 @@ extends Node2D
 ## Inside the player's home: walk around, decorate, play with the pet, sleep.
 
 const Art = preload("res://scripts/draw/art.gd")
-const KitchenMenu = preload("res://scripts/ui/kitchen_menu.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
+const PortableProp = preload("res://scripts/world/portable_prop.gd")
+const PetFetch = preload("res://scripts/world/pet_fetch.gd")
+const PetBowl = preload("res://scripts/world/pet_bowl.gd")
 
 const FY := 430.0   # floor line
-const CUSHION_POS := Vector2(655, FY + 23)
+const CUSHION_POS := Vector2(600, FY + 23)
 const TOY_START := Vector2(762, FY + 2)
 const CURTAIN_RECT := Rect2(226, 85, 148, 146)
 const BIRD_POS := Vector2(322, 194)
@@ -51,6 +53,8 @@ var pet_x := 460.0
 var pet_target := 460.0
 var pet_wait := 1.0
 var pet_walk := 0.0
+var fetch := PetFetch.new()
+var pet_meal_t := 0.0
 var heart_t := 0.0
 var cam := 0.0
 var vw := 960.0
@@ -163,6 +167,7 @@ func enter(neighbor = null, from_place := "home") -> void:
 	pet.refresh()
 	pet_x = min(460.0, room_w() - 100.0)
 	pet_target = pet_x
+	pet_meal_t = 0.0
 	room.queue_redraw()
 	_actions()
 
@@ -180,7 +185,7 @@ func _actions() -> void:
 		])
 		return
 	main.ui.set_actions("home", [
-		["🍳 Kitchen", func(): KitchenMenu.open(main.ui)],
+		["🍳 Kitchen", func(): main.open_kitchen()],
 		["🔨 Decorate", func(): set_edit(true)],
 		["📒 Scrapbook", func(): main.ui.scrapbook()],
 		["🛏️ Sleep", func(): main.sleep()],
@@ -206,6 +211,8 @@ func talk_host() -> void:
 
 func set_edit(on: bool) -> void:
 	edit = on
+	if on:
+		cancel_fetch()
 	drag = null
 	_stop_toy()
 	_cushion.visible = visit == null and not edit
@@ -298,9 +305,16 @@ func _process(dt: float) -> void:
 	player.position = Vector2(px, FY + 36)
 	player.pose(walk, face)
 
+	var eating: bool = _can_use_bowl() and G.save.pet_bowl_full
+	if not eating:
+		pet_meal_t = 0.0
 	if pet.visible:
 		pet.position = Vector2(pet_x, FY + 26)
-		if _pounce_elapsed >= 0.0:
+		if fetch.active():
+			_update_fetch(dt)
+		elif eating:
+			_update_pet_meal(dt)
+		elif _pounce_elapsed >= 0.0:
 			_update_pounce(dt)
 		elif _toy_held or _chase_time > 0.0:
 			_update_toy_chase(dt)
@@ -372,7 +386,7 @@ func _unhandled_input(e: InputEvent) -> void:
 						drag = items[i]
 						break
 			else:
-				if _tap_plaything(m):
+				if not fetch.active() and not PortableProp.hit(m, _prop_spot()) and _tap_plaything(m):
 					get_viewport().set_input_as_handled()
 				else:
 					tap(m.x, m.y)
@@ -381,9 +395,45 @@ func _unhandled_input(e: InputEvent) -> void:
 		var hw = G.FURN[drag.id].w * 0.5
 		drag.x = clamp(m.x, 150.0 + hw, room_w() - 20.0 - hw)
 		room.queue_redraw()
+	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E and visit == null and not edit:
+		_handle_prop()
+	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_B:
+		main.open_pet_grooming()
+	elif e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_ESCAPE and fetch.active():
+			cancel_fetch()
+			get_viewport().set_input_as_handled()
+		elif e.keycode == KEY_F:
+			if fetch.phase == PetFetch.Phase.AIM:
+				_throw_fetch_ball(px + (260.0 if px < room_w() * 0.5 else -260.0))
+			else:
+				_start_fetch()
 
 
 func tap(wx: float, y: float) -> void:
+	var point := Vector2(wx, y)
+	if fetch.active():
+		if _cancel_fetch_rect().has_point(point):
+			cancel_fetch()
+			return
+		if fetch.phase == PetFetch.Phase.AIM and wx >= 140.0:
+			if y >= FY - 40.0:
+				_throw_fetch_ball(wx)
+			return
+	elif _can_play_with_pet() and _fetch_button_rect().has_point(point):
+		_start_fetch()
+		return
+	if not fetch.active() and _can_play_with_pet() and _brush_button_rect().has_point(point):
+		main.open_pet_grooming()
+		return
+	if visit == null and not edit and PortableProp.hit(point, _prop_spot()):
+		_handle_prop()
+		return
+	if _can_use_bowl() and PetBowl.hit(point, _bowl_center(), not G.save.pet_bowl_full):
+		if G.fill_pet_bowl():
+			heart_t = 0.0
+			Snd.sfx("pop")
+		return
 	if wx < 140.0:
 		target = 90.0
 		leaving = true
@@ -720,6 +770,20 @@ func _draw_room(ci: CanvasItem) -> void:
 
 
 func _draw_over(ci: CanvasItem) -> void:
+	if _can_play_with_pet() and not fetch.active():
+		var brush = _brush_button_rect()
+		Art.button(ci, {"x": brush.position.x, "y": brush.position.y, "w": brush.size.x, "h": brush.size.y},
+			Color("#fff5d6"), "Groom pet", 16)
+		var play = _fetch_button_rect()
+		Art.button(ci, {"x": play.position.x, "y": play.position.y, "w": play.size.x, "h": play.size.y},
+			Color("#def7ee"), "Fetch", 16)
+	if visit == null and pet.visible:
+		PetBowl.draw(ci, _bowl_center(), G.save.pet_bowl_full, _can_use_bowl() and not G.save.pet_bowl_full)
+	if visit == null and not edit:
+		var spot = _prop_spot()
+		if spot != null:
+			var label = "Put down" if G.save.portable_prop.carrier >= 0 else ("Pick up" if absf(spot.x - px) <= PortableProp.REACH else "")
+			PortableProp.draw_teddy(ci, spot, label if not G.modal else "")
 	if edit:
 		for it in G.save.home.items:
 			var y = FY - 20.0 + sin(t * 4.0 + it.x) * 3.0
@@ -732,8 +796,132 @@ func _draw_over(ci: CanvasItem) -> void:
 		Art.txt(ci, G.NEED_ICON[low], px + 44, FY - 146, 24, Color.WHITE)
 	if heart_t > 0.0:
 		Art.txt(ci, "❤️", pet_x + 20, FY - 80 - (1.2 - heart_t) * 30.0, 30, Color.WHITE)
+	if fetch.active() and not G.modal:
+		_draw_fetch(ci)
 	if visit != null:
 		if host_say_t > 0.0:
 			Art.bubble(ci, host_x, FY - 126.0, host_say)
 		else:
 			Art.txt(ci, visit.name, host_x, FY - 122.0, 16, Color("#444455"))
+
+
+
+
+func _bowl_center() -> Vector2:
+	return Vector2(300.0, FY + 14.0)
+
+
+func _can_use_bowl() -> bool:
+	return visible and _can_play_with_pet() and not fetch.active() and is_same(pet.data, G.my_pet())
+
+
+func _update_pet_meal(dt: float) -> void:
+	var eating_x := _bowl_center().x - 35.0
+	var dx := eating_x - pet_x
+	if absf(dx) > 0.01:
+		pet_x = move_toward(pet_x, eating_x, 200.0 * dt)
+		pet_walk += dt * 11.0
+		pet.pose(pet_walk, signf(dx))
+		return
+	pet.pose(0.0, 1.0)
+	pet_meal_t += dt
+	if pet_meal_t >= 0.65 and G.finish_pet_meal(pet.data):
+		pet_target = pet_x
+		pet_wait = 1.0
+		heart_t = 1.2
+		Snd.sfx("good")
+		G.say("%s finished their food!" % pet.data.get("name", "Your pet"))
+
+
+func _update_fetch(dt: float) -> void:
+	if not is_same(fetch.pet, G.my_pet()):
+		cancel_fetch()
+		return
+	if G.modal:
+		return
+	var last_x := pet_x
+	pet_x = fetch.advance(dt, pet_x, px)
+	var dx := pet_x - last_x
+	if absf(dx) > 0.01:
+		pet_walk += dt * 18.0
+		pet.pose(pet_walk, signf(dx))
+	else:
+		pet.pose(0.0, pet.face)
+	if not fetch.active():
+		if G.finish_pet_fetch(fetch.pet):
+			heart_t = 1.2
+			Snd.sfx("good")
+			G.say("%s brought back the ball!" % fetch.pet.get("name", "Your pet"))
+		cancel_fetch()
+
+
+func cancel_fetch() -> void:
+	if not fetch.pet.is_empty():
+		pet_target = pet_x
+		pet_wait = 1.0
+	fetch.cancel()
+
+
+func _start_fetch() -> void:
+	if not _can_play_with_pet() or fetch.active() or G.my_pet().is_empty():
+		return
+	target = null
+	leaving = false
+	heart_t = 0.0
+	fetch.start(G.my_pet())
+
+
+func _throw_fetch_ball(wx: float) -> void:
+	var bounds := _prop_bounds()
+	fetch.throw_ball(px, clampf(wx, bounds.x, bounds.y))
+	Snd.sfx("pop")
+
+
+func _can_play_with_pet() -> bool:
+	return visit == null and pet.visible and not edit and not G.modal
+
+
+func _brush_button_rect() -> Rect2:
+	return Rect2(pet_x - 53.0, FY - 124.0, 106.0, 44.0)
+
+
+func _fetch_button_rect() -> Rect2:
+	var x := pet_x + 60.0
+	if x + 88.0 > cam + vw - 12.0:
+		x = pet_x - 148.0
+	return Rect2(clampf(x, cam + 12.0, cam + vw - 100.0), FY - 124.0, 88.0, 44.0)
+
+
+func _cancel_fetch_rect() -> Rect2:
+	return Rect2(cam + vw * 0.5 - 60.0, FY - 176.0, 120.0, 44.0)
+
+
+func _prop_bounds() -> Vector2:
+	return Vector2(170.0, room_w() - 65.0)
+
+
+func _prop_spot():
+	return PortableProp.spot(G.save.portable_prop, "home", G.save.active, player.position, face, FY + 36.0, _prop_bounds())
+
+
+func _handle_prop() -> void:
+	if G.toggle_portable_prop("home", px, face, _prop_bounds()):
+		target = null
+		leaving = false
+		over.queue_redraw()
+
+
+# --- Drawing ---
+
+
+func _draw_fetch(ci: CanvasItem) -> void:
+	var aiming := fetch.phase == PetFetch.Phase.AIM
+	var prompt := "Tap the floor to throw" if aiming else "Watch your pet bring it back!"
+	var stop := _cancel_fetch_rect()
+	Art.bubble(ci, stop.get_center().x, stop.position.y - 22.0, prompt)
+	Art.button(ci, {"x": stop.position.x, "y": stop.position.y, "w": stop.size.x, "h": stop.size.y},
+		Color("#def7ee"), "Cancel fetch", 16)
+	var ball := Vector2(px + 16.0 * face, FY - 18.0) if aiming else fetch.ball_position(pet_x, FY + 19.0, G.reduced_motion())
+	Art.circ(ci, ball.x, ball.y, 10, Color("#a23b4c"))
+	Art.circ(ci, ball.x, ball.y - 1.0, 8, Color("#ff8470"))
+	Art.circ(ci, ball.x - 3.0, ball.y - 4.0, 2.5, Color("#fff5d6"))

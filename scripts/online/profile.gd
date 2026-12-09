@@ -42,7 +42,7 @@ func _ready() -> void:
 
 
 func available() -> bool:
-	return not Net.relay and Net.server_url() != ""
+	return G.online_allowed() and not Net.relay and Net.server_url() != ""
 
 
 func _base() -> String:
@@ -96,7 +96,7 @@ func _pack() -> String:
 
 
 func _send(what: String, body: Dictionary) -> void:
-	if busy:
+	if busy or not G.online_allowed():
 		return
 	busy = true
 	if what != "save":
@@ -174,6 +174,8 @@ func _process(dt: float) -> void:
 
 
 func _done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if not G.online_allowed():
+		return
 	busy = false
 	var auto = _auto
 	_auto = false
@@ -244,4 +246,20 @@ func _failed(message: String) -> void:
 	msg = message
 	if show_toast:
 		G.say(message)
+	changed.emit()
+
+
+func disconnect_for_offline() -> void:
+	var had_profile := who != "" or pin != "" or not _try.is_empty()
+	switching = false
+	http.cancel_request()
+	busy = false
+	_auto = false
+	_try.clear()
+	_what = ""
+	who = ""
+	pin = ""
+	dirty = false
+	if had_profile:
+		_remember()
 	changed.emit()

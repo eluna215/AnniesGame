@@ -86,14 +86,39 @@ func _shot(name: String) -> void:
 		"gate":
 			main.start_city()
 			main.city.px = G.gate_x - 110.0
-		"kitchen":
-			main.start_city()
-			main.go("home")
-			G.save.kitchen = {"plate": ["sandwich"], "blender": ["smoothie"], "oven": ["cake"]}
-			preload("res://scripts/ui/kitchen_menu.gd").open(main.ui)
-			main.ui.modal.find_child("KitchenRoom", true, false).storage = "fridge"
 		"home":
 			main.start_city()
+			main.go("home")
+		"kitchen":
+			main.go("home")
+			G.save.kitchen.plate = ["sandwich"]
+			G.save.kitchen.blender = ["smoothie"]
+			G.save.kitchen.oven = ["cake"]
+			main.open_kitchen()
+			main.ui.modal.find_child("KitchenRoom", true, false).storage = "fridge"
+		"settings":
+			main.ui.settings.screen(main.ui.title_screen)
+		"character_tray":
+			main.start_city()
+			G.remember_character_place(1, "home")
+			main.character_menu()
+		"pet_brushing":
+			main.ui.close()
+			main.go("home")
+			main.open_pet_grooming()
+		"pet_bath":
+			main.ui.close()
+			main.go("home")
+			load("res://scripts/ui/pet_grooming.gd").open(main.ui, G.my_pet(), true)
+			var bath = main.ui.modal.find_child("PetBathPad", true, false)
+			bath.advance()
+			bath.advance()
+		"pet_fetch":
+			main.ui.close()
+			main.go("home")
+			main.home._start_fetch()
+		"pet_bowl":
+			main.ui.close()
 			main.go("home")
 		"decorate":
 			main.start_city()

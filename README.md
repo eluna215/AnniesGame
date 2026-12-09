@@ -10,6 +10,10 @@ A side-scrolling city life game for kids, made with Godot 4.7.
 Controls: tap/click anywhere to walk there, or hold the ◀ ▶ buttons (arrow keys also work).
 Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the top to travel fast.
 
+At home, tap **Groom pet** to brush or bathe your pet, **Fetch** to throw a ball, or the bowl to feed it. Walk up to the teddy and tap it to carry it between home and the street. The character button lets you move a saved character to either place.
+
+Open **Grown-up settings** from the title screen or Help to choose relaxed play, adjust music and sound effects, reduce motion, or turn off online access for the device.
+
 ## Play offline on phones, tablets, and computers
 
 Use Bloomville’s HTTPS game link on Android, iPhone, iPad, Windows, Mac, Linux, or Chromebook. The browser needs WebGL 2 and WebAssembly. Open the game once while connected and leave it open for the first offline download. You can install it from the browser’s **Install** or **Add to Home Screen** menu where available, or reopen the same address in the same browser.

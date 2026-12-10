@@ -59,6 +59,8 @@ const DISTRICTS := {
 	# of saving up and Seaside roughly 60. These are the big things to save for.
 	2: {"name": "Uptown", "icon": "🌆", "cost": 1000},
 	3: {"name": "Seaside", "icon": "🏖️", "cost": 2500},
+	4: {"name": "Greenwood", "icon": "🌿", "cost": 3200},
+	5: {"name": "Hilltop", "icon": "⛰️", "cost": 4600},
 }
 
 # Neighbors whose houses you can visit.
@@ -100,7 +102,10 @@ const HOMES := {
 	"apartment": {"name": "Apartment", "price": 0, "room": 900, "w": 230, "h": 260, "color": "#ffb86b", "roof": "flat"},
 	"cottage": {"name": "Cottage", "price": 400, "room": 1300, "w": 270, "h": 200, "color": "#ffe08a", "roof": "tri"},
 	"mansion": {"name": "Mansion", "price": 1200, "room": 1900, "w": 370, "h": 260, "color": "#f3d9ff", "roof": "tri"},
+	"garden_house": {"name": "Garden House", "price": 2200, "room": 2450, "w": 440, "h": 245, "color": "#a5d8b2", "roof": "tri", "place": "garden_house"},
+	"hilltop_estate": {"name": "Hilltop Estate", "price": 3800, "room": 3200, "w": 550, "h": 285, "color": "#d0c5ef", "roof": "tri", "place": "hilltop_estate"},
 }
+const HOME_STATE_KEYS := ["home", "kitchen", "home_play", "pet_bowl_full", "pet_water_full"]
 const WALLS := ["#ffe6b3", "#ffd1dc", "#cdeffd", "#d8f5c8", "#e6d9ff", "#fff7e0", "#ffc9a8"]
 const FLOORS := ["#d19a66", "#b07a4a", "#8d6748", "#e8d2b0", "#9aa7b8", "#7fc8a9"]
 
@@ -155,6 +160,7 @@ const PLACE_GAMES := {
 	"post": [["📬 Mail carrier: match the stamps", "mail"], ["📮 Mail carrier: sort the mail", "mailsort"]],
 	"cafe": [["🍔 Work as a chef", "chef"]],
 	"park": [["🔎 Scavenger hunt", "hunt"], ["🚦 Red light, green light", "redlight"], ["🙈 Hide and seek", "hide"]],
+	"fern_trail": [["🔎 Scavenger hunt", "hunt"]],
 	"dance": [["💃 Dance party: copy the moves", "dance"], ["🎵 Dance beat: tap in time", "rhythm"]],
 	"hospital": [["🩺 Doctor: help the patients", "doctor"], ["🥦 Doctor: healthy or treat?", "healthy"]],
 	"dentist": [["🦷 Dentist: clean the teeth", "dentist"], ["🍬 Dentist: find the candy", "cavity"]],
@@ -328,6 +334,12 @@ var places := [
 	{"id": "beach", "name": "Beach", "icon": "🏖️", "w": 460, "h": 200, "color": "#ffe8a8", "roof": "none", "lvl": 3},
 	{"id": "farm", "name": "Farm", "icon": "🚜", "w": 300, "h": 230, "color": "#e0574f", "roof": "tri", "lvl": 3},
 	{"id": "house4", "name": "Leo's Beach House", "icon": "🏡", "w": 250, "h": 200, "color": "#9be3d6", "roof": "tri", "lvl": 3, "house": "leo"},
+	{"id": "fern_trail", "name": "Fern Trail", "icon": "🌿", "w": 480, "h": 200, "color": "#a2c782", "roof": "none", "lvl": 4},
+	{"id": "greenhouse", "name": "Greenhouse", "icon": "🌼", "w": 390, "h": 220, "color": "#b8ded3", "roof": "tri", "lvl": 4},
+	{"id": "garden_house", "name": "Garden House", "icon": "🏡", "w": 440, "h": 245, "color": "#a5d8b2", "roof": "tri", "lvl": 4, "property": "garden_house"},
+	{"id": "kite_meadow", "name": "Kite Meadow", "icon": "🪁", "w": 530, "h": 215, "color": "#afd189", "roof": "none", "lvl": 5},
+	{"id": "star_lookout", "name": "Star Lookout", "icon": "⭐", "w": 410, "h": 240, "color": "#c7c8ed", "roof": "none", "lvl": 5},
+	{"id": "hilltop_estate", "name": "Hilltop Estate", "icon": "🏡", "w": 550, "h": 285, "color": "#d0c5ef", "roof": "tri", "lvl": 5, "property": "hilltop_estate"},
 ]
 var lamps := []
 var gates := []       # [{x, lvl}] one in front of each district that can be locked
@@ -389,7 +401,8 @@ func place(id: String) -> Dictionary:
 
 func place_dims(b: Dictionary) -> Dictionary:
 	if b.id == "home":
-		var h = HOMES[save.home.type]
+		var id: String = save.home.type
+		var h = HOMES[id if home_address(id) == "home" else "apartment"]
 		return {"w": h.w, "h": h.h, "color": h.color, "roof": h.roof}
 	return {"w": b.w, "h": b.h, "color": b.color, "roof": b.roof}
 
@@ -403,6 +416,100 @@ func max_x() -> float:
 		if g.lvl > save.cityLevel:
 			return g.x - 70.0
 	return world_w - 80.0
+
+
+func home_address(id: String) -> String:
+	return HOMES[id].get("place", "home")
+
+
+func owns_home(id: String) -> bool:
+	return HOMES.has(id) and save.homes.get(id, false) == true
+
+
+func buy_home(id: String) -> bool:
+	if not HOMES.has(id) or owns_home(id) or place_locked(place(home_address(id))):
+		return false
+	if not spend(HOMES[id].price):
+		return false
+	save.homes[id] = true
+	save_game()
+	event("shop")
+	return true
+
+
+## The current home uses the existing save fields so its activities and decorators keep working.
+func select_home(id: String) -> bool:
+	if not owns_home(id):
+		return false
+	var previous: String = save.home.type
+	if id == previous:
+		return true
+	var next: Dictionary = save.house_interiors.get(id, {})
+	if next.is_empty():
+		next = _fresh_home_state(id)
+	var previous_state := {}
+	for key in HOME_STATE_KEYS:
+		previous_state[key] = save[key]
+		save[key] = next[key]
+	save.house_interiors[previous] = previous_state
+	save.house_interiors.erase(id)
+	return true
+
+
+func _fresh_home_state(id: String) -> Dictionary:
+	var h = HOMES[id]
+	return {
+		"home": {"type": id, "wall": "#ffe6b3" if id == "apartment" else h.color, "floor": "#d19a66",
+			"items": [{"id": "bed", "x": 360.0}, {"id": "lamp", "x": 560.0}]},
+		"kitchen": KitchenProps.empty(), "home_play": HomePlay.fresh(),
+		"pet_bowl_full": false, "pet_water_full": false,
+	}
+
+
+func _prepare_properties(data: Dictionary, legacy_homes: bool) -> void:
+	var active: String = data.home.type
+	var owned = data.get("homes", {})
+	var states = data.get("house_interiors", {})
+	data.homes = {"apartment": true}
+	data.homes[active] = true
+	data.house_interiors = {}
+	for id in HOMES:
+		if owned is Dictionary and owned.get(id, false) == true:
+			data.homes[id] = true
+		if id == active or not data.homes.has(id) or not states is Dictionary or not states.get(id) is Dictionary:
+			continue
+		var raw: Dictionary = states[id]
+		var state := _fresh_home_state(id)
+		var room = raw.get("home")
+		if room is Dictionary and room.get("type") == id:
+			for key in ["wall", "floor"]:
+				if room.get(key) is String and Color.html_is_valid(room[key]):
+					state.home[key] = room[key]
+			if room.get("items") is Array:
+				state.home.items = []
+				for item in room.items:
+					if item is Dictionary and FURN.has(item.get("id")) and typeof(item.get("x")) in [TYPE_INT, TYPE_FLOAT] and is_finite(item.x):
+						state.home.items.append(item)
+		state.kitchen = KitchenProps.prepare(raw.get("kitchen"))
+		state.home_play = HomePlay.prepare(raw.get("home_play"), mini(data.chars.size(), MAX_CHARS))
+		state.pet_bowl_full = raw.get("pet_bowl_full") == true
+		state.pet_water_full = raw.get("pet_water_full") == true
+		data.house_interiors[id] = state
+	var locations = data.get("character_homes", [])
+	data.character_homes = []
+	for i in data.character_places.size():
+		var id = locations[i] if locations is Array and i < locations.size() else active
+		data.character_homes.append((id if id is String and data.homes.has(id) else active) if data.character_places[i] == "home" else "")
+	for prop in [data.portable_prop] + data.extra_props.values():
+		if prop.scene != "home":
+			continue
+		var id: String = prop.get("home_id", active if legacy_homes else "apartment")
+		if not data.homes.has(id):
+			id = active
+		if id == "apartment":
+			prop.erase("home_id")
+		else:
+			prop.home_id = id
 
 
 # ------------------------------------------------------------ daily goals
@@ -584,11 +691,12 @@ func find_bug() -> void:
 
 func new_save() -> Dictionary:
 	return {
-		"coins": 60, "chars": [], "active": 0, "character_places": [], "owned": {},
+		"coins": 60, "chars": [], "active": 0, "character_places": [], "character_homes": [], "owned": {},
 		"furn": {"bed": true, "lamp": true},
 		"home": {"type": "apartment", "wall": "#ffe6b3", "floor": "#d19a66",
 			"items": [{"id": "bed", "x": 360.0}, {"id": "lamp", "x": 560.0}]},
 		"homes": {"apartment": true},
+		"house_interiors": {},
 		"door_stickers": {},
 		"town_stickers": {},
 		"game_scores": {},
@@ -705,7 +813,7 @@ func _prepare_save(data) -> Dictionary:
 		needs[key] = clampf(value, 0.0, 100.0) if typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(value) else defaults.needs[key]
 	data.needs = needs
 	for key in defaults:
-		if not data.has(key):
+		if key in ["house_interiors", "character_homes"] or not data.has(key):
 			continue
 		var expected = typeof(defaults[key])
 		var actual = typeof(data[key])
@@ -734,6 +842,7 @@ func _prepare_save(data) -> Dictionary:
 	defaults.merge(data, true)
 	defaults.home = merged_home
 	defaults.needs = merged_needs
+	_prepare_properties(defaults, not data.has("house_interiors"))
 	return defaults
 
 
@@ -917,14 +1026,26 @@ func character_place(index: int) -> String:
 	return save.character_places[index]
 
 
+func character_home(index: int) -> String:
+	if character_place(index) != "home":
+		return ""
+	if index < save.character_homes.size() and owns_home(save.character_homes[index]):
+		return save.character_homes[index]
+	return save.home.type
+
+
 func remember_character_place(index: int, location: String) -> void:
 	if index < 0 or index >= mini(save.chars.size(), MAX_CHARS) or location not in ["home", "city"]:
 		return
-	if character_place(index) == location:
+	var house: String = save.home.type if location == "home" else ""
+	if character_place(index) == location and character_home(index) == house:
 		return
 	while save.character_places.size() <= index:
 		save.character_places.append("city")
+	while save.character_homes.size() <= index:
+		save.character_homes.append("")
 	save.character_places[index] = location
+	save.character_homes[index] = house
 	save_game()
 
 
@@ -936,9 +1057,13 @@ func remove_character(index: int) -> void:
 		elif prop.carrier > index:
 			prop.carrier -= 1
 	HomePlay.remove_guest(save.home_play, index)
+	for state in save.house_interiors.values():
+		HomePlay.remove_guest(state.home_play, index)
 	save.chars.remove_at(index)
 	if index < save.character_places.size():
 		save.character_places.remove_at(index)
+	if index < save.character_homes.size():
+		save.character_homes.remove_at(index)
 	if save.active > index:
 		save.active -= 1
 	elif save.active == index:
@@ -954,9 +1079,10 @@ func toggle_portable_prop(scene: String, position_x: float, face: float, bounds:
 		return false
 	if prop.carrier == save.active:
 		prop.scene = scene
+		_set_prop_home(prop)
 		prop.x = clampf(position_x + face * 57.0, bounds.x, bounds.y)
 		prop.carrier = -1
-	elif prop.carrier == -1 and prop.scene == scene:
+	elif prop.carrier == -1 and _prop_is_here(prop, scene):
 		if absf(PortableProp.resting_x(prop, bounds) - position_x) > PortableProp.REACH:
 			say("Walk closer to pick it up.")
 			return false
@@ -1079,7 +1205,7 @@ func nearest_portable_prop(scene: String, x: float, bounds: Vector2) -> String:
 	var distance := PortableProp.REACH
 	for id in portable_props():
 		var prop := portable_item(id)
-		if prop.carrier == -1 and prop.scene == scene:
+		if prop.carrier == -1 and _prop_is_here(prop, scene):
 			var gap := absf(PortableProp.resting_x(prop, bounds) - x)
 			if gap <= distance:
 				nearest = id
@@ -1087,11 +1213,23 @@ func nearest_portable_prop(scene: String, x: float, bounds: Vector2) -> String:
 	return nearest
 
 
+func _prop_is_here(prop: Dictionary, scene: String) -> bool:
+	return prop.scene == scene and (scene != "home" or prop.get("home_id", "apartment") == save.home.type)
+
+
+func _set_prop_home(prop: Dictionary) -> void:
+	if prop.scene == "home" and save.home.type != "apartment":
+		prop.home_id = save.home.type
+	else:
+		prop.erase("home_id")
+
+
 func put_out_prop(id: String, x: float) -> void:
 	if not PortableProp.EXTRA_NAMES.has(id) or save.extra_props.has(id):
 		return
 	var prop := PortableProp.fresh()
 	prop.x = x
+	_set_prop_home(prop)
 	save.extra_props[id] = prop
 	save_game()
 
@@ -1100,7 +1238,7 @@ func hand_over_prop(id: String, recipient: int) -> bool:
 	var prop := portable_item(id)
 	if prop.is_empty() or prop.carrier != save.active or recipient == save.active:
 		return false
-	if recipient < 0 or recipient >= save.chars.size() or character_place(recipient) != "home" or carried_prop(recipient) != "":
+	if recipient < 0 or recipient >= save.chars.size() or character_home(recipient) != save.home.type or carried_prop(recipient) != "":
 		return false
 	prop.carrier = recipient
 	save_game()

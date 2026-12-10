@@ -174,7 +174,7 @@ static func _toys(ui) -> void:
 	var held := G.carried_prop(G.save.active)
 	if held != "":
 		for i in G.save.chars.size():
-			if i != G.save.active and G.character_place(i) == "home" and G.carried_prop(i).is_empty():
+			if i != G.save.active and G.character_home(i) == G.save.home.type and G.carried_prop(i).is_empty():
 				body.add_child(ui.mk_btn("Hand to %s" % G.save.chars[i].name, ui.GREEN, func():
 					G.hand_over_prop(held, i)
 					_toys(ui), 16))

@@ -382,6 +382,8 @@ func _process(dt: float) -> void:
 			var label = "%s Go to %s" % [b.icon, b.name]
 			if b.id == "home":
 				label = "%s Go Home" % b.icon
+			elif b.has("property"):
+				label = "%s %s %s" % [b.icon, "Visit" if G.owns_home(b.property) else "View", b.name]
 			elif b.id == "park" or b.id == "beach":
 				label = "%s Play at the %s" % [b.icon, b.name]
 			elif b.has("house"):
@@ -658,8 +660,12 @@ func _draw_cloud(ci: CanvasItem) -> void:
 
 
 func _draw_far(ci: CanvasItem, first: int) -> void:
+	var hills_from: float = G.place("fern_trail").x * 0.25 + 230.0
 	for i in range(first, mini(first + 6, skyline.size())):
 		var s: Array = skyline[i]
+		if s[0] >= hills_from:
+			Art.ell(ci, s[0] + s[1] * 0.5, G.GY - 28.0, s[1] * 1.35, s[2] * 0.60, Color("#d5f0dc"))
+			continue
 		ci.draw_rect(Rect2(s[0], G.GY - s[2], s[1], s[2] + 40), Color.WHITE)
 		ci.draw_rect(Rect2(s[0] + s[1] * 0.3, G.GY - s[2] - 14, s[1] * 0.4, 14), Color.WHITE)
 

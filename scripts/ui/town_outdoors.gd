@@ -70,38 +70,50 @@ static func _draw_playground(ci: CanvasItem, state: Dictionary) -> void:
 			ci.draw_arc(p, 5 + i, 0, TAU, 16, Color("#75bdd9"), 2.0, true)
 
 
-static func garden(ui, selected := 0, hint := "Choose a plot and plant a seed.") -> void:
-	var garden_state: Dictionary = G.save.town_play
+static func greenhouse(ui) -> void:
+	garden(ui, 0, "The Greenhouse has its own plots. Choose one and plant a seed.", true)
+
+
+static func garden(ui, selected := 0, hint := "Choose a plot and plant a seed.", indoors := false) -> void:
+	var garden_state := {"garden": G.save.town_play.greenhouse if indoors else G.save.town_play.garden,
+		"harvested": G.save.town_play.greenhouse_harvested if indoors else G.save.town_play.harvested}
 	var plot: Dictionary = garden_state.garden[selected]
-	var panel := TownPanel.new(ui, "Farm Garden", "town_garden", func(ci): _draw_garden(ci, garden_state, selected), hint)
+	var title := "Greenhouse" if indoors else "Farm Garden"
+	var panel := TownPanel.new(ui, title, "town_greenhouse" if indoors else "town_garden",
+		func(ci): _draw_garden(ci, garden_state, selected, indoors), hint)
 	for i in garden_state.garden.size():
-		panel.action("Plot %d" % (i + 1), func(): garden(ui, i, PLOT_STATUS[garden_state.garden[i].stage]), ui.BLUE if i == selected else Color.WHITE)
+		panel.action("Plot %d" % (i + 1), func(): garden(ui, i, PLOT_STATUS[garden_state.garden[i].stage], indoors), ui.BLUE if i == selected else Color.WHITE)
 	if plot.stage == 0:
 		for i in TownPlay.CROPS.size():
 			panel.action("Plant %s" % TownPlay.CROPS[i].to_lower(), func():
 				plot.crop = i
 				plot.stage = 1
 				G.save_game()
-				garden(ui, selected, "Seed planted. Water it whenever you like."), ui.GREEN)
+				garden(ui, selected, "Seed planted. Water it whenever you like.", indoors), ui.GREEN)
 	elif plot.stage < 3:
 		panel.action("Water plant", func():
 			plot.stage += 1
 			G.save_game()
 			Snd.sfx("pop")
-			garden(ui, selected, PLOT_STATUS[plot.stage]), ui.BLUE)
+			garden(ui, selected, PLOT_STATUS[plot.stage], indoors), ui.BLUE)
 	else:
 		panel.action("Harvest %s" % TownPlay.CROPS[plot.crop].to_lower(), func():
 			garden_state.harvested[plot.crop] = mini(9999, garden_state.harvested[plot.crop] + 1)
 			plot.stage = 0
 			G.save_game()
 			Snd.sfx("good")
-			garden(ui, selected, "Harvested! This plot is ready for another seed."), ui.GREEN)
-	panel.exit("Farm games", func(): ui.place_menu(G.place("farm")))
+			garden(ui, selected, "Harvested! This plot is ready for another seed.", indoors), ui.GREEN)
+	if not indoors:
+		panel.exit("Farm games", func(): ui.place_menu(G.place("farm")))
 	panel.exit()
 
 
-static func _draw_garden(ci: CanvasItem, state: Dictionary, selected: int) -> void:
-	Art.rr(ci, 0, 0, 420, 176, 16, Color("#ddf2ce"))
+static func _draw_garden(ci: CanvasItem, state: Dictionary, selected: int, indoors: bool) -> void:
+	Art.rr(ci, 0, 0, 420, 176, 16, Color("#dff4ee") if indoors else Color("#ddf2ce"))
+	if indoors:
+		Art.polyf(ci, [8, 45, 76, 8, 344, 8, 412, 45], Color("#a9dad1"))
+		for x in [20, 100, 210, 320, 400]:
+			Art.line(ci, x, 45, x, 151, Color("#aed1c5"), 3)
 	for i in state.garden.size():
 		var x: int = 83 + i * 127
 		var plot: Dictionary = state.garden[i]
@@ -117,3 +129,81 @@ static func _draw_garden(ci: CanvasItem, state: Dictionary, selected: int) -> vo
 		Art.txt(ci, "Plot %d" % (i + 1), x, 144, 15, Art.DARK)
 	for i in CROP_ICONS.size():
 		Art.txt(ci, "%s %d" % [CROP_ICONS[i], state.harvested[i]], 82 + i * 127, 27, 18, Art.DARK)
+
+
+static func kite_meadow(ui) -> void:
+	var state := {"height": 0.0, "color": Color("#ee855f"), "tween": null}
+	var panel := TownPanel.new(ui, "Kite Meadow", "kite_meadow", func(ci): _draw_kite(ci, state),
+		"Pick a color, then send your kite into the sky.")
+	for choice in [["Coral", "#ee855f"], ["Blue", "#67aed9"], ["Plum", "#af8ac9"]]:
+		panel.action(choice[0], func():
+			state.color = Color(choice[1])
+			panel.pic.queue_redraw(), Color(choice[1]).lightened(0.26))
+	panel.action("Fly kite", func(): _move_kite(panel, state, 1.0, "Your kite caught the wind!"), ui.GREEN)
+	panel.action("Reel in", func(): _move_kite(panel, state, 0.0, "The kite is back in your hands."))
+	panel.exit()
+
+
+static func _move_kite(panel: TownPanel, state: Dictionary, height: float, message: String) -> void:
+	if state.tween and state.tween.is_valid():
+		state.tween.kill()
+	panel.show_message(message)
+	Snd.sfx("pop")
+	if G.reduced_motion():
+		state.height = height
+		panel.pic.queue_redraw()
+	else:
+		state.tween = panel.pic.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		state.tween.tween_method(func(value: float):
+			state.height = value
+			panel.pic.queue_redraw(), float(state.height), height, 0.84)
+
+
+static func _draw_kite(ci: CanvasItem, state: Dictionary) -> void:
+	Art.rr(ci, 0, 0, 420, 176, 16, Color("#cbeeff"))
+	Art.ell(ci, 89, 128, 154, 24, Color("#b9d9af"))
+	Art.ell(ci, 322, 129, 112, 23, Color("#a5cfa2"))
+	Art.rr(ci, 0, 136, 420, 40, 16, Color("#8ebd76"))
+	Art.ell(ci, 77, 36, 40, 10, Color.WHITE)
+	Art.ell(ci, 355, 53, 43, 11, Color.WHITE)
+	var grip := Vector2(86, 125)
+	var kite := Vector2(132, 108).lerp(Vector2(281, 44), state.height)
+	Art.line(ci, grip.x, grip.y, kite.x, kite.y, Color("#536776"), 1.6)
+	Art.circ(ci, grip.x, grip.y, 7, Color("#bf7950"))
+	var body := [kite.x, kite.y - 23, kite.x + 20, kite.y - 4, kite.x, kite.y + 23, kite.x - 20, kite.y - 4]
+	Art.polyf(ci, body, state.color)
+	Art.line(ci, kite.x, kite.y - 19, kite.x, kite.y + 19, state.color.darkened(0.24), 2)
+	Art.line(ci, kite.x - 15, kite.y - 4, kite.x + 15, kite.y - 4, Color("#fff5de"), 2)
+	Art.line(ci, kite.x, kite.y + 21, kite.x + 15, kite.y + 43, Color("#a46a93"), 2.5)
+	Art.ell(ci, kite.x + 13, kite.y + 37, 6, 3, Color("#ffd977"))
+
+
+const LOOKOUT_TARGETS := {
+	"Kite": [Vector2(211, 30), Vector2(267, 61), Vector2(204, 101), Vector2(156, 58), Vector2(211, 30)],
+	"Cup": [Vector2(124, 45), Vector2(153, 99), Vector2(251, 109), Vector2(275, 50), Vector2(124, 45)],
+	"Fox": [Vector2(128, 107), Vector2(141, 27), Vector2(209, 79), Vector2(271, 28), Vector2(285, 106), Vector2(209, 133), Vector2(128, 107)],
+}
+
+
+static func star_lookout(ui) -> void:
+	var state := {"target": ""}
+	var panel := TownPanel.new(ui, "Star Lookout", "star_lookout", func(ci): _draw_lookout(ci, state.target),
+		"Point the telescope at a shape in the stars.")
+	for target in LOOKOUT_TARGETS:
+		panel.action(target, func():
+			state.target = target
+			panel.show_message("You found the %s!" % target.to_lower())
+			Snd.sfx("good"), ui.BLUE)
+	panel.exit()
+
+
+static func _draw_lookout(ci: CanvasItem, target: String) -> void:
+	Art.rr(ci, 0, 0, 420, 176, 16, Color("#272e5a"))
+	for i in 24:
+		Art.circ(ci, 13 + (i * 73) % 392, 12 + (i * 47) % 137, 1.5, Color("#a8aed9"))
+	if LOOKOUT_TARGETS.has(target):
+		var stars: Array = LOOKOUT_TARGETS[target]
+		for i in stars.size() - 1:
+			Art.line(ci, stars[i].x, stars[i].y, stars[i + 1].x, stars[i + 1].y, Color("#a8d5ed"), 2)
+			Art.star(ci, stars[i].x, stars[i].y, 6, Color("#ffe8a4"))
+	Art.polyf(ci, [0, 159, 91, 127, 160, 151, 272, 131, 420, 157, 420, 176, 0, 176], Color("#535a85"))

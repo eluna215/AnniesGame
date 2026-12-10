@@ -26,6 +26,7 @@ func run(arg: String) -> void:
 		await _flow_home_phases()
 		await _flow_town_phase()
 		await _flow_outings()
+		await _flow_multiple_homes()
 		await _flow_save_tools()
 		print("FLOW DONE")
 		main.quit_game(1 if failures > 0 else 0)
@@ -333,7 +334,7 @@ func _flow() -> void:
 	_check("bought a plant", G.save.furn.has("plant"))
 	await _click("Homes")
 	await _wait(0.1)
-	await _click("🪙 400")
+	await _click("Buy for 400 coins")
 	_check("cannot afford the cottage yet", G.save.home.type == "apartment")
 	await _click("✖")
 
@@ -656,6 +657,7 @@ func _flow() -> void:
 	await _flow_town_phase()
 	await _flow_outings()
 	await _flow_scoreboard()
+	await _flow_multiple_homes()
 	await _flow_save_tools()
 	print("FLOW DONE")
 	main.quit_game(1 if failures > 0 else 0)
@@ -2157,6 +2159,108 @@ func _flow_scoreboard() -> void:
 	_check("School and town games have score lists", main.ui._screen == "scores_school" and G.score_groups.town.has("architect"))
 	await _click("Back")
 	_check("High Scores returns to the Arcade", main.ui._screen == "arcade")
+	main.ui.close()
+
+
+func _flow_multiple_homes() -> void:
+	_demo_save()
+	var older := G.save.duplicate(true)
+	older.erase("house_interiors")
+	older.erase("character_homes")
+	older.home.type = "cottage"
+	older.home.wall = "#ffd1dc"
+	older.kitchen.plate = ["sandwich"]
+	older.character_places = ["home", "city"]
+	older.cityLevel = 3
+	older.coins = 18000
+	_check("old décor and kitchen stay in the house selected in the old save",
+		G.use_save(older) and G.save.home.type == "cottage" and G.save.home.wall == "#ffd1dc"
+		and G.save.kitchen.plate == ["sandwich"] and G.character_home(0) == "cottage"
+		and G.owns_home("apartment") and G.owns_home("cottage"))
+	_check("Greenwood starts beyond Seaside and its property requires district access",
+		G.max_x() < G.place("fern_trail").x and not G.buy_home("garden_house"))
+	main.ui.close()
+	main.go("city")
+	main.unlock_district(5)
+	_check("Hilltop stays locked until Greenwood opens", G.save.cityLevel == 3 and G.save.coins == 18000)
+	for lvl in [4, 5]:
+		main.unlock_district(lvl)
+		main.city.end_ceremony(false)
+	_check("new districts extend the walkable street and map through Hilltop",
+		G.save.cityLevel == 5 and G.max_x() > G.place("hilltop_estate").x
+		and main.ui._map_spots().star_lookout.y > main.ui._map_spots().greenhouse.y)
+
+	main.open_place(G.place("garden_house"))
+	await _wait(0.1)
+	await _click("Buy for 2200 coins")
+	_check("buying the Garden House keeps the Cottage and leaves its décor in place",
+		G.owns_home("garden_house") and G.owns_home("cottage") and G.save.home.type == "cottage")
+	await _click("Visit Garden House")
+	await _wait(0.45)
+	_check("the Garden House has its own larger room and empty kitchen", main.scene == "home"
+		and main.home.place_id == "garden_house" and main.home.room_w() > G.HOMES.cottage.room
+		and G.save.kitchen.plate.is_empty() and G.character_home(0) == "garden_house")
+	G.save.home.wall = "#d8f5c8"
+	G.save.kitchen.plate = ["strawberry"]
+	_check("the Estate costs more and has more space than the Garden House", G.buy_home("hilltop_estate")
+		and G.HOMES.hilltop_estate.price > G.HOMES.garden_house.price and G.HOMES.hilltop_estate.room > G.HOMES.garden_house.room)
+	var coins: int = G.save.coins
+	_check("a second purchase of an owned home does not charge coins", not G.buy_home("hilltop_estate") and coins == G.save.coins)
+	main.visit_home("cottage")
+	await _wait(0.45)
+	_check("returning to the Cottage restores its own décor and kitchen", G.save.home.wall == "#ffd1dc"
+		and G.save.kitchen.plate == ["sandwich"] and main.home.place_id == "home"
+		and G.portable_item("teddy").get("home_id") == "cottage")
+	main.visit_home("hilltop_estate")
+	await _wait(0.45)
+	main.leave_home()
+	await _wait(0.45)
+	_check("leaving the Estate returns to its Hilltop address", main.scene == "city"
+		and is_equal_approx(main.city.px, G.place("hilltop_estate").x))
+	var previous_path := G.save_path
+	G.save_path = "user://flow_properties_%s.dat" % Time.get_ticks_usec()
+	G.no_save = false
+	var saved := G.save_game(false)
+	G.load_game()
+	G.no_save = true
+	_check("all purchased properties and separate layouts survive reload", saved and G.owns_home("apartment")
+		and G.owns_home("cottage") and G.owns_home("hilltop_estate") and G.select_home("garden_house")
+		and G.save.home.wall == "#d8f5c8" and G.save.kitchen.plate == ["strawberry"])
+	_remove_test_save()
+	G.save_path = previous_path
+	main.ui.map_screen()
+	await _wait(0.1)
+	var map_scrollers: Array[Node] = main.ui.modal.find_children("*", "ScrollContainer", true, false)
+	_check("opening the map on Hilltop scrolls to the expanded part of town",
+		map_scrollers.any(func(scroll): return scroll.scroll_vertical > 0))
+	await _click("Back to Downtown")
+	await _click("More Town")
+	_check("the map's buttons switch between Downtown and the new districts", _find_btn(main.ui.modal, "Back to Downtown") != null)
+	await _click("My Homes")
+	_check("My Homes lists the owned houses and leaves listings in the Home Store",
+		main.ui._screen == "my_homes" and _find_btn(main.ui.modal, "Visit Hilltop Estate") != null
+		and _find_btn(main.ui.modal, "Visit Garden House") != null and _find_btn(main.ui.modal, "Visit Mansion") == null)
+	await _click("Home Store")
+	await _click("Larger Homes")
+	_check("Larger Homes gives direct access to the two new properties", main.ui._screen == "storelarger_homes"
+		and _find_btn(main.ui.modal, "Visit Hilltop Estate") != null and _find_btn(main.ui.modal, "Visit Garden House") != null)
+	main.ui.close()
+	main.open_place(G.place("greenhouse"))
+	await _wait(0.1)
+	await _click("Plant flower")
+	_check("the Greenhouse has its own planting plots", G.save.town_play.greenhouse[0].stage == 1
+		and G.save.town_play.garden[0].stage == 0)
+	main.ui.close()
+	main.open_place(G.place("kite_meadow"))
+	await _wait(0.1)
+	await _click("Fly kite")
+	await _click("Reel in")
+	_check("Kite Meadow lets you fly and reel in a kite", main.ui._screen == "kite_meadow")
+	main.ui.close()
+	main.open_place(G.place("star_lookout"))
+	await _wait(0.1)
+	await _click("Fox")
+	_check("Star Lookout opens its telescope controls", main.ui._screen == "star_lookout")
 	main.ui.close()
 
 

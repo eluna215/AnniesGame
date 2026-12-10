@@ -21,20 +21,23 @@ static func fresh() -> Dictionary:
 	var plots := []
 	for i in 3:
 		plots.append({"crop": 0, "stage": 0})
-	return {"garden": plots, "harvested": [0, 0, 0], "stories": {}, "collage": [0, 0, 0, 0, 0, 0], "notes": []}
+	return {"garden": plots, "harvested": [0, 0, 0], "greenhouse": plots.duplicate(true),
+		"greenhouse_harvested": [0, 0, 0], "stories": {}, "collage": [0, 0, 0, 0, 0, 0], "notes": []}
 
 
 static func prepare(raw) -> Dictionary:
 	var result := fresh()
 	if typeof(raw) != TYPE_DICTIONARY:
 		return result
-	var plots = raw.get("garden")
-	if typeof(plots) == TYPE_ARRAY:
-		for i in mini(plots.size(), 3):
-			if typeof(plots[i]) == TYPE_DICTIONARY:
-				result.garden[i].crop = _valid_int(plots[i].get("crop"), 0, CROPS.size() - 1)
-				result.garden[i].stage = _valid_int(plots[i].get("stage"), 0, 3)
+	for key in ["garden", "greenhouse"]:
+		var plots = raw.get(key)
+		if typeof(plots) == TYPE_ARRAY:
+			for i in mini(plots.size(), 3):
+				if typeof(plots[i]) == TYPE_DICTIONARY:
+					result[key][i].crop = _valid_int(plots[i].get("crop"), 0, CROPS.size() - 1)
+					result[key][i].stage = _valid_int(plots[i].get("stage"), 0, 3)
 	_array_slots(result.harvested, raw.get("harvested"), 9999)
+	_array_slots(result.greenhouse_harvested, raw.get("greenhouse_harvested"), 9999)
 	_array_slots(result.collage, raw.get("collage"), STAMPS.size())
 	var notes = raw.get("notes")
 	if typeof(notes) == TYPE_ARRAY:

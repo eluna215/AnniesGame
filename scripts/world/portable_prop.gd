@@ -20,6 +20,8 @@ static func prepare(raw, roster_size: int, world_width: float) -> Dictionary:
 	var carrier = raw.get("carrier")
 	if typeof(scene) == TYPE_STRING and scene in ["home", "city"]:
 		prop.scene = scene
+	if prop.scene == "home" and raw.get("home_id") is String:
+		prop.home_id = raw.home_id
 	if (typeof(x) == TYPE_INT or typeof(x) == TYPE_FLOAT) and is_finite(x):
 		prop.x = clampf(x, 0.0, world_width)
 	if typeof(carrier) == TYPE_INT and carrier >= 0 and carrier < roster_size:
@@ -31,12 +33,12 @@ static func resting_x(prop: Dictionary, bounds: Vector2) -> float:
 	return clampf(prop.x, bounds.x, bounds.y)
 
 
-static func spot(prop: Dictionary, scene: String, active: int, player: Vector2, face: float, floor_y: float, bounds: Vector2):
+static func spot(prop: Dictionary, scene: String, active: int, player: Vector2, face: float, floor_y: float, bounds: Vector2, home_id := "apartment"):
 	if prop.is_empty():
 		return null
 	if prop.carrier >= 0:
 		return player + Vector2(42.0 * face, -72.0) if prop.carrier == active else null
-	if prop.scene == scene:
+	if prop.scene == scene and (scene != "home" or prop.get("home_id", "apartment") == home_id):
 		return Vector2(resting_x(prop, bounds), floor_y - 20.0)
 	return null
 

@@ -13,6 +13,7 @@ const PetGrooming = preload("res://scripts/ui/pet_grooming.gd")
 const TownShops = preload("res://scripts/ui/town_shops.gd")
 const TownStudio = preload("res://scripts/ui/town_studio.gd")
 const TownSocial = preload("res://scripts/ui/town_social.gd")
+const TownOutdoors = preload("res://scripts/ui/town_outdoors.gd")
 const WebHost = preload("res://scripts/online/webhost.gd")
 
 var city
@@ -178,7 +179,7 @@ func go(s: String, fresh := true) -> void:
 		city.refresh_all()
 		G.remember_character_place(G.save.active, "city")
 	elif s == "home":
-		home.enter(_visit, _visit_place)
+		home.enter(_visit, _visit_place if _visit != null else G.home_address(G.save.home.type))
 		if _visit == null:
 			G.remember_character_place(G.save.active, "home")
 		_visit = null
@@ -246,6 +247,14 @@ func return_to_title() -> void:
 
 
 func open_place(b: Dictionary) -> void:
+	if G.place_locked(b):
+		return
+	if b.has("property"):
+		if G.owns_home(b.property):
+			visit_home(b.property)
+		else:
+			ui.home_offer(b.property)
+		return
 	if b.has("house"):
 		# a neighbor's house
 		ui.fade(func():
@@ -255,7 +264,8 @@ func open_place(b: Dictionary) -> void:
 		return
 	match b.id:
 		"home":
-			ui.fade(func(): go("home"))
+			var id: String = G.save.home.type
+			visit_home(id if G.home_address(id) == "home" else "apartment")
 		"mall":
 			ui.fade(func(): go("mall"))
 		"bakery":
@@ -268,8 +278,25 @@ func open_place(b: Dictionary) -> void:
 			TownStudio.collage(ui)
 		"daycare":
 			TownSocial.daycare(ui)
+		"greenhouse":
+			TownOutdoors.greenhouse(ui)
+		"kite_meadow":
+			TownOutdoors.kite_meadow(ui)
+		"star_lookout":
+			TownOutdoors.star_lookout(ui)
 		_:
 			ui.place_menu(b)
+
+
+func visit_home(id: String) -> void:
+	if not G.owns_home(id) or G.place_locked(G.place(G.home_address(id))):
+		return
+	ui.close()
+	ui.fade(func():
+		if not G.select_home(id):
+			return
+		go("home")
+		G.save_game())
 
 
 func leave_mall() -> void:
@@ -339,7 +366,7 @@ func sleep() -> void:
 
 
 func unlock_district(lvl: int) -> void:
-	if lvl != G.save.cityLevel + 1:
+	if not G.DISTRICTS.has(lvl) or lvl != G.save.cityLevel + 1:
 		return
 	var d = G.DISTRICTS[lvl]
 	if G.spend(d.cost):
@@ -443,7 +470,8 @@ func character_menu() -> void:
 func move_character(index: int, destination: String) -> void:
 	if index < 0 or index >= G.save.chars.size() or destination not in ["home", "city"]:
 		return
-	var came_from_home = scene == "home" or G.character_place(index) == "home"
+	var saved_house := G.character_home(index)
+	var came_from_home := scene == "home" or saved_house != ""
 	G.save.active = index
 	if destination == "home":
 		ui.close()
@@ -452,10 +480,12 @@ func move_character(index: int, destination: String) -> void:
 			G.remember_character_place(index, "home")
 			G.changed.emit()
 		else:
+			if saved_house != "" and not G.place_locked(G.place(G.home_address(saved_house))):
+				G.select_home(saved_house)
 			go("home")
 	else:
 		if came_from_home:
-			var door = home.place_id if scene == "home" else "home"
+			var door: String = home.place_id if scene == "home" else G.home_address(saved_house)
 			city.px = G.place(door).x
 			city.pet_x = city.px - 70.0
 		city.target = null

@@ -809,6 +809,8 @@ func _draw_room(ci: CanvasItem) -> void:
 		Art.rr(ci, panel_x + 3, FY - 54, 21, 40, 2, Color("#b88c65"))
 	Art.circ(ci, 118, FY - 70, 5, Color("#ffd93d"))
 	Art.sign_board(ci, 90, FY - 226, "🚪 Town", 15)
+	if visit == null:
+		Art.sign_board(ci, 151, 34, G.HOMES[G.save.home.type].name, 17)
 	if _lamp_on and visit == null:
 		for it in hm.items:
 			if it.id == "lamp":
@@ -953,7 +955,7 @@ func _prop_bounds() -> Vector2:
 
 
 func _prop_spot(id := "teddy"):
-	return PortableProp.spot(G.portable_item(id), "home", G.save.active, player.position, face, FY + 36.0, _prop_bounds())
+	return PortableProp.spot(G.portable_item(id), "home", G.save.active, player.position, face, FY + 36.0, _prop_bounds(), G.save.home.type)
 
 
 func _handle_prop(id := "") -> void:

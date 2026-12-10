@@ -426,7 +426,7 @@ func _draw_needs(ci: CanvasItem) -> void:
 
 func _here_id() -> String:
 	if mode == "home":
-		return "home"
+		return main.home.place_id
 	if mode == "mall":
 		return "mall"
 	var here = ""
@@ -439,16 +439,21 @@ func _here_id() -> String:
 
 ## The town map: every place, locked or unlocked. Tap one to travel there.
 const MAP_W := 650.0
-const MAP_H := 396.0
-const MAP_ROWS := [68.0, 158.0, 248.0, 330.0]   # Downtown (two rows), Uptown, Seaside
+const MAP_H := 610.0
+const MAP_WINDOW_H := 396.0
+const MAP_ROWS := [68.0, 158.0, 248.0, 330.0, 438.0, 548.0]
 const MAP_UP := 204.0     # where the Uptown ground starts
 const MAP_SEA := 292.0    # where the Seaside sand starts
+const MAP_WOOD := 398.0
+const MAP_HILL := 500.0
 
 
 ## Where each place sits on the map: one winding road, a row or two for each part of town.
 func _map_spots() -> Dictionary:
 	var out = {}
-	var by_lvl = {1: [], 2: [], 3: []}
+	var by_lvl := {}
+	for lvl in G.DISTRICTS:
+		by_lvl[lvl] = []
 	for b in G.places:
 		by_lvl[b.lvl].append(b)
 	var d1 = by_lvl[1]
@@ -458,10 +463,11 @@ func _map_spots() -> Dictionary:
 			out[d1[i].id] = Vector2(46.0 + i * (558.0 / max(1, first - 1)), MAP_ROWS[0])
 		else:
 			out[d1[i].id] = Vector2(604.0 - (i - first) * (558.0 / max(1, first - 1)), MAP_ROWS[1])
-	for i in by_lvl[2].size():
-		out[by_lvl[2][i].id] = Vector2(70.0 + i * (510.0 / max(1, by_lvl[2].size() - 1)), MAP_ROWS[2])
-	for i in by_lvl[3].size():
-		out[by_lvl[3][i].id] = Vector2(580.0 - i * (490.0 / max(1, by_lvl[3].size() - 1)), MAP_ROWS[3])
+	for lvl in range(2, MAP_ROWS.size()):
+		var district: Array = by_lvl[lvl]
+		for i in district.size():
+			var x: float = 70.0 + i * (510.0 / max(1, district.size() - 1))
+			out[district[i].id] = Vector2(x if lvl % 2 == 0 else MAP_W - x, MAP_ROWS[lvl])
 	return out
 
 
@@ -470,8 +476,11 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 	# the ground: grass, a quieter Uptown, and sand by the sea
 	Art.rr(ci, 0, 0, MAP_W, MAP_H, 22, Color("#bfe6a3"))
 	ci.draw_rect(Rect2(0, MAP_UP, MAP_W, MAP_SEA - MAP_UP), Color("#d9ecc0"))
-	Art.rr(ci, 0, MAP_SEA, MAP_W, MAP_H - MAP_SEA, 22, Color("#ffe9b0"))
-	ci.draw_rect(Rect2(0, MAP_SEA, MAP_W, 30), Color("#ffe9b0"))
+	ci.draw_rect(Rect2(0, MAP_SEA, MAP_W, MAP_WOOD - MAP_SEA), Color("#ffe9b0"))
+	ci.draw_rect(Rect2(0, MAP_WOOD, MAP_W, MAP_HILL - MAP_WOOD), Color("#b9ddb0"))
+	ci.draw_rect(Rect2(0, MAP_HILL, MAP_W, MAP_H - MAP_HILL), Color("#dcd6f3"))
+	Art.txt(ci, "Greenwood", MAP_W * 0.5, MAP_WOOD + 12, 15, Color("#326c4b"))
+	Art.txt(ci, "Hilltop", MAP_W * 0.5, MAP_HILL + 12, 15, Color("#625988"))
 	# the sea, with a few waves
 	Art.rr(ci, 0, 384, MAP_W, 12, 6, Color("#7cc8f2"))
 	for k in 9:
@@ -481,20 +490,18 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 		Art.circ(ci, p[0], p[1], 9, Color("#5fbf74"))
 		Art.circ(ci, p[0] + 9, p[1] + 4, 7, Color("#74d089"))
 	# the road: along each row, with a bend down to the next one
-	var roads = [[30.0, 620.0, MAP_ROWS[0]], [30.0, 620.0, MAP_ROWS[1]], [30.0, 620.0, MAP_ROWS[2]], [60.0, 620.0, MAP_ROWS[3]]]
 	for pass_i in 2:
 		var w = 18.0 if pass_i == 0 else 12.0
 		var col = Color("#9aa6b2") if pass_i == 0 else Color("#f4efe4")
-		for r in roads:
-			Art.line(ci, r[0], r[2] + road_y, r[1], r[2] + road_y, col, w)
-		Art.line(ci, 620, MAP_ROWS[0] + road_y, 620, MAP_ROWS[1] + road_y, col, w)
-		Art.line(ci, 30, MAP_ROWS[1] + road_y, 30, MAP_ROWS[2] + road_y, col, w)
-		Art.line(ci, 620, MAP_ROWS[2] + road_y, 620, MAP_ROWS[3] + road_y, col, w)
-	for r in roads:
-		var x = r[0] + 10.0
-		while x < r[1] - 10.0:
-			Art.rr(ci, x, r[2] + road_y - 1, 10, 2, 1, Color("#c9c2b2"))
-			x += 22.0
+		for i in MAP_ROWS.size():
+			var y: float = MAP_ROWS[i] + road_y
+			Art.line(ci, 30, y, 620, y, col, w)
+			if i + 1 < MAP_ROWS.size():
+				var end_x := 620.0 if i % 2 == 0 else 30.0
+				Art.line(ci, end_x, y, end_x, MAP_ROWS[i + 1] + road_y, col, w)
+	for y in MAP_ROWS:
+		for x in range(40, 610, 22):
+			Art.rr(ci, x, y + road_y - 1, 10, 2, 1, Color("#c9c2b2"))
 	# every place as a little building
 	for b in G.places:
 		var p: Vector2 = spots[b.id]
@@ -530,15 +537,19 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 		var tw = Art.txt_w(nm, 12) + 12.0
 		Art.rr(ci, p.x - tw * 0.5, p.y + 30, tw, 18, 9, Color(1, 1, 1, 0.92))
 		Art.txt(ci, nm, p.x, p.y + 39, 12, INK)
+		if b.has("property") and G.owns_home(b.property):
+			Art.circ(ci, p.x + 24, p.y - 22, 9, Color("#286954"))
+			Art.star(ci, p.x + 24, p.y - 22, 5, Color("#fff5ad"))
 		if b.id == "dance" and not locked:
 			Art.txt(ci, "✨" if G.is_night() else "🌙", p.x + 26, p.y - 18, 14, Color.WHITE)
-	for lvl in [2, 3]:
+	var district_edges := [MAP_UP, MAP_SEA, MAP_WOOD, MAP_HILL]
+	for lvl in range(2, MAP_ROWS.size()):
 		if lvl <= G.save.cityLevel:
 			continue
-		var seaside: bool = lvl == 3
-		var gx := 620.0 if seaside else 30.0
-		var gy := MAP_SEA + 11.0 if seaside else MAP_UP + 11.0
-		var trim := Color("#346f75") if seaside else Color("#477452")
+		var right := lvl % 2 == 1
+		var gx := 620.0 if right else 30.0
+		var gy: float = district_edges[lvl - 2] + 11.0
+		var trim := Color("#346f75") if right else Color("#477452")
 		var timber := Color("#976840")
 		for dx in [-10, 10]:
 			Art.rr(ci, gx + dx - 2.5, gy - 7, 5, 16, 2, timber)
@@ -547,7 +558,7 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 		var district = G.DISTRICTS[lvl]
 		var label := "🔒 %s gate · %d coins" % [district.name, district.cost]
 		var width := Art.txt_w(label, 13) + 20.0
-		var left := gx - width - 16.0 if seaside else gx + 16.0
+		var left := gx - width - 16.0 if right else gx + 16.0
 		Art.rr(ci, left, gy - 10, width, 20, 8, trim)
 		Art.txt(ci, label, left + width * 0.5, gy, 13, Color("#fff8df"))
 	# you are here
@@ -566,9 +577,17 @@ func map_screen() -> void:
 	var v = open("🗺️ Town Map", true, Vector2.ZERO, "map", clues)
 	var here = _here_id()
 	var spots = _map_spots()
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(MAP_W + 16.0, MAP_WINDOW_H)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 12
+	v.add_child(scroll)
 	var holder = Control.new()
 	holder.custom_minimum_size = Vector2(MAP_W, MAP_H)
-	v.add_child(holder)
+	holder.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroll.add_child(holder)
+	if spots.has(here) and spots[here].y >= MAP_WOOD:
+		_restore_scroll(scroll, int(spots[here].y - MAP_WINDOW_H * 0.5))
 	var pic = mk_pic(Vector2(MAP_W, MAP_H), func(ci): _draw_map(ci, spots, here))
 	pic.size = Vector2(MAP_W, MAP_H)
 	holder.add_child(pic)
@@ -578,6 +597,7 @@ func map_screen() -> void:
 		var mb = Button.new()
 		mb.text = b.name
 		mb.tooltip_text = b.name
+		mb.mouse_filter = Control.MOUSE_FILTER_PASS
 		mb.flat = true
 		mb.focus_mode = Control.FOCUS_NONE
 		mb.clip_text = true
@@ -592,12 +612,14 @@ func map_screen() -> void:
 			Snd.sfx("tap")
 			_map_tap(b))
 		holder.add_child(mb)
-	var tip = "Tap a place to go there."
-	if spots.has(here):
-		tip = "📍 You are here. " + tip
 	var links = hbox()
 	v.add_child(links)
-	links.add_child(mk_lbl(tip, 15, Color("#8a8aa0")))
+	var more := mk_btn("More Town", Color.WHITE, func():
+		scroll.scroll_vertical = 0 if scroll.scroll_vertical >= 100 else int(MAP_H - MAP_WINDOW_H), 16, Vector2(146, 44))
+	scroll.get_v_scroll_bar().value_changed.connect(func(value: float):
+		more.text = "Back to Downtown" if value >= 100.0 else "More Town")
+	links.add_child(more)
+	links.add_child(mk_btn("My Homes", YELLOW, my_homes, 16))
 	links.add_child(mk_btn("Weather play", Color.WHITE, func(): load("res://scripts/ui/discovery_play.gd").weather(self), 16))
 	links.add_child(mk_btn("Outings", BLUE, func(): load("res://scripts/ui/adventures.gd").index(self), 16))
 
@@ -1983,7 +2005,7 @@ func _tabs(v: Control, names: Array, cur: String, cb: Callable) -> void:
 
 func home_store(tab: String) -> void:
 	var v = open("🛋️ Home Store", true, Vector2(690, 330), "store" + tab)
-	_tabs(v, [["furn", "🪑 Furniture"], ["homes", "🏠 Homes"]], tab, home_store)
+	_tabs(v, [["furn", "🪑 Furniture"], ["homes", "🏠 Homes"], ["larger_homes", "Larger Homes"]], tab, home_store)
 	var f = flow()
 	v.add_child(f)
 	if tab == "furn":
@@ -2009,35 +2031,55 @@ func home_store(tab: String) -> void:
 			f.add_child(card(pic, d.name, [b], 150.0))
 	else:
 		for id in G.HOMES:
-			var d = G.HOMES[id]
-			var pic = mk_pic(Vector2(190, 130), func(ci): _home_icon(ci, d))
-			var b: Button
-			if not G.save.homes.has(id):
-				b = mk_btn("🪙 %d" % d.price, YELLOW, func():
-					if G.spend(d.price):
-						G.save.homes[id] = true
-						_move_in(id), 18)
-			elif G.save.home.type == id:
-				b = mk_btn("🏠 You live here", Color.WHITE, Callable(), 17)
-				b.disabled = true
-			else:
-				b = mk_btn("Move in", GREEN, func(): _move_in(id), 18)
-			f.add_child(card(pic, d.name, [b], 206.0))
+			if (G.home_address(id) != "home") == (tab == "larger_homes"):
+				f.add_child(_house_card(id, home_store.bind(tab)))
 
 
-func _move_in(id: String) -> void:
-	G.save.home.type = id
-	var rw = float(G.HOMES[id].room)
-	for it in G.save.home.items:
-		it.x = clamp(it.x, 160.0, rw - 60.0)
-	G.save_game()
-	main.refresh_all()
-	G.say("🏠 Welcome to your %s!" % G.HOMES[id].name)
-	home_store("homes")
+func my_homes() -> void:
+	var back := mk_btn("Map", Color.WHITE, map_screen, 17)
+	var v := open("🏠 My Homes", true, Vector2(560, 398), "my_homes", back)
+	for id in G.HOMES:
+		if not G.owns_home(id):
+			continue
+		var row := hbox(10)
+		v.add_child(row)
+		var title := mk_lbl("%s · %s" % [G.HOMES[id].name, _house_district(id)], 17)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(title)
+		row.add_child(mk_btn("Visit %s" % G.HOMES[id].name, GREEN, main.visit_home.bind(id), 16, Vector2(180, 44)))
+	v.add_child(mk_btn("Home Store", BLUE, home_store.bind("homes"), 18))
+
+
+func home_offer(id: String) -> void:
+	var v := open(G.HOMES[id].name, true, Vector2.ZERO, "property_" + id)
+	v.add_child(_house_card(id, home_offer.bind(id)))
+
+
+func _house_card(id: String, refresh_list: Callable) -> PanelContainer:
+	var d: Dictionary = G.HOMES[id]
+	var place := G.place(G.home_address(id))
+	var b: Button
+	if G.place_locked(place):
+		b = mk_btn("Open %s" % G.DISTRICTS[place.lvl].name, Color.WHITE, Callable(), 16)
+		b.disabled = true
+	elif G.owns_home(id):
+		b = mk_btn("Visit %s" % d.name, GREEN, func(): main.visit_home(id), 16)
+	else:
+		b = mk_btn("Buy for %d coins" % d.price, YELLOW, func():
+			if G.buy_home(id):
+				refresh_list.call(), 16)
+	var size := mk_lbl("%.1fx apartment space" % (d.room / float(G.HOMES.apartment.room)), 15)
+	var district := mk_lbl(_house_district(id), 15)
+	return card(mk_pic(Vector2(190, 130), func(ci): _home_icon(ci, d)), d.name, [district, size, b], 206.0)
+
+
+func _house_district(id: String) -> String:
+	return G.DISTRICTS[G.place(G.home_address(id)).lvl].name
 
 
 func _home_icon(ci: CanvasItem, d: Dictionary) -> void:
-	var s = 0.42
+	var s := minf(0.42, minf(164.0 / float(d.w), (92.0 if d.roof == "tri" else 110.0) / float(d.h)))
 	var w = d.w * s
 	var h = d.h * s
 	var x = 95.0 - w * 0.5

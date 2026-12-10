@@ -14,8 +14,9 @@ static func open(ui) -> void:
 	body.add_child(cards)
 	for i in mini(G.save.chars.size(), G.MAX_CHARS):
 		var person: Dictionary = G.save.chars[i]
-		var at_home = G.character_place(i) == "home"
-		var status = "At home" if at_home else "On the street"
+		var house := G.character_home(i)
+		var at_home := house != ""
+		var status = "At %s" % G.HOMES[house].name if at_home else "On the street"
 		if i == G.save.active:
 			status += " · Playing"
 		var picture = ui.mk_pic(Vector2(132, 122), func(ci):

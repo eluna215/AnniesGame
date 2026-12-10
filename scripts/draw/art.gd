@@ -1239,6 +1239,9 @@ static func sign_board(ci: CanvasItem, x: float, y: float, label: String, size :
 
 static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	var gy = G.GY
+	if b.id in ["fern_trail", "kite_meadow", "star_lookout"]:
+		_draw_new_landmark(ci, b, locked)
+		return
 	if b.id == "park":
 		ell(ci, b.x, gy + 6, b.w * 0.5, 30, Color("#7fd18b"))
 		tree(ci, b.x - 160, gy, 1.1)
@@ -1331,7 +1334,7 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	var trim = col.lerp(Color("#514050"), 0.56)
 	var ivory = Color("#fff2d8")
 	rr(ci, x, y, d.w, d.h + 9, 5, col)
-	var residential = b.id == "home" or b.has("house")
+	var residential = b.id == "home" or b.has("house") or b.has("property")
 	if residential:
 		for board_y in range(22, int(d.h) - 14, 19):
 			ci.draw_rect(Rect2(x + 8, y + board_y, d.w - 16, 2), col.darkened(0.08))
@@ -1379,6 +1382,41 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	circ(ci, b.x + 21, gy - 49, 4.5, Color("#ffda83"))
 	rr(ci, b.x - 45, gy, 90, 7, 3, ivory)
 	sign_board(ci, b.x, y - (16 if d.roof == "tri" else 1), ("🔒 " if locked else b.icon + " ") + b.name)
+
+
+static func _draw_new_landmark(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
+	var x: float = b.x
+	var y := G.GY
+	var base := Color("#b9bfcc") if locked else Color(b.color)
+	ell(ci, x, y - 2, b.w * 0.5, 24, base)
+	match b.id:
+		"fern_trail":
+			for i in 4:
+				tree(ci, x - 172 + i * 113, y - 7, 0.82 + (i % 2) * 0.28)
+			polyf(ci, [x - 69, y + 4, x - 24, y - 28, x + 41, y - 28, x + 88, y + 4], Color("#e8c595"))
+			for offset in [-112, 135]:
+				for k in [-1, 0, 1]:
+					line(ci, x + offset, y - 9, x + offset + k * 12, y - 35 + abs(k) * 6, Color("#4e9677"), 5)
+		"kite_meadow":
+			ell(ci, x - 99, y - 13, 146, 46, base.darkened(0.08))
+			ell(ci, x + 97, y - 10, 157, 36, base.lightened(0.15))
+			line(ci, x + 52, y - 7, x + 154, y - 127, Color("#686e8c"), 2)
+			polyf(ci, [x + 151, y - 164, x + 185, y - 138, x + 153, y - 106, x + 124, y - 136],
+				Color("#ed906f") if not locked else base)
+			line(ci, x + 151, y - 160, x + 153, y - 111, Color("#ffe4a0"), 3)
+		"star_lookout":
+			var rail := Color("#706e96")
+			rr(ci, x - 132, y - 34, 264, 42, 10, rail)
+			rr(ci, x - 140, y - 47, 280, 19, 7, base)
+			for dx in [-118, -76, 76, 118]:
+				rr(ci, x + dx, y - 89, 7, 45, 3, rail)
+			line(ci, x - 120, y - 88, x + 126, y - 88, rail, 6)
+			line(ci, x, y - 116, x - 21, y - 51, rail, 8)
+			line(ci, x, y - 116, x + 21, y - 51, rail, 8)
+			line(ci, x - 31, y - 104, x + 52, y - 155, Color("#6566a0"), 24)
+			circ(ci, x + 52, y - 155, 12, Color("#a4d9f1"))
+	rr(ci, x - 4, y - 139, 8, 140, 3, Color("#8d6748"))
+	sign_board(ci, x, y - 151, ("🔒 " if locked else b.icon + " ") + b.name)
 
 
 static func _window_glass(ci: CanvasItem, w: Dictionary, glass: Color) -> void:

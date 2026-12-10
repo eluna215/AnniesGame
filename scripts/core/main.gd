@@ -30,6 +30,8 @@ var tick := 0.0
 var save_t := 0.0
 var _quitting := false
 var _web_hide_callback
+var _web_update_callback
+var _web_reloading := false
 
 
 func _ready() -> void:
@@ -79,9 +81,12 @@ func _ready() -> void:
 	go("title")
 	ui.title_screen()
 	if OS.has_feature("web"):
+		var window = JavaScriptBridge.get_interface("window")
 		_web_hide_callback = JavaScriptBridge.create_callback(_web_hidden)
-		JavaScriptBridge.get_interface("window").addEventListener("pagehide", _web_hide_callback)
+		window.addEventListener("pagehide", _web_hide_callback)
 		JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", _web_hide_callback)
+		_web_update_callback = JavaScriptBridge.create_callback(_web_save_for_update)
+		window.addEventListener("bloomville-before-update", _web_update_callback)
 	_run_tests()
 
 
@@ -126,15 +131,32 @@ func _notification(what: int) -> void:
 		G.move = 0
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and not OS.has_feature("web"):
 		quit_game()
-	elif ui != null and scene != "title" and what == NOTIFICATION_APPLICATION_PAUSED:
+	elif ui != null and scene != "title" and not _web_reloading and what == NOTIFICATION_APPLICATION_PAUSED:
 		G.save_game()
 		Prof.push()
 
 
 func _web_hidden(args: Array) -> void:
-	if scene != "title" and (args[0].type == "pagehide" or JavaScriptBridge.get_interface("document").hidden):
+	if not _web_reloading and scene != "title" and (args[0].type == "pagehide" or JavaScriptBridge.get_interface("document").hidden):
 		G.move = 0
 		G.save_game()
+
+
+func _web_save_for_update(args: Array) -> void:
+	var result = args[0].detail
+	if Prof.busy or Prof.switching:
+		result.error = "Profile sync is finishing. Try the update again in a moment."
+		return
+	if scene != "title":
+		if G.browser_save_changed():
+			result.error = "Another Bloomville tab saved newer progress. Update from that tab."
+			return
+		if not G.save_game(true, false, true):
+			result.error = "Bloomville couldn't save. Your game is still open."
+			return
+	_web_reloading = true
+	G.move = 0
+	result.error = ""
 
 
 func quit_game(code := 0) -> void:

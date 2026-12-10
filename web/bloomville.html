@@ -11,6 +11,14 @@
 			color: #fff4dc; text-align: center; font: 1.15rem system-ui, sans-serif; }
 		#loading[hidden] { display: none; }
 		progress { width: min(18rem, 70vw); accent-color: #ffc978; }
+		#update-banner { position: fixed; z-index: 1; inset: auto 0 max(5.5rem, env(safe-area-inset-bottom)) 0;
+			box-sizing: border-box; width: max-content; max-width: calc(100% - 1.5rem); margin: auto; padding: .6rem .8rem;
+			display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; border-radius: 1rem;
+			background: #fff8e8; color: #23334a; box-shadow: 0 .25rem 1rem #15243a55; font: 1rem system-ui, sans-serif; }
+		#update-banner[hidden] { display: none; }
+		#update-banner button { min-height: 44px; border: 0; border-radius: .65rem; padding: 0 .8rem;
+			color: inherit; background: #ece7de; font: inherit; font-weight: 600; }
+		#update-banner #apply-update { background: #ffcf72; }
 	</style>
 	$GODOT_HEAD_INCLUDE
 </head>
@@ -20,6 +28,11 @@
 		<div id="status">Opening Bloomville…</div>
 		<progress aria-label="Loading game"></progress>
 	</div>
+	<div id="update-banner" hidden>
+		<span id="update-message" role="status"></span>
+		<button id="apply-update" type="button">Save &amp; update</button>
+		<button id="dismiss-update" type="button">Later</button>
+	</div>
 	<noscript>Bloomville needs JavaScript to play.</noscript>
 	<script src="$GODOT_URL"></script>
 	<script>
@@ -27,11 +40,61 @@
 		const engine = new Engine(config);
 		const loading = document.querySelector("#loading");
 		const progress = loading.querySelector("progress");
+		const release = "BLOOMVILLE_BUILD_REVISION";
+		const updateBanner = document.querySelector("#update-banner");
+		const updateMessage = document.querySelector("#update-message");
 
-		async function prepareOfflineCache() {
+		async function watchForUpdates() {
 			const workers = navigator.serviceWorker;
 			if (!workers || !window.caches || !config.serviceWorker) return;
-			const registration = await workers.getRegistration() || await workers.register(config.serviceWorker);
+			const registration = await workers.register(config.serviceWorker, { updateViaCache: "none" });
+			if (!/^[a-f0-9]{64}$/.test(release)) return prepareOfflineCache(registration);
+
+			const askVersion = () => workers.controller?.postMessage("bloomville-version");
+			let offeredRevision = "";
+			workers.addEventListener("message", ({ data, source }) => {
+				if (source !== workers.controller || data?.type !== "bloomville-version") return;
+				window.bloomvilleOfflineReady = true;
+				window.bloomvilleUpdateReady = data.revision !== release;
+				if (data.revision === offeredRevision) return;
+				offeredRevision = data.revision;
+				updateMessage.textContent = "Bloomville update ready.";
+				updateBanner.hidden = !window.bloomvilleUpdateReady;
+			});
+			workers.addEventListener("controllerchange", askVersion);
+			document.querySelector("#dismiss-update").addEventListener("click", () => { updateBanner.hidden = true; });
+			document.querySelector("#apply-update").addEventListener("click", applyUpdate);
+			window.bloomvilleApplyUpdate = applyUpdate;
+			askVersion();
+
+			let lastCheck = Date.now();
+			function checkForUpdate() {
+				if (document.hidden || !navigator.onLine) return;
+				askVersion();
+				if (Date.now() - lastCheck < 30_000) return;
+				lastCheck = Date.now();
+				registration.update().catch(() => {});
+			}
+			document.addEventListener("visibilitychange", checkForUpdate);
+			window.addEventListener("pageshow", checkForUpdate);
+			window.addEventListener("online", () => { lastCheck = 0; checkForUpdate(); });
+			setInterval(checkForUpdate, 5 * 60_000);
+		}
+
+		function applyUpdate() {
+			if (!window.bloomvilleUpdateReady) return;
+			const detail = { error: "Bloomville couldn't save yet. Try again in a moment." };
+			window.dispatchEvent(new CustomEvent("bloomville-before-update", { detail }));
+			if (detail.error) {
+				updateMessage.textContent = detail.error;
+				updateBanner.hidden = false;
+				return;
+			}
+			location.reload();
+		}
+
+		async function prepareOfflineCache(registration) {
+			const workers = navigator.serviceWorker;
 			await workers.ready;
 			const installed = (await caches.keys()).find(name => name.startsWith("bloomville-offline:" + registration.scope + ":"));
 			if (installed) {
@@ -74,7 +137,7 @@
 			},
 		}).then(() => {
 			loading.hidden = true;
-			prepareOfflineCache().catch(error => console.warn("Could not prepare Bloomville's offline cache.", error));
+			watchForUpdates().catch(error => console.warn("Could not prepare Bloomville's offline cache.", error));
 		}).catch(error => {
 			document.querySelector("#status").textContent = "Bloomville couldn't open. Connect to the game link and try again.";
 			progress.hidden = true;

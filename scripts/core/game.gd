@@ -732,15 +732,24 @@ func load_game() -> void:
 			return
 
 
-func save_game(sync_profile := true, replace_identity := false) -> bool:
+func save_game(sync_profile := true, replace_identity := false, before_web_reload := false) -> bool:
 	if no_save:
 		return true
+	var keep_browser_copy := before_web_reload
+	if save_path == SAVE_PATH and OS.has_feature("web"):
+		keep_browser_copy = keep_browser_copy or JavaScriptBridge.eval("window.bloomvilleUpdateReady ? 'ready' : ''") == "ready"
+		if keep_browser_copy and browser_save_changed():
+			if not _save_warning:
+				say("Another Bloomville tab saved newer progress. Keep playing in that tab.")
+			_save_warning = true
+			return false
 	var payload = var_to_bytes(save)
 	var bytes = PackedByteArray()
 	bytes.resize(4)
 	bytes.encode_u32(0, payload.size())
 	bytes.append_array(payload)
-	if bytes != _saved_bytes or replace_identity or not FileAccess.file_exists(save_path):
+	var write_needed := bytes != _saved_bytes or replace_identity or not FileAccess.file_exists(save_path)
+	if write_needed:
 		var backup_error := OK
 		if replace_identity and FileAccess.file_exists(save_path + ".bak"):
 			backup_error = DirAccess.remove_absolute(save_path + ".bak")
@@ -751,17 +760,25 @@ func save_game(sync_profile := true, replace_identity := false) -> bool:
 				say("This device couldn't save your game. We'll try again.")
 			_save_warning = true
 			return false
-		if save_path == SAVE_PATH and not SaveFile.remember_in_browser(save_path, bytes) and not OS.is_userfs_persistent():
+	if save_path == SAVE_PATH and (write_needed or before_web_reload):
+		var mirrored := SaveFile.remember_in_browser(save_path, bytes, not keep_browser_copy)
+		if not mirrored and (keep_browser_copy or not OS.is_userfs_persistent()):
 			if not _save_warning:
 				say("This browser is blocking saves. Keep this tab open to keep playing.")
 			_save_warning = true
 			return false
+	if write_needed:
 		_saved_bytes = bytes
 		local_save_loaded = true
 		if sync_profile:
 			Prof.mark()
 	_save_warning = false
 	return true
+
+
+func browser_save_changed() -> bool:
+	var current := SaveFile.browser_copy(save_path)
+	return current.size() >= 8 and current.decode_u32(0) == current.size() - 4 and current != _saved_bytes
 
 
 func use_save(data) -> bool:

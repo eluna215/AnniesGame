@@ -35,10 +35,9 @@ func screen(back: Callable, notice := "") -> void:
 		var controlled: bool = JavaScriptBridge.eval("window.bloomvilleOfflineReady ? 'ready' : ''") == "ready"
 		var hint := "Play offline by reopening this same link in this browser." if controlled else "Open Bloomville online first and let the Web build finish loading before playing offline."
 		body.add_child(ui.mk_lbl(hint, 16, ui.INK, 460.0))
-		if JavaScriptBridge.pwa_needs_update():
-			body.add_child(ui.mk_btn("Update game and reload", ui.YELLOW, func():
-				G.save_game()
-				JavaScriptBridge.pwa_update(), 17))
+		if JavaScriptBridge.eval("window.bloomvilleUpdateReady ? 'ready' : ''") == "ready":
+			body.add_child(ui.mk_btn("Save & update", ui.YELLOW, func():
+				JavaScriptBridge.get_interface("window").bloomvilleApplyUpdate(), 17))
 	body.add_child(ui.mk_btn("Back to settings", Color.WHITE, back, 18))
 
 

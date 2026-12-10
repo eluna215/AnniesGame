@@ -25,9 +25,14 @@ const files = [
 
 const worker = await readFile(new URL("./web_service_worker.js", import.meta.url), "utf8");
 const revision = createHash("sha256").update(worker);
+const htmlPath = join(output, "index.html");
+const html = await readFile(htmlPath, "utf8");
+const releaseMarker = "BLOOMVILLE_BUILD_REVISION";
+if (!html.includes(releaseMarker)) throw new Error("Missing Bloomville release marker in the exported HTML");
 for (const name of [...files, "NotoColorEmoji.ttf"]) {
   revision.update(name).update(await readFile(join(output, name)));
 }
+const buildRevision = revision.digest("hex");
 
 const wasm = join(output, "index.wasm");
 const bytes = await readFile(wasm);
@@ -35,6 +40,7 @@ const packed = brotliCompressSync(bytes, {
   params: { [constants.BROTLI_PARAM_QUALITY]: 9 },
 });
 await writeFile(wasm + ".br", packed);
+await writeFile(htmlPath, html.replace(releaseMarker, buildRevision));
 await writeFile(join(output, "index.service.worker.js"), worker
-  .replace("\"BUILD_REVISION\"", JSON.stringify(revision.digest("hex")))
+  .replace("\"BUILD_REVISION\"", JSON.stringify(buildRevision))
   .replace("[\"BUILD_FILES\"]", JSON.stringify(files)));

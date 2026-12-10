@@ -19,17 +19,20 @@ static func replace(path: String, bytes: PackedByteArray) -> Error:
 
 
 ## IndexedDB saves are asynchronous. Keep a synchronous copy for quick reloads.
-static func remember_in_browser(path: String, bytes: PackedByteArray) -> bool:
+static func remember_in_browser(path: String, bytes: PackedByteArray, discard_stale_copy := true) -> bool:
 	if not OS.has_feature("web"):
 		return true
 	var key = JSON.stringify("bloomville:" + path)
 	var value = JSON.stringify(Marshalls.raw_to_base64(bytes))
 	return JavaScriptBridge.eval("""
 		(() => {
-			try { localStorage.setItem(%s, %s); return true; }
-			catch { try { localStorage.removeItem(%s); } catch {} return false; }
+			try { localStorage.setItem(%s, %s); return 'saved'; }
+			catch {
+				if (%s) { try { localStorage.removeItem(%s); } catch {} }
+				return '';
+			}
 		})()
-	""" % [key, value, key]) == true
+	""" % [key, value, JSON.stringify(discard_stale_copy), key]) == "saved"
 
 
 static func browser_copy(path: String) -> PackedByteArray:

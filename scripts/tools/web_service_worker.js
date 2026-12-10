@@ -8,11 +8,26 @@ const extraEmoji = new URL("NotoColorEmoji.ttf", scope).href;
 
 self.addEventListener("install", (event) => {
   // A new build takes over only after the entire game is available offline.
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll([...files])));
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    try {
+      await cache.addAll([...files].map((url) => new Request(url, { cache: "reload" })));
+      const page = await cache.match(index);
+      if (!(await page.text()).includes(cacheName.slice(cachePrefix.length))) {
+        throw new Error("Bloomville's release changed during the download");
+      }
+    } catch (error) {
+      await caches.delete(cacheName);
+      throw error;
+    }
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("message", (event) => {
-  if (event.data === "update") event.waitUntil(self.skipWaiting());
+  if (event.data === "bloomville-version") {
+    event.source?.postMessage({ type: "bloomville-version", revision: cacheName.slice(cachePrefix.length) });
+  }
 });
 
 self.addEventListener("activate", (event) => {

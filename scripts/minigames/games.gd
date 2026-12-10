@@ -1027,7 +1027,7 @@ class Race extends Game:
 						good(PX + 40, y - 70)
 					"boost":
 						boost = 1.6
-						Snd.sfx("win")
+						Snd.sfx("race_boost")
 						pop(PX + 40, y - 70, "Zoom! ⚡", Color("#8fe3ff"))
 		var ahead = 0
 		for r in rivals:
@@ -1051,7 +1051,7 @@ class Race extends Game:
 			var bonus = [10, 6, 4, 2][place - 1]
 			score += bonus
 			fin = 0.0
-			Snd.sfx("win")
+			Snd.sfx("race_finish")
 			pop(cx(), 250, "+%d ⭐" % bonus, Color("#ffd93d"))
 
 	func down(_x: float, y_: float) -> void:

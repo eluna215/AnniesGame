@@ -368,7 +368,7 @@ class Bowl extends Games.Game:
 						var bonus = 5 if ball_n == 0 else 2
 						score += bonus
 						note = "STRIKE! +%d" % bonus if ball_n == 0 else "Spare! +%d" % bonus
-						Snd.sfx("win")
+						Snd.sfx("bowling_strike" if ball_n == 0 else "bowling_spare")
 					elif got > 0:
 						Snd.sfx("good")
 					else:
@@ -535,7 +535,7 @@ class Pool extends Games.Game:
 			if balls.all(func(b): return b.c == -1 or b.inp):
 				score += 2
 				pop(cx(), 240, "Table cleared! +2 ⭐", Color("#ffd93d"))
-				Snd.sfx("win")
+				Snd.sfx("table_clear")
 				rack()
 
 	func down(x: float, y: float) -> void:
@@ -1084,7 +1084,7 @@ class Kart extends Games.Game:
 					if b.prog >= Track.LAPS * TAU:
 						place += 1
 				score = [6, 4, 3, 2][place - 1]
-				Snd.sfx("win")
+				Snd.sfx("race_finish")
 				pop(cx(), 250, ["You win! 🏆", "Second place!", "Third place!", "You finished!"][place - 1], Color("#ffd93d"))
 				end_t = 1.8
 			elif score == 0 and car.prog >= TAU:

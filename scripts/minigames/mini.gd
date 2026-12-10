@@ -4,6 +4,7 @@ extends Node2D
 const Art = preload("res://scripts/draw/art.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 const PartyGames = preload("res://scripts/online/party_games.gd")
+const LOW_TIME_FRACTION := 0.22
 
 var main
 var game = null
@@ -12,6 +13,7 @@ var done := true
 var vw := 960.0
 var pressed := false
 var start_time := 0.0
+var low_time_cued := false
 
 const Preview = preload("res://scripts/draw/preview.gd")
 var badge: Control     # the player's face in their job uniform, shown while the game runs
@@ -40,8 +42,10 @@ func begin(id: String) -> void:
 	_layout()
 	game.init()
 	start_time = game.time
+	low_time_cued = false
 	done = false
 	pressed = false
+	Snd.sfx("party_start" if id.begins_with("p_") else "game_start")
 	queue_redraw()
 
 
@@ -77,6 +81,9 @@ func _process(dt: float) -> void:
 			game.fx.remove_at(i)
 	if game.over or (not game.no_timer and game.time <= 0.0):
 		finish()
+	elif not game.no_timer and not low_time_cued and game.time <= start_time * LOW_TIME_FRACTION:
+		low_time_cued = true
+		Snd.sfx("time_low")
 	queue_redraw()
 
 
@@ -135,7 +142,7 @@ func _draw() -> void:
 		var x = maxf((vw - width) * 0.5, title_x + Art.txt_w(game.title, 24) + 24.0)
 		Art.rr(self, x, ty + 27, width, 18, 9, Color("#e3e6ee"))
 		if k > 0.0:
-			Art.meter_fill(self, x, ty + 27, width * k, 18, Color("#6bcb77") if k > 0.22 else Color("#ff6b6b"))
+			Art.meter_fill(self, x, ty + 27, width * k, 18, Color("#6bcb77") if k > LOW_TIME_FRACTION else Color("#ff6b6b"))
 	var q = _quit_btn()
 	Art.rr(self, q.x, q.y, q.w, q.h, 16, Color("#ff6b6b"))
 	var qc = Vector2(q.x + q.w * 0.5, q.y + q.h * 0.5)

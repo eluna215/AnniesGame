@@ -394,7 +394,7 @@ class Studio extends Games.Game:
 				joined = true
 				finger = null
 				glow = 1.6
-				Snd.sfx("win")
+				Snd.sfx("picture_complete")
 				pop(o().x + P * 0.5, o().y + 60.0, "It's a %s! ⭐" % pic.n.to_lower(), Color("#ffd93d"))
 
 	func _tool(i: int) -> void:
@@ -748,7 +748,7 @@ class Architect extends Games.Game:
 					if ti >= crew.size():
 						phase = "cheer"
 						pt = 0.0
-						Snd.sfx("win")
+						Snd.sfx("bridge_complete")
 						score += HOLD_STARS
 						pop(cx(), DECK - 150.0, "Strong bridge! +%d ⭐" % HOLD_STARS, Color("#ffd93d"))
 						msg = "It holds! Everyone got across. 🎉  +%d ⭐" % HOLD_STARS

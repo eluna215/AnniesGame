@@ -107,6 +107,7 @@ func _process(dt: float) -> void:
 	tick += dt
 	if tick > 0.5:
 		tick = 0.0
+		_update_music()
 		# a new caterpillar comes out every in-game day
 		if (scene == "city" or scene == "home" or scene == "mall") and not G.modal and G.ensure_bug():
 			G.say("🐛 A new caterpillar is hiding in town today! Can you find it?")
@@ -172,7 +173,7 @@ func go(s: String, fresh := true) -> void:
 	ui.set_actions("", [])
 	ui.show_tray(false)
 	ui.set_mode("menu" if s == "title" else s)
-	Snd.mode = "mini" if s == "mini" else ("menu" if s == "title" else "city")
+	_update_music()
 	if s == "city":
 		city.refresh_all()
 		G.remember_character_place(G.save.active, "city")
@@ -185,6 +186,15 @@ func go(s: String, fresh := true) -> void:
 	elif s == "mall":
 		mall.enter(fresh)
 	G.changed.emit()
+
+
+func _update_music() -> void:
+	var district := 1
+	if scene == "city":
+		for gate in G.gates:
+			if city.px >= gate.x:
+				district = gate.lvl
+	Snd.update_music(scene, district, mini.gid)
 
 
 ## Call after the character, pet, home or city level changes, wherever the player is.
@@ -313,7 +323,8 @@ func travel(b: Dictionary) -> void:
 		city.player.reset_jump()
 		city.pet_x = b.x - 70.0
 		city.target = null
-		city.enter = null)
+		city.enter = null
+		_update_music())
 
 
 func sleep() -> void:
@@ -374,7 +385,12 @@ func game_finished(id: String, game, coins: int) -> void:
 		var p = G.my_pet()
 		p["happy"] = min(100, int(p.get("happy", 50)) + 10)
 	G.add_coins(coins + bonus)
-	Snd.sfx("win")
+	if id.begins_with("p_"):
+		Snd.sfx("party_complete")
+	elif game.art or game.score > 0:
+		Snd.sfx("game_complete")
+	else:
+		Snd.sfx("game_try")
 	if game.art:
 		ui.art_done(id, game, coins)   # art class ends by asking about the scrapbook
 		return

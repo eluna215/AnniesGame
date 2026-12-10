@@ -1,19 +1,31 @@
 extends Node
-## Tiny synthesizer: makes the sound effects and background music from code,
-## so the game needs no audio files yet. Swap in real music later.
+## Synthesizes short notes and effects and plays the songs in music.gd.
 
+const Music = preload("res://scripts/core/music.gd")
 const RATE := 22050
-const DAY := [72, 0, 76, 79, 76, 0, 72, 0, 74, 0, 77, 81, 79, 0, 0, 0, 72, 0, 76, 79, 84, 0, 79, 0, 77, 76, 74, 0, 72, 0, 0, 0]
-const DAY_BASS := [48, 48, 53, 55, 48, 45, 53, 55]
-const NIGHT := [69, 0, 0, 72, 0, 0, 76, 0, 74, 0, 0, 72, 0, 0, 0, 0, 65, 0, 0, 69, 0, 0, 72, 0, 71, 0, 0, 67, 0, 0, 0, 0]
-const NIGHT_BASS := [45, 45, 45, 45, 41, 41, 43, 43]
+const JINGLES := {
+	"game_start": [72, 76, 79],
+	"party_start": [74, 78, 81, 86],
+	"time_low": [74, 71],
+	"game_complete": [76, 79, 81, 84],
+	"game_try": [72, 69, 67],
+	"party_complete": [79, 74, 76, 72],
+	"bowling_strike": [67, 72, 76, 84, 88],
+	"bowling_spare": [67, 71, 79],
+	"table_clear": [79, 77, 74, 82],
+	"race_boost": [64, 71, 76],
+	"race_finish": [72, 72, 79, 76, 84],
+	"picture_complete": [77, 81, 84, 89],
+	"bridge_complete": [60, 67, 72, 76, 79],
+}
 
 var players := []
 var idx := 0
 var cache := {}
 var step := 0
 var acc := 0.0
-var mode := "menu"   # menu | city | mini
+var song_id := "title"
+var song: Dictionary = Music.SONGS["title"]
 var _stopping := false
 
 
@@ -71,6 +83,8 @@ func _make(freq: float, dur: float, kind: String, vol: float) -> AudioStreamWAV:
 				v = 4.0 * abs(ph - 0.5) - 1.0
 			"sq":
 				v = 0.5 if ph < 0.5 else -0.5
+			"bell":
+				v = 0.78 * sin(TAU * ph) + 0.22 * sin(TAU * ph * 3.0) * (1.0 - t / dur)
 			_:
 				v = sin(TAU * ph)
 		data.encode_s16(i * 2, int(clamp(v * env * vol, -1.0, 1.0) * 32000.0))
@@ -93,6 +107,11 @@ func _later(delay: float, freq: float, dur: float, kind: String, vol: float) -> 
 
 func sfx(n: String) -> void:
 	if not _on() or not G.audio_enabled("effects"):
+		return
+	if JINGLES.has(n):
+		if not cache.has(n):
+			cache[n] = _make_jingle(JINGLES[n])
+		_play_stream(cache[n], false)
 		return
 	match n:
 		"tap":
@@ -136,24 +155,47 @@ func sfx(n: String) -> void:
 			_later(0.19, 1046, 0.29, "sine", 0.14)
 
 
+func _make_jingle(notes: Array) -> AudioStreamWAV:
+	# Render the melody as one effect so muting stops the whole cue immediately.
+	var data := PackedByteArray()
+	for i in notes.size():
+		var duration = 0.20 if i == notes.size() - 1 else 0.09
+		data.append_array(_make(midi(notes[i]), duration, "sine", 0.24).data)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = data
+	return stream
+
+
+func update_music(scene: String, district: int, activity: String) -> void:
+	var arcade = scene == "mini" and G.is_arcade(activity)
+	var next = Music.song_for(scene, district, activity, G.daylight() < 0.3, arcade)
+	if song_id == next:
+		return
+	song_id = next
+	song = Music.SONGS[song_id]
+	step = 0
+	# Let the last note decay briefly before the next theme comes in.
+	acc = song.pulse - 0.12
+
+
 func _process(dt: float) -> void:
 	if not _on() or not G.audio_enabled("music"):
 		return
-	var night = mode != "mini" and G.daylight() < 0.3
-	var sd = 0.36 if night else (0.17 if mode == "mini" else 0.23)
+	var pulse: float = song.pulse
 	acc += dt
-	if acc > 1.0:
-		acc = 0.0
-	while acc >= sd:
-		acc -= sd
-		var mel = NIGHT if night else DAY
-		var bass = NIGHT_BASS if night else DAY_BASS
-		var s = step % mel.size()
-		if mel[s] > 0:
-			_play(midi(mel[s]), 0.5 if night else 0.3, "sine" if night else "tri", 0.1, true)
-		if s % 4 == 0:
-			_play(midi(bass[(s / 4) % bass.size()]), 0.6, "sine", 0.12, true)
-		step += 1
+	if acc < pulse:
+		return
+	acc = fmod(acc, pulse)
+	# After a stalled frame, continue the melody one step at a time.
+	var gain: float = song.get("gain", 0.10)
+	var lead: int = song.lead[step]
+	if lead > 0:
+		_play(midi(lead), 0.48 if pulse >= 0.30 else 0.32, song.voice, gain, true)
+	if step % 4 == 0:
+		_play(midi(song.bass[step / 4]), 0.60, "sine", gain, true)
+	step = (step + 1) % song.lead.size()
 
 
 func _stop_muted() -> void:
@@ -170,8 +212,12 @@ func _play(freq: float, dur: float, kind: String, vol: float, music: bool) -> vo
 	var key = "%d_%d_%s_%d" % [int(freq), int(dur * 100), kind, int(vol * 100)]
 	if not cache.has(key):
 		cache[key] = _make(freq, dur, kind, vol)
+	_play_stream(cache[key], music)
+
+
+func _play_stream(stream: AudioStreamWAV, music: bool) -> void:
 	var p = players[idx]
 	idx = (idx + 1) % players.size()
 	p.set_meta("music", music)
-	p.stream = cache[key]
+	p.stream = stream
 	p.play()

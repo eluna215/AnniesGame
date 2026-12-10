@@ -12,6 +12,7 @@ const TownStickerArt = preload("res://scripts/draw/town_stickers.gd")
 const GiftAnimation = preload("res://scripts/ui/gift_animation.gd")
 const TownOutdoors = preload("res://scripts/ui/town_outdoors.gd")
 const ParentSettings = preload("res://scripts/ui/parent_settings.gd")
+const AdventureData = preload("res://scripts/world/adventure_data.gd")
 
 const YELLOW := Color("#ffd93d")
 const GREEN := Color("#6bcb77")
@@ -294,7 +295,11 @@ func _build_hud() -> void:
 	np.add_child(needs_pic)
 	top.add_child(_spacer())
 
-	goals_btn = mk_btn("⭐ 3", Color.WHITE, goals_screen, 20, Vector2(72, 46))
+	goals_btn = mk_btn("", GREEN, goals_screen, 20, Vector2(94, 46))
+	goals_btn.tooltip_text = "Daily Goals"
+	var goal_icon := mk_pic(Vector2(22, 26), _draw_goals_icon)
+	goal_icon.position = Vector2(16, 10)
+	goals_btn.add_child(goal_icon)
 	top.add_child(goals_btn)
 	top.add_child(mk_btn("🗺️ Map", YELLOW, map_screen, 20, Vector2(104, 46)))
 	friends_btn = mk_btn("👫", Color.WHITE, friends_screen, 20, Vector2(48, 46))
@@ -377,6 +382,14 @@ func _draw_control_arrow(ci: CanvasItem, center: Vector2, angle: float) -> void:
 	ci.draw_set_transform(center, angle)
 	Art.polyf(ci, [0, -14, 14, 0, 10, 4, 3.5, -2, 3.5, 12, -3.5, 12, -3.5, -2, -10, 4, -14, 0], Color("#2e5672"))
 	ci.draw_set_transform(Vector2.ZERO)
+
+
+func _draw_goals_icon(ci: CanvasItem) -> void:
+	Art.rr(ci, 2, 4, 18, 21, 3, BUTTON_INK)
+	Art.rr(ci, 4, 6, 14, 17, 2, CREAM)
+	Art.rr(ci, 7, 2, 8, 7, 2, BUTTON_INK)
+	Art.line(ci, 7, 15, 10, 18, BUTTON_INK, 2)
+	Art.line(ci, 10, 18, 15, 12, BUTTON_INK, 2)
 
 
 func _input(event: InputEvent) -> void:
@@ -564,6 +577,7 @@ func map_screen() -> void:
 		var p: Vector2 = spots[b.id]
 		var mb = Button.new()
 		mb.text = b.name
+		mb.tooltip_text = b.name
 		mb.flat = true
 		mb.focus_mode = Control.FOCUS_NONE
 		mb.clip_text = true
@@ -641,8 +655,8 @@ func help() -> void:
 		["🛍️", "Spend coins at the Mall on clothes, furniture and pets."],
 		["🍔", "Keep your character fed, rested and happy to earn bonus coins."],
 		["🗺️", "Tap Map to jump to any place in town."],
-		["⭐", "Finish your daily goals, and find the hidden caterpillar 🐛 each day."],
-		["🌙", "Come out at night for the dance floor... and friendly ghosts!"],
+		["⭐", "Tap the clipboard to open Daily Goals and find your High Scores."],
+		["🌙", "Visit the Dance Floor at night for music and friendly ghosts!"],
 	]
 	for tip in tips:
 		var h = hbox(12)
@@ -662,9 +676,9 @@ func needs_info() -> void:
 		return
 	var v = open("How are you feeling?")
 	var rows = [
-		["food", "Hungry?", "Get a snack from the vending machines in the Mall,\nor eat a meal at the Restaurant."],
+		["food", "Hungry?", "Get a snack from Vending Machines in the Mall, or eat a meal at the Restaurant."],
 		["sleep", "Sleepy?", "Go home and tap Sleep."],
-		["fun", "Bored?", "Play in the Arcade, at the park, or at the dance floor."],
+		["fun", "Bored?", "Try the Arcade inside the Mall, the Park, or the Dance Floor at night."],
 	]
 	for r in rows:
 		var val = G.need(r[0])
@@ -685,7 +699,8 @@ func needs_info() -> void:
 
 func goals_screen() -> void:
 	G.ensure_goals()
-	var v = open("⭐ Today's goals")
+	var scores := mk_btn("🏆 High Scores", YELLOW, func(): high_scores("arcade", goals_screen), 17)
+	var v = open("Daily Goals", true, Vector2.ZERO, "daily_goals", scores)
 	v.add_child(mk_lbl("Finish a goal to win %d 🪙. New goals every day!" % G.GOAL_REWARD, 17, Color("#8a8aa0")))
 	for g in G.save.goals.list:
 		var pc = PanelContainer.new()
@@ -716,6 +731,34 @@ func goals_screen() -> void:
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	bh.add_child(bl)
 	bh.add_child(mk_lbl("Done!" if found else "+%d 🪙" % G.BUG_REWARD, 20, Color("#4a9a5a") if found else Color("#e0a020")))
+
+
+func high_scores(tab: String, back: Callable) -> void:
+	var v := open("🏆 High Scores", true, Vector2(540, 368), "scores_" + tab,
+		mk_btn("Back", Color.WHITE, back, 17))
+	_tabs(v, [["arcade", "Arcade"], ["school", "School"], ["town", "Around Town"]], tab,
+		func(group: String): high_scores(group, back))
+	_score_row(v, "Mini-game", "Best round", "Total stars", Color("#fff0bf"))
+	for id in G.score_groups[tab]:
+		var score: Dictionary = G.save.game_scores.get(id, {})
+		_score_row(v, Games.make(id).title, "–" if score.is_empty() else str(score.best),
+			str(score.get("total", 0)), Color.WHITE)
+
+
+func _score_row(v: VBoxContainer, title: String, best: String, total: String, color: Color) -> void:
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", sbox(color, 12, 8, false))
+	v.add_child(row)
+	var h := hbox(8)
+	row.add_child(h)
+	var name_label := mk_lbl(title, 18, INK, 260.0)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(name_label)
+	for value in [best, total]:
+		var label := mk_lbl(value, 17)
+		label.custom_minimum_size.x = 96.0
+		h.add_child(label)
 
 
 # ========================================================= play together
@@ -910,7 +953,8 @@ func refresh() -> void:
 	sound_btn.text = "🔊" if G.save.get("sound", true) else "🔇"
 	needs_pic.queue_redraw()
 	var left = G.goals_left()
-	goals_btn.text = "⭐ %d" % left if left > 0 else "⭐ ✔"
+	goals_btn.text = "    %s  ›" % left
+	goals_btn.accessibility_name = "Daily Goals. %d remaining." % left
 	friends_btn.text = "👫 %d" % (Net.friends.size() + 1) if Net.online else "👫"
 	friends_btn.visible = G.online_allowed()
 	if _friends_online != Net.online:
@@ -1390,7 +1434,7 @@ func _cr_finish() -> void:
 func place_menu(b: Dictionary) -> void:
 	var v = open("%s %s" % [b.icon, b.name])
 	if b.id == "dance" and not G.is_night():
-		v.add_child(mk_lbl("The dance floor is quiet during the day.\nCome back at night (after 8 PM) for the party! 🌙", 20, INK, 420.0))
+		v.add_child(mk_lbl("The Dance Floor opens at 8 PM.\nCome back at night for the party! 🌙", 20, INK, 420.0))
 		return
 	var cols = [GREEN, YELLOW, BLUE]
 	if b.id == "school":
@@ -1419,8 +1463,8 @@ func place_menu(b: Dictionary) -> void:
 		v.add_child(mk_btn("Farm Garden", GREEN, func(): TownOutdoors.garden(self), 20, Vector2(430, 48)))
 	elif b.id == "track":
 		var outings = load("res://scripts/ui/adventures.gd")
-		v.add_child(mk_btn("Garage & car wash", GREEN, func(): outings.open(self, "garage"), 20))
-		v.add_child(mk_btn("Train station", BLUE, func(): outings.open(self, "train"), 20))
+		v.add_child(mk_btn(AdventureData.DESTINATIONS.garage, GREEN, func(): outings.open(self, "garage"), 20))
+		v.add_child(mk_btn(AdventureData.DESTINATIONS.train, BLUE, func(): outings.open(self, "train"), 20))
 	for i in list.size():
 		var gid = list[i][1]
 		v.add_child(mk_btn(list[i][0], cols[i % 3], func(): game_intro(gid), 21, Vector2(430, 58)))
@@ -1570,15 +1614,15 @@ func job_pick(label: String, gid: String) -> void:
 		v.add_child(mk_btn(Games.make(t).title, cols[i % 3], func(): game_intro(t), 24, Vector2(380, 62)))
 
 
-## School first asks how hard class should be, then offers the three subjects at that level.
+## School offers three subjects at the selected difficulty.
 func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 	var lv = G.school_level()
 	if lv == "":
-		v.add_child(mk_lbl("How hard should class be?", 22))
+		v.add_child(mk_lbl("Choose a difficulty.", 22))
 		for L in G.SCHOOL_LEVELS:
 			var id: String = L[0]
 			v.add_child(mk_btn("%s\n%s" % [L[1], L[2]], {"easy": GREEN, "medium": YELLOW, "hard": BLUE}[id], func(): _set_school(id, b), 20, Vector2(460, 72)))
-		v.add_child(mk_btn("🎨 Art class  ·  paint, trace and dot to dot", Color.WHITE, func(): art_menu(), 19, Vector2(460, 50)))
+		v.add_child(mk_btn("🎨 Art Class  ·  paint, trace and dot to dot", Color.WHITE, func(): art_menu(), 19, Vector2(460, 50)))
 		return
 	var h = hbox(8)
 	v.add_child(h)
@@ -1595,14 +1639,14 @@ func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 		v.add_child(mk_btn("%s  ·  %s" % [list[i][0], list[i][1]], cols[i], func(): game_intro(gid), 21, Vector2(460, 56)))
 	var h2 = hbox(8)
 	v.add_child(h2)
-	h2.add_child(mk_btn("🎨 Art class", YELLOW, func(): art_menu(), 19, Vector2(226, 50)))
+	h2.add_child(mk_btn("🎨 Art Class", YELLOW, func(): art_menu(), 19, Vector2(226, 50)))
 	h2.add_child(mk_btn("✏️ Do homework", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 19, Vector2(226, 50)))
 
 
 # ------------------------------------------------- art class and the scrapbook
 
 func art_menu() -> void:
-	var v = open("🎨 Art class")
+	var v = open("🎨 Art Class")
 	v.add_child(mk_lbl("What would you like to make today?", 18, Color("#8a8aa0")))
 	var cols = [GREEN, YELLOW, BLUE]
 	for i in G.ART.size():
@@ -1675,7 +1719,7 @@ func scrapbook(i := -1) -> void:
 	v.add_child(mk_btn("Discovery book", BLUE, func(): load("res://scripts/ui/discovery_play.gd").book(self), 17))
 	if pages.is_empty():
 		v.add_child(mk_lbl("No art pages yet.", 24))
-		v.add_child(mk_lbl("Make a picture at art class and choose to keep it here. You can keep up to %d pictures." % G.SCRAP_MAX, 18, Color("#8a8aa0"), 440.0))
+		v.add_child(mk_lbl("Go to School and choose Art Class to make a picture for your scrapbook. You can keep up to %d pictures." % G.SCRAP_MAX, 18, Color("#8a8aa0"), 440.0))
 		return
 	i = pages.size() - 1 if i < 0 else clampi(i, 0, pages.size() - 1)
 	var page: Dictionary = pages[i]
@@ -1782,7 +1826,8 @@ func vending() -> void:
 
 
 func arcade() -> void:
-	var v = open("🕹️ Arcade")
+	var scores := mk_btn("🏆 High Scores", YELLOW, func(): high_scores("arcade", arcade), 17)
+	var v = open("🕹️ Arcade", true, Vector2.ZERO, "arcade", scores)
 	v.add_child(mk_lbl("Play for fun and win a few coins!", 17, Color("#8a8aa0")))
 	var gg = GridContainer.new()
 	gg.columns = 2
@@ -2138,7 +2183,7 @@ func coin_shop() -> void:
 	var v = open("🪙 Coins")
 	v.add_child(mk_lbl("You have %d coins" % G.save.coins, 22))
 	v.add_child(mk_lbl("Earn coins from jobs, daily goals and games.", 18, INK, 420.0))
-	v.add_child(mk_btn("See daily goals", YELLOW, goals_screen))
+	v.add_child(mk_btn("See Daily Goals", YELLOW, goals_screen))
 
 
 # ========================================================= decorate tray

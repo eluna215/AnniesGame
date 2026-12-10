@@ -18,7 +18,7 @@ static func book(ui) -> void:
 			Art.txt(ci, Data.STICKERS[id].art if saved.stickers.has(id) else "?", x, 76, 33, Art.DARK)
 			Art.txt(ci, G.place(Data.STICKERS[id].place).name, x, 136, 15, Art.DARK)
 			i += 1,
-		"Look by the library, studio, and farm for stickers. Tiny doors hide near the park, bakery, and beach.")
+		"Look near the Library, Art and Music Studio, and Farm for stickers. Tiny doors hide near the Park, Bakery, and Beach.")
 	for id in Data.DOORS:
 		var info: Dictionary = Data.DOORS[id]
 		if saved.found.has(id):

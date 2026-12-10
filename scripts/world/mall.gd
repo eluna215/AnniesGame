@@ -13,7 +13,7 @@ const SPOTS := [
 	{"id": "clothes", "x": 440.0, "w": 300.0, "label": "👕 Clothes Shop", "color": "#ff9ecb"},
 	{"id": "furn", "x": 810.0, "w": 300.0, "label": "🛋️ Home Store", "color": "#9be3b0"},
 	{"id": "pets", "x": 1180.0, "w": 300.0, "label": "🐾 Pet Shop", "color": "#c9a6ff"},
-	{"id": "vend", "x": 1510.0, "w": 230.0, "label": "🥤 Snacks"},
+	{"id": "vend", "x": 1510.0, "w": 230.0, "label": "🥤 Vending Machines"},
 	{"id": "arcade", "x": 1950.0, "w": 460.0, "label": "🕹️ Arcade"},
 ]
 const MANNEQUIN := {"skin": "#f6c8a0", "hair": "bob", "hairColor": "#5a3a1e", "eyes": "happy", "mouth": "smile",

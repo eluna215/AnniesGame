@@ -352,6 +352,7 @@ func start_game(id: String) -> void:
 
 
 func game_finished(id: String, game, coins: int) -> void:
+	G.record_game_stars(id, game.score)
 	# a fed, rested, happy worker earns a bonus
 	var bonus = 0
 	if game.job and G.is_happy() and coins > 0:

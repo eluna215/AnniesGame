@@ -84,6 +84,7 @@ func _flow() -> void:
 	main.city._process(0.1)
 	_check("a tap reaches its door even when a frame takes 100 ms", G.modal and is_equal_approx(main.city.px, b.x))
 	main.ui.close()
+	_check("the street action names School", _find_btn(main.ui.actions, "Go to School") != null)
 	var jump_key := InputEventKey.new()
 	jump_key.keycode = KEY_UP
 	jump_key.pressed = true
@@ -95,7 +96,7 @@ func _flow() -> void:
 	await _click_at(Vector2(b.x - main.city.cam, 250.0 + main.city.position.y))   # above head height, so no passer-by is in the way
 	await _wait(2.5)
 	_check("tapping the school walks there and opens it", G.modal and abs(main.city.px - b.x) < 8.0)
-	_check("school first asks how hard class should be", _find_btn(main.ui.modal, "Easy") != null and _find_btn(main.ui.modal, "Numbers") == null)
+	_check("School first asks for a difficulty", _find_btn(main.ui.modal, "Easy") != null and _find_btn(main.ui.modal, "Numbers") == null)
 	await _click("Medium")
 	_check("picking Medium shows the three subjects", G.school_level() == "medium" and _find_btn(main.ui.modal, "Count the dots") != null)
 	await _click("Hard")
@@ -429,8 +430,8 @@ func _flow() -> void:
 	c0 = G.save.coins
 	main.city.talk(main.city.npcs[1])
 	_check("finishing a daily goal pays a reward", G.save.goals.list[0].done and G.save.coins >= c0 + G.GOAL_REWARD)
-	await _click("⭐")
-	_check("goals screen opens", G.modal)
+	await _click_at(main.ui.goals_btn.get_global_rect().get_center())
+	_check("goals screen opens", main.ui._screen == "daily_goals")
 	await _click("✖")
 
 	G.save.clock = 22.0 * 60.0
@@ -522,7 +523,7 @@ func _flow() -> void:
 	c0 = G.save.coins
 	await _click("🪙 ")
 	_check("the coin screen links to goals without ads or purchases", _find_btn(main.ui.modal, "Watch") == null
-		and _find_btn(main.ui.modal, "Buy coins") == null and _find_btn(main.ui.modal, "See daily goals") != null)
+		and _find_btn(main.ui.modal, "Buy coins") == null and _find_btn(main.ui.modal, "See Daily Goals") != null)
 	await _click("✖")
 
 	G.save.coins = G.DISTRICTS[2].cost + 100
@@ -654,6 +655,7 @@ func _flow() -> void:
 	await _flow_home_phases()
 	await _flow_town_phase()
 	await _flow_outings()
+	await _flow_scoreboard()
 	await _flow_save_tools()
 	print("FLOW DONE")
 	main.quit_game(1 if failures > 0 else 0)
@@ -895,7 +897,7 @@ func _flow_art() -> void:
 		G.save["schoolLevel"] = "easy"
 	main.ui.place_menu(G.place("school"))
 	await _wait(0.1)
-	await _click("Art class")
+	await _click("Art Class")
 	_check("school has an art class: paint, trace and dot to dot", _find_btn(main.ui.modal, "Paint") != null and _find_btn(main.ui.modal, "Trace") != null and _find_btn(main.ui.modal, "Dot to dot") != null)
 	await _click("Paint")
 	await _click("Start")
@@ -2105,6 +2107,57 @@ func _flow_outings() -> void:
 	await test.run("")
 	failures += test.failures
 	test.queue_free()
+
+
+func _flow_scoreboard() -> void:
+	_demo_save()
+	var older := G.save.duplicate(true)
+	older.erase("game_scores")
+	_check("older saves start with an empty high-score board", G.use_save(older) and G.save.game_scores.is_empty())
+	main.ui.close()
+	main.go("city")
+	await _wait(0.1)
+	await _click_at(main.ui.goals_btn.get_global_rect().get_center())
+	_check("the clipboard opens Daily Goals with a School goal label", main.ui._screen == "daily_goals" and "Go to School" in G.GOAL_DEFS["class"][0])
+	await _click("High Scores")
+	_check("Daily Goals opens High Scores", main.ui._screen == "scores_arcade")
+	main.ui.close()
+
+	for stars in [7, 3]:
+		main.start_game("balloons")
+		main.mini.game.score = stars
+		main.mini.finish()
+		main.mini.finish()
+		await _wait(0.1)
+		await _click("Done")
+	G.record_game_stars("p_bowl", 12)
+	_check("High Scores keeps the best solo round and sums finished rounds once", G.save.game_scores == {"balloons": {"best": 7, "total": 10}})
+
+	var old_path := G.save_path
+	G.save_path = "user://flow_high_scores_%s.dat" % Time.get_ticks_usec()
+	G.no_save = false
+	var written := G.save_game(false)
+	G.load_game()
+	G.no_save = true
+	_check("high scores survive a save and reopen", written and G.save.game_scores.get("balloons") == {"best": 7, "total": 10})
+	_remove_test_save()
+	G.save_path = old_path
+
+	main.ui.arcade()
+	await _wait(0.1)
+	await _click("High Scores")
+	var row: HBoxContainer
+	if main.ui._scroll != null:
+		for item in main.ui._scroll.get_child(0).get_children():
+			if item is PanelContainer and item.get_child(0).get_child(0).text == "Balloon Pop":
+				row = item.get_child(0)
+				break
+	_check("Arcade High Scores displays best round and total stars", row != null and row.get_child(1).text == "7" and row.get_child(2).text == "10")
+	await _click("School")
+	_check("School and town games have score lists", main.ui._screen == "scores_school" and G.score_groups.town.has("architect"))
+	await _click("Back")
+	_check("High Scores returns to the Arcade", main.ui._screen == "arcade")
+	main.ui.close()
 
 
 func _flow_save_tools() -> void:

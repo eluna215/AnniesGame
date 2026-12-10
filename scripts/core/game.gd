@@ -89,11 +89,12 @@ const NEIGHBORS := {
 
 # Daily goals: id -> [text, how many times]
 const GOAL_DEFS := {
-	"job": ["Do 2 jobs", 2], "class": ["Go to class or do homework", 1], "visit": ["Visit a neighbor's house", 1],
+	"job": ["Do 2 jobs", 2], "class": ["Go to School and finish an activity", 1], "visit": ["Visit a neighbor's house", 1],
 	"talk": ["Say hi to 3 people", 3], "eat": ["Eat something yummy", 1], "arcade": ["Play an arcade game", 1],
 	"pet": ["Play a game with your pet", 1], "shop": ["Buy something new", 1],
 }
 const GOAL_REWARD := 30
+const STAR_LIMIT := 999_999_999
 
 const HOMES := {
 	"apartment": {"name": "Apartment", "price": 0, "room": 900, "w": 230, "h": 260, "color": "#ffb86b", "roof": "flat"},
@@ -330,6 +331,8 @@ var places := [
 ]
 var lamps := []
 var gates := []       # [{x, lvl}] one in front of each district that can be locked
+var score_groups := {}
+var _scored_games := {}
 var world_w := 0.0
 var gate_x := 0.0
 var sign_x := 0.0
@@ -349,6 +352,7 @@ var move := 0        # -1 / 0 / 1 from the on-screen arrows
 
 func _ready() -> void:
 	_layout()
+	_catalog_scores()
 	load_game()
 	load_device_settings()
 	if OS.has_feature("web"):
@@ -453,6 +457,52 @@ func is_school_game(id: String) -> bool:
 	return false
 
 
+## Every solo mini-game listed in the existing town menus, once per game ID.
+func _catalog_scores() -> void:
+	var school: Array = []
+	for level in SCHOOL_LEVELS:
+		for activity in SCHOOL[level[0]]:
+			school.append(activity[2])
+	for activity in ART:
+		school.append(activity[2])
+	var town := {}
+	for building in places:
+		for activity in PLACE_GAMES.get(building.id, []):
+			town[activity[1]] = true
+	for job in JOBS:
+		for task in JOB_TASKS.get(job[1], [job[1]]):
+			town[task] = true
+	for activity in PET_GAMES:
+		town[activity[1]] = true
+	score_groups = {"arcade": ARCADE.map(func(game): return game[1]), "school": school, "town": town.keys()}
+	for group in score_groups.values():
+		for id in group:
+			_scored_games[id] = true
+
+
+## Recorded before the round's coin payout saves the player's progress.
+func record_game_stars(id: String, stars: int) -> void:
+	if not _scored_games.has(id):
+		return
+	var entry: Dictionary = save.game_scores.get(id, {"best": 0, "total": 0})
+	var earned := clampi(stars, 0, STAR_LIMIT)
+	entry.best = maxi(entry.best, earned)
+	entry.total = mini(entry.total + earned, STAR_LIMIT)
+	save.game_scores[id] = entry
+
+
+func _prepare_scores(raw) -> Dictionary:
+	var scores := {}
+	if not raw is Dictionary:
+		return scores
+	for id in _scored_games:
+		var entry = raw.get(id)
+		if entry is Dictionary and entry.get("best") is int and entry.get("total") is int:
+			var best := clampi(entry.best, 0, STAR_LIMIT)
+			scores[id] = {"best": best, "total": clampi(entry.total, best, STAR_LIMIT)}
+	return scores
+
+
 ## The active character dressed for a job. Outside a job this is just the character.
 func in_uniform(gid: String) -> Dictionary:
 	var c = me().duplicate()
@@ -541,6 +591,7 @@ func new_save() -> Dictionary:
 		"homes": {"apartment": true},
 		"door_stickers": {},
 		"town_stickers": {},
+		"game_scores": {},
 		"pets": [], "activePet": 0, "pet_bowl_full": false, "pet_water_full": false,
 		"clock": 480.0, "day": 1, "cityLevel": 1, "jobs": 0, "gifts": {}, "sound": true,
 		"play_mode": "challenge", "music": true, "effects": true,
@@ -631,6 +682,7 @@ func _prepare_save(data) -> Dictionary:
 	data.town_play = TownPlay.prepare(data.get("town_play"))
 	data.discovery = Discovery.prepare(data.get("discovery"))
 	data.adventures = AdventureData.prepare(data.get("adventures"))
+	data.game_scores = _prepare_scores(data.get("game_scores"))
 	var saved_props = data.get("extra_props", {})
 	data.extra_props = {}
 	if typeof(saved_props) == TYPE_DICTIONARY:

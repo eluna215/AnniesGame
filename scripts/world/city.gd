@@ -377,13 +377,13 @@ func _process(dt: float) -> void:
 			main.ui.set_actions("gate:%d" % lvl, [["🔓 Open %s" % G.DISTRICTS[lvl].name, func(): main.ui.unlock_city(lvl)]])
 		else:
 			var b = near
-			var label = "%s Go in" % b.icon
-			if b.id == "track":
-				label = "🏁 Race"
+			var label = "%s Go to %s" % [b.icon, b.name]
+			if b.id == "home":
+				label = "%s Go Home" % b.icon
 			elif b.id == "park" or b.id == "beach":
-				label = "%s Play here" % b.icon
+				label = "%s Play at the %s" % [b.icon, b.name]
 			elif b.has("house"):
-				label = "%s Visit" % b.icon
+				label = "%s Visit %s" % [b.icon, b.name]
 			main.ui.set_actions("city:" + b.id, [[label, func(): main.open_place(b)]])
 
 	var night = 1.0 - G.daylight()

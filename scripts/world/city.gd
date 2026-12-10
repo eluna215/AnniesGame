@@ -4,6 +4,7 @@ extends Node2D
 const Art = preload("res://scripts/draw/art.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
+const StreetNeighbor = preload("res://scripts/draw/street_neighbor.gd")
 const TinyDoors = preload("res://scripts/draw/tiny_doors.gd")
 const TownEasterEggs = preload("res://scripts/world/town_easter_eggs.gd")
 const PortableProp = preload("res://scripts/world/portable_prop.gd")
@@ -21,6 +22,8 @@ const NIGHT_LINES := ["Look at all the stars!", "Time for bed soon!", "Good nigh
 
 var main
 var sky: Node2D
+var star_field: Node2D
+var sky_foreground: Node2D
 var far: Node2D
 var world: Node2D
 var bld: Node2D
@@ -87,6 +90,11 @@ func _ready() -> void:
 		clouds.append([rng.randf_range(0, 1400), rng.randf_range(30, 170), rng.randf_range(0.7, 1.3)])
 
 	sky = _canvas(self, _draw_sky)
+	star_field = Node2D.new()
+	sky.add_child(star_field)
+	for group in 4:
+		_canvas(star_field, _draw_stars.bind(group))
+	sky_foreground = _canvas(sky, _draw_sky_foreground)
 	far = _canvas(self, _draw_far)
 	world = Node2D.new()
 	add_child(world)
@@ -100,8 +108,11 @@ func _ready() -> void:
 	# window and lamp glow sits on the buildings, behind the people walking past
 	lights = Node2D.new()
 	world.add_child(lights)
-	for k in _chunks():
-		_canvas(lights, _draw_lights.bind(k))
+	for place in G.places:
+		if place.roof != "none":
+			_canvas(lights, _draw_window_lights.bind(place))
+	for i in range(0, G.lamps.size(), 2):
+		_canvas(lights, _draw_lamp_light.bind(G.lamps[i]))
 	for id in G.TINY_DOORS:
 		var spec: Dictionary = G.TINY_DOORS[id]
 		var place := G.place(spec.place)
@@ -115,7 +126,7 @@ func _ready() -> void:
 	acts = Node2D.new()
 	world.add_child(acts)
 	for i in NPC_NAMES.size():
-		var a = Actor.new()
+		var a = StreetNeighbor.new()
 		# neighbors look the same in the street as they do at home
 		var key = NPC_NAMES[i].to_lower()
 		a.data = G.NEIGHBORS[key].char if G.NEIGHBORS.has(key) else G.random_char()
@@ -161,6 +172,9 @@ func refresh_all() -> void:
 func _process(dt: float) -> void:
 	t += dt
 	var vs = get_viewport_rect().size
+	if vw != vs.x:
+		for group in star_field.get_children():
+			group.queue_redraw()
 	vw = vs.x
 	position.y = vs.y - 540.0
 	var controlling = not title_mode and not G.modal
@@ -361,7 +375,13 @@ func _process(dt: float) -> void:
 		disco.queue_redraw()
 	world.position.x = -cam
 	far.position.x = -cam * 0.25
+	star_field.visible = sky_dark > 0.4
+	if star_field.visible:
+		var alpha := (sky_dark - 0.4) / 0.6
+		for i in 4:
+			star_field.get_child(i).modulate.a = alpha * (0.6 + 0.4 * sin(t * 2.0 + i * TAU / 4.0))
 	sky.queue_redraw()
+	sky_foreground.queue_redraw()
 	over.queue_redraw()
 
 
@@ -516,7 +536,6 @@ func talk(n: Dictionary) -> void:
 # --------------------------------------------------------------- drawing
 
 func _draw_sky(ci: CanvasItem) -> void:
-	var override: int = G.save.discovery.time if not title_mode else 0
 	var d := _sky_light()
 	var dusk = 4.0 * d * (1.0 - d)
 	var top = Color("#0b1445").lerp(Color("#58b8ff"), d).lerp(Color("#ff9a5c"), dusk * 0.45)
@@ -524,10 +543,17 @@ func _draw_sky(ci: CanvasItem) -> void:
 	var gy = G.GY + 20
 	ci.draw_rect(Rect2(0, -2000, vw, 2000), top)
 	ci.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(vw, 0), Vector2(vw, gy), Vector2(0, gy)]), PackedColorArray([top, top, bot, bot]))
-	if d < 0.6:
-		var a = 1.0 - d / 0.6
-		for s in stars:
-			Art.circ(ci, s.x * vw, s.y * 300.0 - 20.0, s.z, Color(1, 1, 1, a * (0.6 + 0.4 * sin(t * 2.0 + s.x * 40.0))))
+
+
+func _draw_stars(ci: CanvasItem, group: int) -> void:
+	for i in range(group, stars.size(), 4):
+		var s: Vector3 = stars[i]
+		Art.circ(ci, s.x * vw, s.y * 300.0 - 20.0, s.z, Color.WHITE)
+
+
+func _draw_sky_foreground(ci: CanvasItem) -> void:
+	var override: int = G.save.discovery.time if not title_mode else 0
+	var d := _sky_light()
 	var h = G.save.clock / 60.0 if override == 0 else [12.0, 12.0, 18.5, 22.0][override]
 	if h > 5.5 and h < 19.5:
 		var p = (h - 5.5) / 14.0
@@ -559,7 +585,7 @@ func _draw_far(ci: CanvasItem) -> void:
 
 
 ## Each building has its own canvas so Godot can skip offscreen facades.
-## Pavement, street fixtures and night lighting are grouped in stretches.
+## Pavement and street fixtures are grouped in stretches.
 const CHUNK := 1200.0
 
 
@@ -645,17 +671,16 @@ func _draw_street(ci: CanvasItem, k: int) -> void:
 		Art.sign_board(ci, G.sign_x, gy - 118, "🗺️ Town Map")
 
 
-## Window and lamp glow at night, in stretches like the buildings (see CHUNK).
-func _draw_lights(ci: CanvasItem, k: int) -> void:
-	for b in G.places:
-		if not G.place_locked(b) and _chunk(b.x) == k:
-			Art.draw_place_lights(ci, b)
-	for i in G.lamps.size():
-		if i % 2 == 0 and _chunk(G.lamps[i]) == k:
-			var x = G.lamps[i]
-			Art.circ(ci, x, G.GY - 148, 70, Color(1, 0.9, 0.5, 0.1))
-			Art.circ(ci, x, G.GY - 148, 28, Color(1, 0.9, 0.5, 0.25))
-			Art.circ(ci, x, G.GY - 148, 8, Color("#fff3a6"))
+## Give each facade and lamp its own bounds so offscreen glows are culled.
+func _draw_window_lights(ci: CanvasItem, place: Dictionary) -> void:
+	if not G.place_locked(place):
+		Art.draw_place_lights(ci, place)
+
+
+func _draw_lamp_light(ci: CanvasItem, x: float) -> void:
+	Art.circ(ci, x, G.GY - 148, 70, Color(1, 0.9, 0.5, 0.1))
+	Art.circ(ci, x, G.GY - 148, 28, Color(1, 0.9, 0.5, 0.25))
+	Art.circ(ci, x, G.GY - 148, 8, Color("#fff3a6"))
 
 
 func _draw_ghosts(ci: CanvasItem) -> void:

@@ -240,9 +240,9 @@ func _draw() -> void:
 	if storage != "":
 		for index in Props.SUPPLIES[storage].size():
 			_draw_food(storage, index, Props.SUPPLIES[storage][index])
-	Art.txt(self, "Milk + strawberry → smoothie", 437, 52, 16, INK)
-	Art.txt(self, "Bread + cheese → sandwich", 437, 87, 16, INK)
-	Art.txt(self, "Batter in the oven → cake", 437, 122, 16, INK)
+	_draw_recipe("Milk + strawberry", "smoothie", 52)
+	_draw_recipe("Bread + cheese", "sandwich", 87)
+	_draw_recipe("Batter in the oven", "cake", 122)
 	var person = G.me().duplicate()
 	if not person.is_empty():
 		if reaction != "":
@@ -253,6 +253,17 @@ func _draw() -> void:
 	if dragging:
 		Art.circ(self, pointer_pos.x, pointer_pos.y, 23, Color("#ffe187"))
 		Art.txt(self, Props.FOOD[pressed_prop.id][0], pointer_pos.x, pointer_pos.y, 30, INK)
+
+
+func _draw_recipe(ingredients: String, result: String, y: float) -> void:
+	var left_width := Art.txt_w(ingredients, 16)
+	var width := left_width + 24.0 + Art.txt_w(result, 16)
+	var left := 437.0 - width * 0.5
+	var arrow := left + left_width + 6.0
+	Art.txt(self, ingredients, left, y, 16, INK, -1)
+	draw_line(Vector2(arrow, y), Vector2(arrow + 11, y), INK, 2, true)
+	draw_polyline(PackedVector2Array([Vector2(arrow + 7, y - 4), Vector2(arrow + 11, y), Vector2(arrow + 7, y + 4)]), INK, 2, true)
+	Art.txt(self, result, left + left_width + 24.0, y, 16, INK, -1)
 
 
 func _draw_food(slot: String, index: int, id: String) -> void:

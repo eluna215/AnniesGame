@@ -4,6 +4,7 @@ extends Node2D
 const Art = preload("res://scripts/draw/art.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
+const StreetNeighbor = preload("res://scripts/draw/street_neighbor.gd")
 const TinyDoors = preload("res://scripts/draw/tiny_doors.gd")
 const TownEasterEggs = preload("res://scripts/world/town_easter_eggs.gd")
 const PortableProp = preload("res://scripts/world/portable_prop.gd")
@@ -124,9 +125,10 @@ func _ready() -> void:
 	lights = Node2D.new()
 	world.add_child(lights)
 	for place in G.places:
-		_canvas(lights, _draw_building_lights.bind(place))
-	for k in _chunks():
-		_canvas(lights, _draw_lights.bind(k))
+		if place.roof != "none":
+			_canvas(lights, _draw_building_lights.bind(place))
+	for i in range(0, G.lamps.size(), 2):
+		_canvas(lights, _draw_lamp_light.bind(G.lamps[i]))
 	_discoveries = _canvas(world, _draw_discoveries)
 	for id in G.TINY_DOORS:
 		var spec: Dictionary = G.TINY_DOORS[id]
@@ -141,7 +143,7 @@ func _ready() -> void:
 	acts = Node2D.new()
 	world.add_child(acts)
 	for i in NPC_NAMES.size():
-		var a = Actor.new()
+		var a = StreetNeighbor.new()
 		# neighbors look the same in the street as they do at home
 		var key = NPC_NAMES[i].to_lower()
 		a.data = G.NEIGHBORS[key].char if G.NEIGHBORS.has(key) else G.random_char()
@@ -759,14 +761,10 @@ func _draw_building_lights(ci: CanvasItem, place: Dictionary) -> void:
 		Art.draw_place_lights(ci, place)
 
 
-## Lamp glow at night, grouped in stretches (see CHUNK).
-func _draw_lights(ci: CanvasItem, k: int) -> void:
-	for i in G.lamps.size():
-		if i % 2 == 0 and _chunk(G.lamps[i]) == k:
-			var x = G.lamps[i]
-			Art.circ(ci, x, G.GY - 148, 70, Color(1, 0.9, 0.5, 0.1))
-			Art.circ(ci, x, G.GY - 148, 28, Color(1, 0.9, 0.5, 0.25))
-			Art.circ(ci, x, G.GY - 148, 8, Color("#fff3a6"))
+func _draw_lamp_light(ci: CanvasItem, x: float) -> void:
+	Art.circ(ci, x, G.GY - 148, 70, Color(1, 0.9, 0.5, 0.1))
+	Art.circ(ci, x, G.GY - 148, 28, Color(1, 0.9, 0.5, 0.25))
+	Art.circ(ci, x, G.GY - 148, 8, Color("#fff3a6"))
 
 
 func _draw_ghosts(ci: CanvasItem) -> void:

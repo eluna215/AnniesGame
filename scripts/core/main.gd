@@ -235,19 +235,29 @@ func play() -> void:
 	if Prof.blocks_play():
 		return
 	if G.save.chars.is_empty():
-		# The creator saves before its completion callback, so an interrupted intro can restart.
+		# The creator saves before its completion callback, so the choice survives a reload.
 		G.save["mall_intro_pending"] = true
-		ui.creator(-1, _start_mall_intro, ui.title_screen)
+		ui.creator(-1, _offer_mall_intro, ui.title_screen)
 	elif G.save.get("mall_intro_pending", false) == true:
-		_start_mall_intro()
+		_offer_mall_intro()
 	else:
 		ui.char_select(false)
+
+
+func _offer_mall_intro() -> void:
+	ui.mall_tutorial_choice(_start_mall_intro, _skip_mall_intro)
 
 
 func _start_mall_intro() -> void:
 	ui.close()
 	go("mall")
 	mall.start_intro()
+
+
+func _skip_mall_intro() -> void:
+	G.save.erase("mall_intro_pending")
+	start_city()
+	G.save_game()
 
 
 func start_city() -> void:

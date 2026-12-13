@@ -321,16 +321,15 @@ func _build_hud() -> void:
 
 	btn_l = _arrow(16, -1)
 	btn_r = _arrow(108, 1)
-	btn_jump = mk_btn("", Color("#dff5ff"), Callable(), 22, Vector2(76, 64))
+	btn_jump = mk_btn("Jump", Color("#dff5ff"), Callable(), 22, Vector2(92, 64))
 	btn_jump.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	btn_jump.offset_left = 64
-	btn_jump.offset_right = 140
+	btn_jump.offset_left = 56
+	btn_jump.offset_right = 148
 	btn_jump.offset_top = -170
 	btn_jump.offset_bottom = -106
 	btn_jump.tooltip_text = "Jump (Up arrow)"
 	btn_jump.accessibility_name = "Jump"
 	btn_jump.button_down.connect(_request_jump)
-	btn_jump.add_child(mk_pic(Vector2(76, 64), _draw_control_arrow.bind(Vector2(38, 32), 0.0)))
 	hud.add_child(btn_jump)
 
 	actions = HBoxContainer.new()
@@ -701,7 +700,7 @@ func _map_tap(b: Dictionary) -> void:
 func help() -> void:
 	var v = open("👋 How to play", true, Vector2(640, 392), "help")
 	var tips = [
-		["👆", "Tap to walk, hold ◀ ▶ to steer, and tap the up arrow to jump."],
+		["👆", "Tap to walk, hold ◀ ▶ to steer, and tap Jump to hop."],
 		["🏠", "Tap a building to walk to it and go inside."],
 		["💼", "Do jobs to earn coins 🪙. The Job Center lists them all."],
 		["🛍️", "Spend coins at the Mall on clothes, furniture and pets."],
@@ -1220,6 +1219,14 @@ func title_screen() -> void:
 	var settings_btn = mk_btn("Grown-up settings", Color.WHITE, func(): settings.request_access(title_screen), 18, Vector2(220, 44))
 	settings_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(settings_btn)
+
+
+func mall_tutorial_choice(play_tutorial: Callable, skip_tutorial: Callable) -> void:
+	var v = open("Play the mall tutorial?", false, Vector2.ZERO, "tutorial_choice")
+	var row := hbox(10)
+	v.add_child(row)
+	row.add_child(mk_btn("Play tutorial", GREEN, play_tutorial, 22, Vector2(182, 58)))
+	row.add_child(mk_btn("Skip to town", Color.WHITE, skip_tutorial, 22, Vector2(182, 58)))
 
 
 func _draw_title_flower(ci: CanvasItem) -> void:

@@ -2105,7 +2105,9 @@ func _flow_mall_intro() -> void:
 	await _click("Play")
 	await _wait(0.25)
 	await _click("Done")
-	_check("creating a first character starts the tutorial in the mall", main.scene == "mall" and not G.modal
+	_check("creating a first character offers the tutorial", main.scene == "title" and main.ui._screen == "tutorial_choice")
+	await _click("Play tutorial")
+	_check("choosing the tutorial starts it in the mall", main.scene == "mall" and not G.modal
 		and main.ui.mall_hint.visible and "Tap the floor" in main.ui.mall_hint_text.text)
 	if main.scene != "mall":
 		return
@@ -2130,10 +2132,25 @@ func _flow_mall_intro() -> void:
 	main.return_to_title()
 	await _wait(0.25)
 	await _click("Play")
-	_check("an interrupted tutorial starts again in the mall", main.scene == "mall" and main.ui.mall_hint.visible)
+	_check("returning with an unfinished tutorial offers the choice again", main.ui._screen == "tutorial_choice")
+	await _click("Play tutorial")
+	_check("an interrupted tutorial can start again in the mall", main.scene == "mall" and main.ui.mall_hint.visible)
 	await _click("Skip tour")
-	_check("skipping the tutorial leaves the mall open for play", main.scene == "mall" and not main.ui.mall_hint.visible
+	_check("ending an active tour leaves the mall open for play", main.scene == "mall" and not main.ui.mall_hint.visible
 		and not G.save.has("mall_intro_pending"))
+	main.return_to_title()
+	G.save = G.new_save()
+	await _wait(0.25)
+	await _click("Play")
+	await _wait(0.25)
+	await _click("Done")
+	await _click("Skip to town")
+	_check("skipping the tutorial starts play in town with the first character", main.scene == "city" and not G.modal
+		and G.save.chars.size() == 1 and not G.save.has("mall_intro_pending"))
+	main.return_to_title()
+	await _wait(0.25)
+	await _click("Play")
+	_check("a skipped tutorial stays skipped when continuing", main.ui._screen == "chars")
 
 
 func _flow_town_phase() -> void:

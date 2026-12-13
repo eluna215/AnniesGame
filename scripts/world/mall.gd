@@ -20,6 +20,8 @@ const MANNEQUIN := {"skin": "#f6c8a0", "hair": "bob", "hairColor": "#5a3a1e", "e
 	"top": "hoodie", "topColor": "#9b5de5", "bottom": "skirt", "bottomColor": "#ffd93d", "shoes": "#ff6b6b",
 	"hat": "crown", "glasses": "shades"}
 
+enum Intro { NONE, WALK, SHOP, MAP }
+
 var main
 var world: Node2D
 var room: Node2D
@@ -39,6 +41,8 @@ var cam := 0.0
 var vw := 960.0
 var t := 0.0
 var near = null
+var intro_step := Intro.NONE
+var _intro_start_x := 0.0
 
 
 func _ready() -> void:
@@ -86,7 +90,37 @@ func refresh_all() -> void:
 	pet.refresh()
 
 
+func start_intro() -> void:
+	_intro_start_x = px
+	_set_intro(Intro.WALK)
+
+
+func finish_intro() -> void:
+	if intro_step == Intro.NONE:
+		return
+	_set_intro(Intro.NONE)
+	G.save.erase("mall_intro_pending")
+	G.save_game()
+
+
+func map_opened() -> void:
+	if intro_step == Intro.MAP:
+		finish_intro()
+
+
+func _set_intro(step: Intro) -> void:
+	intro_step = step
+	var hint := ""
+	match step:
+		Intro.WALK: hint = "Welcome to the mall! Tap the floor or hold an arrow to walk."
+		Intro.SHOP: hint = "Tap the Clothes Shop to go inside. Take a look around!"
+		Intro.MAP: hint = "Tap Map to see the town. Pick a place to go there!"
+	main.ui.set_mall_hint(hint)
+
+
 func open_spot(s: Dictionary) -> void:
+	if s.id != "exit" and intro_step in [Intro.WALK, Intro.SHOP]:
+		_set_intro(Intro.MAP)
 	match s.id:
 		"exit":
 			main.leave_mall()
@@ -135,6 +169,8 @@ func _process(dt: float) -> void:
 		walk = walk + absf(px - previous_x) / 27.0 if px != previous_x else 0.0
 	else:
 		walk = 0.0
+	if intro_step == Intro.WALK and absf(px - _intro_start_x) >= 36.0:
+		_set_intro(Intro.SHOP)
 	cam = clamp(px - vw * 0.5, 0.0, max(0.0, W - vw))
 	world.position.x = -cam
 	player.place_player(Vector2(px, FY + 36), dt)
@@ -335,6 +371,12 @@ func _cabinet(ci: CanvasItem, x: float, col: Color, pic: String) -> void:
 
 
 func _draw_over(ci: CanvasItem) -> void:
+	if not G.modal and intro_step == Intro.WALK:
+		Art.ell(ci, 310, FY + 42, 38, 12, Color("#ffd93d"))
+		Art.ell(ci, 310, FY + 42, 32, 7, Color("#fff3c4"))
+	elif not G.modal and intro_step == Intro.SHOP:
+		var x: float = SPOTS[1].x
+		Art.polyf(ci, [x - 15, FY - 275, x + 15, FY - 275, x, FY - 257], Color("#ffbc39"))
 	if near != null and not G.modal:
 		var y = FY - 300.0 + sin(t * 5.0) * 6.0
 		Art.polyf(ci, [near.x - 16, y, near.x + 16, y, near.x, y + 20], Color("#ffd93d"))

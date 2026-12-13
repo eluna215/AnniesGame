@@ -12,6 +12,11 @@ func run(arg: String) -> void:
 		await _flow_outings()
 		print("FLOW DONE")
 		main.quit_game(1 if failures > 0 else 0)
+	elif arg == "--flow=welcome":
+		await _flow_mall_intro()
+		await _flow_town_phase()
+		print("FLOW DONE")
+		main.quit_game(1 if failures > 0 else 0)
 	elif arg == "--flow=features":
 		_demo_save()
 		await _flow_settings()
@@ -36,7 +41,10 @@ func run(arg: String) -> void:
 
 ## The whole play-through, from making a character to the last mini game.
 func _flow() -> void:
+	await _flow_mall_intro()
 	_demo_save()
+	main.go("title")
+	main.ui.title_screen()
 	G.save.pets.clear()
 	G.save.coins = 100
 	G.save.furn = {"bed": true, "lamp": true}
@@ -47,11 +55,8 @@ func _flow() -> void:
 	_check("title is showing", G.modal and main.scene == "title")
 	await _click("Play")
 	_check("character list opened", G.modal and main.ui._screen == "chars")
-	G.save["seenHelp"] = false
 	await _click("▶ Play")
-	_check("first time: the how-to-play screen appears", main.scene == "city" and G.modal and main.ui._screen == "help")
-	await _click("✖")
-	_check("in the city", main.scene == "city" and not G.modal)
+	_check("returning players go straight to the city", main.scene == "city" and not G.modal)
 	_check("only the Downtown tiny door is available before unlocking districts", main.city._tiny_doors.downtown.visible and not main.city._tiny_doors.uptown.visible and not main.city._tiny_doors.seaside.visible and not G.collect_door_sticker("seaside"))
 
 	var x0 = main.city.px
@@ -2091,6 +2096,44 @@ func _flow_home_phases() -> void:
 	await test.run("")
 	failures += test.failures
 	test.queue_free()
+
+
+func _flow_mall_intro() -> void:
+	G.no_save = true
+	G.save = G.new_save()
+	await _wait(0.25)
+	await _click("Play")
+	await _wait(0.25)
+	await _click("Done")
+	_check("creating a first character starts the tutorial in the mall", main.scene == "mall" and not G.modal
+		and main.ui.mall_hint.visible and "Tap the floor" in main.ui.mall_hint_text.text)
+	if main.scene != "mall":
+		return
+	await _click_at(Vector2(310, 472 + main.mall.position.y))
+	await _wait(0.5)
+	_check("walking advances to the shop prompt", "Tap the Clothes Shop" in main.ui.mall_hint_text.text)
+	await _click_at(Vector2(440 - main.mall.cam, 170 + main.mall.position.y))
+	await _wait(0.9)
+	_check("tapping the storefront enters the shop and hides the tour prompt", main.ui._screen.begins_with("clothes")
+		and not main.ui.mall_hint.visible)
+	await _click("✖")
+	_check("closing the shop teaches fast travel", main.ui.mall_hint.visible and "Tap Map" in main.ui.mall_hint_text.text)
+	await _click("Map")
+	await _wait(0.25)
+	_check("opening the map finishes the tutorial", main.ui._screen == "map" and not G.save.has("mall_intro_pending"))
+	await _click("Hospital")
+	_check("a locked destination cannot be reached from the map", main.scene == "mall" and main.ui._screen == "map")
+	await _click("Daycare")
+	await _wait(0.55)
+	_check("the map travels to an unlocked destination", main.scene == "city" and absf(main.city.px - G.place("daycare").x) < 5)
+	G.save["mall_intro_pending"] = true
+	main.return_to_title()
+	await _wait(0.25)
+	await _click("Play")
+	_check("an interrupted tutorial starts again in the mall", main.scene == "mall" and main.ui.mall_hint.visible)
+	await _click("Skip tour")
+	_check("skipping the tutorial leaves the mall open for play", main.scene == "mall" and not main.ui.mall_hint.visible
+		and not G.save.has("mall_intro_pending"))
 
 
 func _flow_town_phase() -> void:

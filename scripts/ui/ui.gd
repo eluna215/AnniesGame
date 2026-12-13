@@ -59,6 +59,8 @@ var _shop_tab := "hat"
 var btn_l: Button
 var btn_r: Button
 var btn_jump: Button
+var mall_hint: PanelContainer
+var mall_hint_text: Label
 var actions: HBoxContainer
 var actions_key := "?"
 var toasts: VBoxContainer
@@ -353,6 +355,24 @@ func _build_hud() -> void:
 	tray.visible = false
 	hud.add_child(tray)
 
+	mall_hint = PanelContainer.new()
+	mall_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	mall_hint.offset_left = -262
+	mall_hint.offset_right = 262
+	mall_hint.offset_top = 62
+	mall_hint.offset_bottom = 122
+	mall_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mall_hint.add_theme_stylebox_override("panel", sbox(CREAM, 18, 8))
+	var hint_row := hbox(10)
+	hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mall_hint.add_child(hint_row)
+	mall_hint_text = mk_lbl("", 18, INK, 362.0)
+	mall_hint_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_row.add_child(mall_hint_text)
+	hint_row.add_child(mk_btn("Skip tour", Color("#e4f0fa"), main.mall.finish_intro, 16))
+	mall_hint.hide()
+	hud.add_child(mall_hint)
+
 	toasts = VBoxContainer.new()
 	toasts.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -473,22 +493,23 @@ func _map_spots() -> Dictionary:
 
 func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 	var road_y = 26.0   # the road runs just below the buildings
+	var uptown_locked: bool = G.save.cityLevel < 2
+	var seaside_locked: bool = G.save.cityLevel < 3
+	var greenwood_locked: bool = G.save.cityLevel < 4
+	var hilltop_locked: bool = G.save.cityLevel < 5
 	# the ground: grass, a quieter Uptown, and sand by the sea
 	Art.rr(ci, 0, 0, MAP_W, MAP_H, 22, Color("#bfe6a3"))
-	ci.draw_rect(Rect2(0, MAP_UP, MAP_W, MAP_SEA - MAP_UP), Color("#d9ecc0"))
-	ci.draw_rect(Rect2(0, MAP_SEA, MAP_W, MAP_WOOD - MAP_SEA), Color("#ffe9b0"))
-	ci.draw_rect(Rect2(0, MAP_WOOD, MAP_W, MAP_HILL - MAP_WOOD), Color("#b9ddb0"))
-	ci.draw_rect(Rect2(0, MAP_HILL, MAP_W, MAP_H - MAP_HILL), Color("#dcd6f3"))
-	Art.txt(ci, "Greenwood", MAP_W * 0.5, MAP_WOOD + 12, 15, Color("#326c4b"))
-	Art.txt(ci, "Hilltop", MAP_W * 0.5, MAP_HILL + 12, 15, Color("#625988"))
-	# the sea, with a few waves
-	Art.rr(ci, 0, 384, MAP_W, 12, 6, Color("#7cc8f2"))
-	for k in 9:
-		Art.rr(ci, 20 + k * 72.0, 388, 30, 3, 1.5, Color(1, 1, 1, 0.7))
+	ci.draw_rect(Rect2(0, MAP_UP, MAP_W, MAP_SEA - MAP_UP), Color("#dedfe0") if uptown_locked else Color("#d9ecc0"))
+	ci.draw_rect(Rect2(0, MAP_SEA, MAP_W, MAP_WOOD - MAP_SEA), Color("#d5d6d8") if seaside_locked else Color("#ffe9b0"))
+	ci.draw_rect(Rect2(0, MAP_WOOD, MAP_W, MAP_HILL - MAP_WOOD), Color("#dedfe0") if greenwood_locked else Color("#b9ddb0"))
+	ci.draw_rect(Rect2(0, MAP_HILL, MAP_W, MAP_H - MAP_HILL), Color("#d5d6d8") if hilltop_locked else Color("#dcd6f3"))
+	Art.txt(ci, "Greenwood", MAP_W * 0.5, MAP_WOOD + 12, 15, Color("#505761") if greenwood_locked else Color("#326c4b"))
+	Art.txt(ci, "Hilltop", MAP_W * 0.5, MAP_HILL + 12, 15, Color("#505761") if hilltop_locked else Color("#625988"))
 	# some trees for decoration
 	for p in [[14, 20], [636, 118], [300, 204], [12, 128], [636, 208], [350, 292], [330, 22], [636, 30]]:
-		Art.circ(ci, p[0], p[1], 9, Color("#5fbf74"))
-		Art.circ(ci, p[0] + 9, p[1] + 4, 7, Color("#74d089"))
+		var grey: bool = seaside_locked if p[1] >= MAP_SEA else uptown_locked and p[1] >= MAP_UP
+		Art.circ(ci, p[0], p[1], 9, Color("#a3a6a9") if grey else Color("#5fbf74"))
+		Art.circ(ci, p[0] + 9, p[1] + 4, 7, Color("#b7b9bc") if grey else Color("#74d089"))
 	# the road: along each row, with a bend down to the next one
 	for pass_i in 2:
 		var w = 18.0 if pass_i == 0 else 12.0
@@ -499,9 +520,11 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 			if i + 1 < MAP_ROWS.size():
 				var end_x := 620.0 if i % 2 == 0 else 30.0
 				Art.line(ci, end_x, y, end_x, MAP_ROWS[i + 1] + road_y, col, w)
-	for y in MAP_ROWS:
+	for row in MAP_ROWS.size():
+		var y: float = MAP_ROWS[row]
+		var locked: bool = row >= 2 and G.save.cityLevel < row
 		for x in range(40, 610, 22):
-			Art.rr(ci, x, y + road_y - 1, 10, 2, 1, Color("#c9c2b2"))
+			Art.rr(ci, x, y + road_y - 1, 10, 2, 1, Color("#bfc1c4") if locked else Color("#c9c2b2"))
 	# every place as a little building
 	for b in G.places:
 		var p: Vector2 = spots[b.id]
@@ -512,8 +535,8 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 			var scale_factor := 0.66
 			var offset := p * (1.0 - scale_factor) + Vector2(0, 6)
 			ci.draw_set_transform(offset, 0, Vector2.ONE * scale_factor)
-			col = col.lerp(Color("#ede1bd"), 0.35)
-		if b.id == here:
+			col = Color("#adb1b5")
+		if b.id == here and not locked:
 			Art.circ(ci, p.x, p.y - 4, 36, Color("#ffd93d"))
 			Art.circ(ci, p.x, p.y - 4, 32, Color("#fff6cf"))
 		if b.roof == "none":
@@ -529,14 +552,19 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 			else:
 				Art.rr(ci, p.x - 27, p.y - 22, 54, 10, 4, rc)
 			Art.rr(ci, p.x - 6, p.y + 4, 12, 14, 4, col.darkened(0.4))
-		Art.txt(ci, b.icon, p.x, p.y - 2 if b.roof != "none" else p.y + 2, 20, Color.WHITE)
+		if not locked:
+			Art.txt(ci, b.icon, p.x, p.y - 2 if b.roof != "none" else p.y + 2, 20, Color.WHITE)
 		if locked:
 			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+			var lock_y := p.y + 5.0
+			Art.rr(ci, p.x - 4, lock_y - 9, 8, 11, 3, Color("#555b65"))
+			Art.rr(ci, p.x - 2, lock_y - 7, 4, 5, 1, Color("#dfe1e3"))
+			Art.rr(ci, p.x - 7, lock_y - 4, 14, 10, 3, Color("#555b65"))
 		# the name on a little tag
 		var nm: String = b.get("map_name", b.name).replace(" Beach House", "").replace("'s House", "'s")
 		var tw = Art.txt_w(nm, 12) + 12.0
-		Art.rr(ci, p.x - tw * 0.5, p.y + 30, tw, 18, 9, Color(1, 1, 1, 0.92))
-		Art.txt(ci, nm, p.x, p.y + 39, 12, INK)
+		Art.rr(ci, p.x - tw * 0.5, p.y + 30, tw, 18, 9, Color("#e9eaeb") if locked else Color(1, 1, 1, 0.92))
+		Art.txt(ci, nm, p.x, p.y + 39, 12, Color("#505761") if locked else INK)
 		if b.has("property") and G.owns_home(b.property):
 			Art.circ(ci, p.x + 24, p.y - 22, 9, Color("#286954"))
 			Art.star(ci, p.x + 24, p.y - 22, 5, Color("#fff5ad"))
@@ -549,11 +577,11 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 		var right := lvl % 2 == 1
 		var gx := 620.0 if right else 30.0
 		var gy: float = district_edges[lvl - 2] + 11.0
-		var trim := Color("#346f75") if right else Color("#477452")
-		var timber := Color("#976840")
+		var trim := Color("#4b5059")
+		var timber := Color("#747981")
 		for dx in [-10, 10]:
 			Art.rr(ci, gx + dx - 2.5, gy - 7, 5, 16, 2, timber)
-		Art.line(ci, gx - 10, gy - 3, gx + 10, gy + 3, Color("#ffefc4"), 4)
+		Art.line(ci, gx - 10, gy - 3, gx + 10, gy + 3, Color("#eeeeee"), 4)
 		Art.line(ci, gx - 10, gy + 3, gx + 10, gy - 3, timber, 3)
 		var district = G.DISTRICTS[lvl]
 		var label := "🔒 %s gate · %d coins" % [district.name, district.cost]
@@ -570,6 +598,8 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 
 
 func map_screen() -> void:
+	if mode == "mall":
+		main.mall.map_opened()
 	var remaining := _unfound_door_clues().size()
 	var clues: Button
 	if remaining > 0:
@@ -964,7 +994,17 @@ func set_mode(m: String) -> void:
 	mode = m
 	hud.visible = m == "city" or m == "home" or m == "mall"
 	btn_jump.visible = m != "home" or not main.home.edit
+	_update_mall_hint()
 	refresh()
+
+
+func set_mall_hint(text: String) -> void:
+	mall_hint_text.text = text
+	_update_mall_hint()
+
+
+func _update_mall_hint() -> void:
+	mall_hint.visible = mode == "mall" and not G.modal and not mall_hint_text.text.is_empty()
 
 
 func refresh() -> void:
@@ -1058,6 +1098,7 @@ func open(title: String, closable := true, scroll := Vector2.ZERO, key := "", he
 		c.queue_free()
 	modal.visible = true
 	G.modal = true
+	_update_mall_hint()
 	G.move = 0
 	var scrim = ColorRect.new()
 	scrim.color = SCRIM
@@ -1130,6 +1171,7 @@ func close() -> void:
 		c.queue_free()
 	modal.visible = false
 	G.modal = false
+	_update_mall_hint()
 	_screen = ""
 
 

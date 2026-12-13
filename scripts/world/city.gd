@@ -688,8 +688,15 @@ func _make_bld() -> void:
 	world.add_child(bld)
 	var buildings := Node2D.new()
 	bld.add_child(buildings)
+	var locked_shader := Shader.new()
+	locked_shader.code = """shader_type canvas_item;
+		void fragment() {
+			COLOR.rgb = vec3(dot(COLOR.rgb, vec3(0.2126, 0.7152, 0.0722)));
+		}"""
+	var locked_material := ShaderMaterial.new()
+	locked_material.shader = locked_shader
 	for place in G.places:
-		_canvas(buildings, _draw_bld.bind(place))
+		_canvas(buildings, _draw_bld.bind(place, locked_material))
 	var street := Node2D.new()
 	bld.add_child(street)
 	for k in _chunks():
@@ -706,8 +713,10 @@ func _redraw_bld() -> void:
 			c.queue_redraw()
 
 
-func _draw_bld(ci: CanvasItem, place: Dictionary) -> void:
-	Art.draw_place(ci, place, G.place_locked(place))
+func _draw_bld(ci: CanvasItem, place: Dictionary, locked_material: ShaderMaterial) -> void:
+	var locked := G.place_locked(place)
+	ci.material = locked_material if locked else null
+	Art.draw_place(ci, place, locked)
 
 
 func _draw_street(ci: CanvasItem, k: int) -> void:

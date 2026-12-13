@@ -140,16 +140,50 @@ func _studio_and_daycare() -> void:
 	_check("the studio saves stamps and records, plays, and stops a music loop", played and _has_label("Loop stopped")
 		and G.save.town_play.collage[0] == 3 and G.save.town_play.notes == [0, 2])
 	await _open_place("daycare")
-	await _click("Max")
-	await _click("Snack time")
-	var played_daycare := _has_label("Max has apple slices")
-	await _click("Story time")
-	await _click("Story time")
-	played_daycare = played_daycare and _has_label("tied it around a flower pot")
-	await _click("Dress up")
-	played_daycare = played_daycare and _has_label("Max found a wizard hat")
-	await _click("Nap time")
-	_check("saved characters can play all four daycare activities", played_daycare and _has_label("Max is tucked in for a nap"))
+	await _wait(0.2)
+	var room = main.ui.modal.find_child("DaycarePlayroom", true, false)
+	_check("Daycare opens a free-play room", room != null)
+	if room == null:
+		return
+	var from: Vector2 = room.get_global_transform_with_canvas() * room.positions[0]
+	var to: Vector2 = room.get_global_transform_with_canvas() * (room.positions[1] - Vector2(0, 36))
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.position = from
+	press.pressed = true
+	get_viewport().push_input(press, true)
+	var motion := InputEventMouseMotion.new()
+	motion.position = to
+	get_viewport().push_input(motion, true)
+	var release: InputEventMouseButton = press.duplicate()
+	release.position = to
+	release.pressed = false
+	get_viewport().push_input(release, true)
+	await get_tree().process_frame
+	_check("dragging a block onto another stacks it", room.positions[0].is_equal_approx(room.positions[1] - Vector2(0, 36)))
+	var start := InputEventScreenTouch.new()
+	start.index = 1
+	start.pressed = true
+	start.position = room.get_global_transform_with_canvas() * room.positions[7]
+	get_viewport().push_input(start, true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = start.position - Vector2(20, 55)
+	get_viewport().push_input(drag, true)
+	var end: InputEventScreenTouch = start.duplicate()
+	end.pressed = false
+	end.position = drag.position
+	get_viewport().push_input(end, true)
+	await get_tree().process_frame
+	_check("touch can move a toy and let it settle on the floor", room.positions[7].is_equal_approx(Vector2(656, 284)))
+	await _click("Back to street")
+	G.load_game()
+	await _open_place("daycare")
+	room = main.ui.modal.find_child("DaycarePlayroom", true, false)
+	_check("blocks and toys keep their positions after reloading", room != null and room.positions[0].x == 226 and room.positions[7].x == 656)
+	await _wait(0.2)
+	await _click("Tidy up")
+	_check("tidying clears the saved layout and puts toys back", G.save.town_play.daycare.is_empty() and room.positions[0].x == 170)
 
 
 func _neighbors() -> void:

@@ -12,8 +12,8 @@ const CharacterTray = preload("res://scripts/ui/character_tray.gd")
 const PetGrooming = preload("res://scripts/ui/pet_grooming.gd")
 const TownShops = preload("res://scripts/ui/town_shops.gd")
 const TownStudio = preload("res://scripts/ui/town_studio.gd")
-const TownSocial = preload("res://scripts/ui/town_social.gd")
 const TownOutdoors = preload("res://scripts/ui/town_outdoors.gd")
+const Daycare = preload("res://scripts/ui/daycare.gd")
 const WebHost = preload("res://scripts/online/webhost.gd")
 
 var city
@@ -91,7 +91,7 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
-	if not G.modal and (scene == "city" or scene == "home" or scene == "mall"):
+	if not G.modal and (scene == "city" or scene == "home" or scene == "mall") and mall.intro_step == Mall.Intro.NONE:
 		var mins = dt * 1440.0 / G.DAY_SECONDS
 		G.save.clock += mins
 		if G.save.clock >= 1440.0:
@@ -115,7 +115,7 @@ func _process(dt: float) -> void:
 		tick = 0.0
 		_update_music()
 		# a new caterpillar comes out every in-game day
-		if (scene == "city" or scene == "home" or scene == "mall") and not G.modal and G.ensure_bug():
+		if (scene == "city" or scene == "home" or scene == "mall") and not G.modal and mall.intro_step == Mall.Intro.NONE and G.ensure_bug():
 			G.say("🐛 A new caterpillar is hiding in town today! Can you find it?")
 			Snd.sfx("pop")
 		G.changed.emit()
@@ -174,6 +174,8 @@ func quit_game(code := 0) -> void:
 func go(s: String, fresh := true) -> void:
 	if scene == "home":
 		home.cancel_fetch()
+	if scene == "mall" and s not in ["mall", "mini"]:
+		mall.finish_intro()
 	scene = s
 	city.end_ceremony(false)
 	city.player.reset_jump()
@@ -233,9 +235,19 @@ func play() -> void:
 	if Prof.blocks_play():
 		return
 	if G.save.chars.is_empty():
-		ui.creator(-1, start_city, ui.title_screen)
+		# The creator saves before its completion callback, so an interrupted intro can restart.
+		G.save["mall_intro_pending"] = true
+		ui.creator(-1, _start_mall_intro, ui.title_screen)
+	elif G.save.get("mall_intro_pending", false) == true:
+		_start_mall_intro()
 	else:
 		ui.char_select(false)
+
+
+func _start_mall_intro() -> void:
+	ui.close()
+	go("mall")
+	mall.start_intro()
 
 
 func start_city() -> void:
@@ -243,10 +255,6 @@ func start_city() -> void:
 	city.px = clampf(city.px, 60.0, G.max_x())
 	city.pet_x = city.px - 70.0
 	go("city")
-	if not G.save.get("seenHelp", false):
-		G.save["seenHelp"] = true
-		G.save_game()
-		ui.help()
 
 
 func select_character(in_town: bool) -> void:
@@ -299,7 +307,7 @@ func open_place(b: Dictionary) -> void:
 		"studio":
 			TownStudio.collage(ui)
 		"daycare":
-			TownSocial.daycare(ui)
+			Daycare.new().open(ui)
 		"greenhouse":
 			TownOutdoors.greenhouse(ui)
 		"kite_meadow":

@@ -5,6 +5,7 @@ const CROPS := ["Flower", "Carrot", "Tomato"]
 const STAMPS := ["Star", "Flower", "Heart"]
 const NOTES := ["Drum", "Low note", "High note"]
 const MAX_NOTES := 12
+const DAYCARE_TOY_COUNT := 8
 const STORY := {
 	"mimi": {"title": "Flowers for Mimi", "item": "flowers", "clue": "Could you bring me the flowers by the window?",
 		"spots": ["Toy box", "Window", "Bookshelf"], "answer": 1, "thanks": "Mimi put the flowers in her favorite vase."},
@@ -22,7 +23,7 @@ static func fresh() -> Dictionary:
 	for i in 3:
 		plots.append({"crop": 0, "stage": 0})
 	return {"garden": plots, "harvested": [0, 0, 0], "greenhouse": plots.duplicate(true),
-		"greenhouse_harvested": [0, 0, 0], "stories": {}, "collage": [0, 0, 0, 0, 0, 0], "notes": []}
+		"greenhouse_harvested": [0, 0, 0], "stories": {}, "collage": [0, 0, 0, 0, 0, 0], "notes": [], "daycare": []}
 
 
 static func prepare(raw) -> Dictionary:
@@ -51,6 +52,15 @@ static func prepare(raw) -> Dictionary:
 		for id in STORY:
 			if stories.has(id):
 				result.stories[id] = _valid_int(stories[id], 0, 2)
+	var layout = raw.get("daycare")
+	if layout is Array and layout.size() == DAYCARE_TOY_COUNT:
+		for point in layout:
+			if not point is Array or point.size() != 2:
+				return result
+			for coordinate in point:
+				if typeof(coordinate) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(coordinate):
+					return result
+		result.daycare = layout.duplicate(true)
 	return result
 
 

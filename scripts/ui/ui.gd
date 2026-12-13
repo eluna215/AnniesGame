@@ -322,9 +322,9 @@ func _build_hud() -> void:
 	btn_l = _arrow(16, -1)
 	btn_r = _arrow(108, 1)
 	btn_jump = mk_btn("Jump", Color("#dff5ff"), Callable(), 22, Vector2(92, 64))
-	btn_jump.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	btn_jump.offset_left = 56
-	btn_jump.offset_right = 148
+	btn_jump.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	btn_jump.offset_left = -108
+	btn_jump.offset_right = -16
 	btn_jump.offset_top = -170
 	btn_jump.offset_bottom = -106
 	btn_jump.tooltip_text = "Jump (Up arrow)"

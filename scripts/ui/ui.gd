@@ -1694,6 +1694,7 @@ func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 			var id: String = L[0]
 			v.add_child(mk_btn("%s\n%s" % [L[1], L[2]], {"easy": GREEN, "medium": YELLOW, "hard": BLUE}[id], func(): _set_school(id, b), 20, Vector2(460, 72)))
 		v.add_child(mk_btn("🎨 Art Class  ·  paint, trace and dot to dot", Color.WHITE, func(): art_menu(), 19, Vector2(460, 50)))
+		v.add_child(mk_btn("🎹 Music Class", Color.WHITE, music_class, 19, Vector2(460, 50)))
 		return
 	var h = hbox(8)
 	v.add_child(h)
@@ -1712,6 +1713,16 @@ func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 	v.add_child(h2)
 	h2.add_child(mk_btn("🎨 Art Class", YELLOW, func(): art_menu(), 19, Vector2(226, 50)))
 	h2.add_child(mk_btn("✏️ Do homework", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 19, Vector2(226, 50)))
+	v.add_child(mk_btn("🎹 Music Class", Color.WHITE, music_class, 19, Vector2(460, 50)))
+
+
+func music_class() -> void:
+	var v = open("🎹 Music Class")
+	for lesson in G.PIANO:
+		var id: String = lesson[2]
+		v.add_child(mk_btn("%s  ·  %s" % [lesson[0], lesson[1]], GREEN if id == "piano_first" else BLUE,
+			game_intro.bind(id), 20, Vector2(460, 58)))
+	v.add_child(mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school"))))
 
 
 # ------------------------------------------------- art class and the scrapbook

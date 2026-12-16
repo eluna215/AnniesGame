@@ -10,6 +10,8 @@ const CLOCK_SPEED := 2.0
 
 
 static func make(id: String):
+	if id in ["piano_first", "piano_sharps"]:
+		return load("res://scripts/minigames/piano.gd").new(id)
 	# the newer games live in games_jobs.gd (loaded here, when first needed)
 	var extra = load("res://scripts/minigames/games_jobs.gd").make(id)
 	if extra != null:
@@ -96,6 +98,8 @@ class Game:
 	func move(_x: float, _y: float) -> void:
 		pass
 	func up() -> void:
+		pass
+	func key_down(_key: Key) -> void:
 		pass
 
 	func cx() -> float:

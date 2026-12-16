@@ -85,6 +85,8 @@ func _make(freq: float, dur: float, kind: String, vol: float) -> AudioStreamWAV:
 				v = 0.5 if ph < 0.5 else -0.5
 			"bell":
 				v = 0.78 * sin(TAU * ph) + 0.22 * sin(TAU * ph * 3.0) * (1.0 - t / dur)
+			"piano":
+				v = 0.76 * sin(TAU * ph) + (0.17 * sin(TAU * ph * 2.0) + 0.07 * sin(TAU * ph * 3.0)) * exp(-9.0 * t)
 			_:
 				v = sin(TAU * ph)
 		data.encode_s16(i * 2, int(clamp(v * env * vol, -1.0, 1.0) * 32000.0))
@@ -194,7 +196,9 @@ func _process(dt: float) -> void:
 	if lead > 0:
 		_play(midi(lead), 0.48 if pulse >= 0.30 else 0.32, song.voice, gain, true)
 	if step % 4 == 0:
-		_play(midi(song.bass[step / 4]), 0.60, "sine", gain, true)
+		var bass: int = song.bass[step / 4]
+		if bass > 0:
+			_play(midi(bass), 0.60, "sine", gain, true)
 	step = (step + 1) % song.lead.size()
 
 

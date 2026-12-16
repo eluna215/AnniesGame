@@ -151,6 +151,7 @@ const SONGS := {
 			74, 0, 0, 0, 69, 0, 0, 0,
 		],
 	},
+	"piano": {"pulse": 1.0, "voice": "sine", "bass": [0], "lead": [0]},
 	"dance": { # Soft Shoe, kept quiet under the notes players need to hear
 		"pulse": 0.22, "voice": "sine", "gain": 0.055, "bass": [45, 52, 50, 57, 43, 50, 48, 55, 45, 52, 41, 48, 50, 40, 45, 52],
 		"lead": [
@@ -178,6 +179,8 @@ static func song_for(scene: String, district: int, activity: String, night: bool
 				return "town_night"
 			return ["downtown", "uptown", "seaside", "home", "studio"][clampi(district - 1, 0, 4)]
 		"mini":
+			if activity in ["piano_first", "piano_sharps"]:
+				return "piano"
 			if activity.begins_with("p_"):
 				return "party"
 			if activity.begins_with("art_") or activity == "architect":

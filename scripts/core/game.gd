@@ -232,6 +232,8 @@ const BUG_REWARD := 20
 # Art class at school: [button label, what you do, mini game id]
 const ART := [["🖌️ Paint", "Paint anything you like", "art_paint"], ["✏️ Trace", "Go over a faint picture", "art_trace"],
 	["🔢 Dot to dot", "Join the numbered dots", "art_dots"]]
+const PIANO := [["First Melody", "Play the white keys at an easy pace", "piano_first"],
+	["Sharps and Flats", "Add black keys to a faster melody", "piano_sharps"]]
 const SCRAP_MAX := 50             # pages in the scrapbook at home
 const TINY_DOORS := {
 	"downtown": {"place": "library", "offset": -101.0, "name": "Sleepy Knock", "clue": "Where stories live", "color": Color("#567eab")},
@@ -557,6 +559,8 @@ func school_level() -> String:
 
 
 func is_school_game(id: String) -> bool:
+	if PIANO.any(func(lesson): return lesson[2] == id):
+		return true
 	for lv in SCHOOL:
 		for s in SCHOOL[lv]:
 			if s[2] == id:
@@ -570,7 +574,7 @@ func _catalog_scores() -> void:
 	for level in SCHOOL_LEVELS:
 		for activity in SCHOOL[level[0]]:
 			school.append(activity[2])
-	for activity in ART:
+	for activity in ART + PIANO:
 		school.append(activity[2])
 	var town := {}
 	for building in places:

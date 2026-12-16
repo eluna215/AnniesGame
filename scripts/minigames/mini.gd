@@ -118,6 +118,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and pressed:
 		var m = make_input_local(e).position
 		game.move(m.x, m.y)
+	elif e is InputEventKey and e.pressed and not e.echo:
+		game.key_down(e.keycode)
 
 
 func _draw() -> void:

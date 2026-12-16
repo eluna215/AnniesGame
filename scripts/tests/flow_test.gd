@@ -17,6 +17,10 @@ func run(arg: String) -> void:
 		await _flow_town_phase()
 		print("FLOW DONE")
 		main.quit_game(1 if failures > 0 else 0)
+	elif arg == "--flow=piano":
+		await _flow_piano()
+		print("FLOW DONE")
+		main.quit_game(1 if failures > 0 else 0)
 	elif arg == "--flow=features":
 		_demo_save()
 		await _flow_settings()
@@ -2151,6 +2155,49 @@ func _flow_mall_intro() -> void:
 	await _wait(0.25)
 	await _click("Play")
 	_check("a skipped tutorial stays skipped when continuing", main.ui._screen == "chars")
+
+
+func _flow_piano() -> void:
+	_demo_save()
+	main.start_city()
+	main.ui.place_menu(G.place("school"))
+	await _click("Music Class")
+	await _click("First Melody")
+	await _click("Start!")
+	if main.mini.gid != "piano_first":
+		_check("Music Class starts First Melody", false)
+		return
+	var piano = main.mini.game
+	piano.key_down(KEY_A)
+	_check("a piano key plays early without scoring", piano.score == 0 and piano.played_key == 0)
+	piano.t = piano.note_times[0]
+	piano.key_down(KEY_S)
+	_check("the wrong note cannot score", piano.score == 0)
+	var key := InputEventKey.new()
+	key.keycode = KEY_A
+	key.pressed = true
+	get_viewport().push_input(key, true)
+	_check("the A shortcut scores a timed middle C", piano.score == 1)
+	piano.t = piano.note_times.back() + 1.0
+	await _wait(0.15)
+	_check("a finished piano lesson records a school high score",
+		main.mini.done and G.save.game_scores.get("piano_first", {}).get("best", 0) == 1)
+	await _click("Done")
+
+	G.save.schoolLevel = "hard"
+	main.ui.place_menu(G.place("school"))
+	await _click("Music Class")
+	await _click("Sharps and Flats")
+	await _click("Start!")
+	if main.mini.gid != "piano_sharps":
+		_check("Music Class starts Sharps and Flats", false)
+		return
+	piano = main.mini.game
+	piano.t = piano.note_times[2]
+	piano.update(0.0)
+	var black_key: Vector2 = piano._key_rect(6).get_center()
+	await _click_at(main.mini.get_global_transform_with_canvas() * black_key)
+	_check("a tap on the raised black key scores F sharp", piano.played_key == 6 and piano.score == 1)
 
 
 func _flow_town_phase() -> void:

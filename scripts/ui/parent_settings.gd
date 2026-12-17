@@ -68,7 +68,7 @@ func screen(back: Callable) -> void:
 		G.save_game()
 		G.changed.emit()
 		screen(back))
-	for option in [["sound", "All audio"], ["music", "Background music"], ["effects", "Sound effects"]]:
+	for option in [["sound", "All audio"], ["music", "Background music"], ["effects", "Sound effects"], ["instruments", "Instruments"]]:
 		var key: String = option[0]
 		_add_toggle(toggles, option[1], G.save[key], func():
 			G.save[key] = not G.save[key]

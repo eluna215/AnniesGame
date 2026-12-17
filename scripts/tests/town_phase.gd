@@ -41,11 +41,39 @@ func _shops() -> void:
 	var mapped := true
 	for name in ["Bakery", "Grocery", "Salon", "Art and Music Studio", "Daycare"]:
 		mapped = mapped and _find_btn(main.ui.modal, name) != null
+	var previous_mode: String = G.save.play_mode
+	G.save.play_mode = "relaxed"
+	var before: float = main.city.px
+	var district: int = G.save.cityLevel
+	var coins: int = G.save.coins
+	main.ui.map_screen()
+	await _wait(0.15)
+	await _click("Peek inside")
+	await _click("Next stop")
+	_check("a Relaxed postcard tour leaves the street, coins and gates alone", main.ui._screen == "town_preview"
+		and main.city.px == before and G.save.cityLevel == district and G.save.coins == coins)
+	await _click("Back to map")
+	G.save.play_mode = previous_mode
+	main.ui.map_screen()
+	await _wait(0.15)
+	await _click("Walk here")
+	await _click("Bakery")
+	await _wait(0.55)
+	_check("Walk here gives the outside option", not G.modal and main.scene == "city" and absf(main.city.px - G.place("bakery").x) < 5.0)
+	main.ui.map_screen()
+	await _wait(0.15)
 	await _click("Bakery")
 	await _wait(0.65)
 	var bakery: Dictionary = G.place("bakery")
 	_check("new town interiors appear on the map and Bakery travel moves to its door", mapped and absf(main.city.px - bakery.x) < 5.0)
+	_check("choosing Bakery opens the counter directly", main.ui._screen == "town_bakery")
+	await _click("Back to street")
+	# A passerby can briefly be exactly in front of the player and the door.
+	var neighbor = main.city.npcs[0].a
+	var original: Vector2 = neighbor.position
+	neighbor.position.x = bakery.x
 	await _click_at(main.city.world.get_global_transform_with_canvas() * Vector2(bakery.x, G.GY - 90.0))
+	neighbor.position = original
 	await _wait(0.15)
 	_check("the street entrance opens the Bakery", main.ui._screen == "town_bakery")
 	await _click("Berry frosting")
@@ -55,6 +83,30 @@ func _shops() -> void:
 	_check("bakery cakes can be frosted, displayed, and boxed", _has_label("The customer has their cake"))
 	await _click("Back to street")
 	_check("leaving the Bakery returns to its street", not G.modal and main.scene == "city" and absf(main.city.px - bakery.x) < 5.0)
+	await _open_place("bakery")
+	await _click("Vanilla frosting")
+	await _click("Add berries")
+	await _click("Undo")
+	await _click("Add stars")
+	await _click("Put in display")
+	await _click("Take to Mimi")
+	G.load_game()
+	_check("a carried cake keeps its flavor and the chosen topping after reload", G.carried_prop(G.save.active) == "cake" and G.portable_item("cake").get("toppings") == ["Stars"])
+	var held: Dictionary = G.portable_item("cake").duplicate(true)
+	await _open_place("bakery")
+	await _click("Berry frosting")
+	await _click("Add berries")
+	await _click("Put in display")
+	await _click("Find my cake")
+	_check("another cake cannot replace the one already being carried", G.portable_item("cake") == held and G.modal)
+	await _open_place("house1", 0.65)
+	await _click("Give cake")
+	G.load_game()
+	_check("Mimi keeps one recipe and returns the player's hands free", G.portable_item("cake").is_empty() and G.save.mimi_cake.get("frosting") == "Vanilla" and G.save.mimi_cake.get("toppings") == ["Stars"])
+	main.ui.scrapbook()
+	await _wait(0.2)
+	await _click("Mimi’s cake")
+	_check("the scrapbook keeps Mimi's thank you note", _has_label("Thank you for the vanilla cake"))
 	await _open_place("grocery")
 	await _click("Take cart")
 	await _click("Add apple")
@@ -161,6 +213,18 @@ func _studio_and_daycare() -> void:
 	get_viewport().push_input(release, true)
 	await get_tree().process_frame
 	_check("dragging a block onto another stacks it", room.positions[0].is_equal_approx(room.positions[1] - Vector2(0, 36)))
+	press.position = room.get_global_transform_with_canvas() * room.positions[4]
+	get_viewport().push_input(press, true)
+	release.position = room.get_global_transform_with_canvas() * (room.positions[0] - Vector2(0, 36))
+	get_viewport().push_input(release, true)
+	await get_tree().process_frame
+	var train: Vector2 = room.positions[5]
+	var saved: Array = G.save.town_play.daycare.duplicate(true)
+	await _click_at(room.get_global_transform_with_canvas() * train)
+	await _wait(0.7)
+	_check("the toy train crosses the raised bridge", room._ride != null and room._train_at.y < room.positions[4].y)
+	await _wait(0.8)
+	_check("the ride keeps the saved playroom intact", room._ride == null and room.positions[5] == train and G.save.town_play.daycare == saved)
 	var start := InputEventScreenTouch.new()
 	start.index = 1
 	start.pressed = true
@@ -184,6 +248,8 @@ func _studio_and_daycare() -> void:
 	await _wait(0.2)
 	await _click("Tidy up")
 	_check("tidying clears the saved layout and puts toys back", G.save.town_play.daycare.is_empty() and room.positions[0].x == 170)
+	await _click("Undo tidy")
+	_check("undo tidy restores the saved tower and toy positions", room.positions[0].x == 226 and room.positions[7].x == 656 and G.save.town_play.daycare.size() == 8)
 
 
 func _neighbors() -> void:

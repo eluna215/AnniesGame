@@ -287,6 +287,8 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 	var seated: bool = o.get("seated", false)
 	var stride := sin(float(ph))
 	var sw := stride * 9.0
+	var jump: float = o.get("jump", 0.0)
+	var reach: float = o.get("reach", 0.0)
 	var bob := -stride * stride * 3.0 + (15.0 if seated else 0.0)
 	var skin = Color(c.skin)
 	var topc = Color(c.topColor)
@@ -305,7 +307,7 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 	var legc = botc if long_legs else skin
 	for i in [-1, 1]:
 		var lx = i * 12 + i * sw * 0.9
-		var lift := 0.0 if seated else maxf(0.0, i * stride) * 7.0
+		var lift := 0.0 if seated else maxf(0.0, i * stride) * 7.0 + jump * (10 if i == 1 else 5)
 		rr(ci, lx - 8, -22 if seated else -34 - lift * 0.4, 16, 18 if seated else 30 - lift * 0.6, 6, legc)
 		if long_legs and c.bottom == "jeans":
 			rr(ci, lx - 8, -17 - lift, 16, 6, 2, botc.lightened(0.45))
@@ -319,7 +321,7 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 
 	var b2 = base * Transform2D(0.0, Vector2(0, bob))
 	ci.draw_set_transform_matrix(b2)
-	var hy = -112.0
+	var hy = -112.0 + stride * 1.1 + jump * 1.8
 
 	# hair behind the head
 	match c.hair:
@@ -368,7 +370,7 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 
 	# arms
 	for i in [-1, 1]:
-		ci.draw_set_transform_matrix(b2 * Transform2D(-i * (0.12 + stride * 0.30), Vector2(i * 28, -76)))
+		ci.draw_set_transform_matrix(b2 * Transform2D(-i * (0.12 + stride * 0.30 + jump * 0.69 + reach * 1.6), Vector2(i * 28, -76)))
 		rr(ci, -7, 0, 14, 38, 7, skin)
 		rr(ci, -8, -2, 16, 32 if c.top == "hoodie" else 18, 7, topc)
 	ci.draw_set_transform_matrix(b2)
@@ -1381,6 +1383,25 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	rr(ci, b.x - 21, gy - 41, 42, 28, 2, trim.lightened(0.11))
 	circ(ci, b.x + 21, gy - 49, 4.5, Color("#ffda83"))
 	rr(ci, b.x - 45, gy, 90, 7, 3, ivory)
+	if b.id == "school":
+		rr(ci, b.x - 32, y - 62, 64, 58, 6, ivory)
+		polyf(ci, [b.x - 45, y - 59, b.x, y - 88, b.x + 45, y - 59], trim)
+		rr(ci, b.x - 19, y - 53, 38, 36, 14, trim)
+		dome(ci, b.x, y - 32, 12, Color("#ffe18a"))
+		rr(ci, b.x - 14, y - 34, 28, 7, 3, Color("#ffbd50"))
+		circ(ci, b.x, y - 24, 3, Color("#ffe18a"))
+	elif b.id == "library":
+		for side in [-1, 1]:
+			var edge: float = b.x + 71 * side
+			polyf(ci, [b.x, gy - 117, edge, gy - 133, edge, gy - 110, b.x, gy - 99], ivory)
+			line(ci, b.x, gy - 99, edge, gy - 110, Color("#447b7d"), 6)
+			line(ci, b.x + 12 * side, gy - 114, edge - 12 * side, gy - 123, trim, 2)
+	elif b.id == "bakery":
+		for j in range(-3, 4):
+			circ(ci, b.x + 21 * j, gy - 112, 11, Color("#fff0de") if j % 2 else Color("#ec7993"))
+		rr(ci, b.x - 71, gy - 132, 142, 22, 8, Color("#fff0de"))
+		for j in [-1, 0, 1]:
+			circ(ci, b.x + 33 * j, gy - 133, 8, Color("#ce4867"))
 	sign_board(ci, b.x, y - (16 if d.roof == "tri" else 1), ("🔒 " if locked else b.icon + " ") + b.name)
 
 

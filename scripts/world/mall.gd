@@ -139,8 +139,7 @@ func open_spot(s: Dictionary) -> void:
 func _process(dt: float) -> void:
 	t += dt
 	var vs = get_viewport_rect().size
-	vw = vs.x
-	position.y = vs.y - 540.0
+	vw = G.frame_world(self, vs)
 
 	var dir = 0
 	if not G.modal:

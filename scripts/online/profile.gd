@@ -35,6 +35,19 @@ var _sent := 0
 var _revision := ""
 var _base_local := ""
 var conflict := {}
+var confirmed_at := ""
+
+
+func sync_status() -> String:
+	if who.is_empty():
+		return "Device only"
+	if not conflict.is_empty():
+		return "Compare device and cloud copies"
+	if dirty or busy:
+		return "Sync pending"
+	if confirmed_at.is_empty():
+		return "Waiting for the server"
+	return "Synced · " + confirmed_at
 
 
 func _ready() -> void:
@@ -147,6 +160,7 @@ func _finish_sign_out() -> void:
 	dirty = false
 	switching = false
 	_revision = ""
+	confirmed_at = ""
 	_base_local = ""
 	_remember()
 	G.changed.emit()
@@ -231,6 +245,8 @@ func _done(result: int, code: int, _headers: PackedStringArray, body: PackedByte
 			if _edits == _sent:
 				dirty = false
 			_remember()
+	if who != "" and not dirty and conflict.is_empty() and _revision.length() == 64 and msg == "":
+		confirmed_at = Time.get_datetime_string_from_system(false, true).left(16)
 	if switching:
 		if dirty:
 			push()
@@ -262,6 +278,7 @@ func disconnect_for_offline() -> void:
 	dirty = false
 	conflict = {}
 	_revision = ""
+	confirmed_at = ""
 	_base_local = ""
 	if had_profile:
 		_remember()

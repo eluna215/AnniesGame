@@ -2,6 +2,7 @@ extends Control
 ## A free-play room. Dropped toys settle on the floor or on the toys below them.
 
 const Art = preload("res://scripts/draw/art.gd")
+const PortableProp = preload("res://scripts/world/portable_prop.gd")
 const ROOM := Vector2(748, 332)
 const FLOOR_Y := 302.0
 const TOYS := [
@@ -10,12 +11,17 @@ const TOYS := [
 	{"x": 282.0, "size": Vector2(44, 36), "color": Color("#7dc598"), "mark": "B"},
 	{"x": 338.0, "size": Vector2(44, 36), "color": Color("#83bef2"), "mark": "flower"},
 	{"x": 410.0, "size": Vector2(76, 26), "color": Color("#ba9de4"), "mark": ""},
-	{"x": 533.0, "size": Vector2(59, 34), "icon": "🚂"},
-	{"x": 606.0, "size": Vector2(47, 42), "icon": "🧸"},
-	{"x": 676.0, "size": Vector2(36, 36), "icon": "⚽"},
+	{"x": 533.0, "size": Vector2(59, 34), "toy": "train"},
+	{"x": 606.0, "size": Vector2(47, 42), "toy": "teddy"},
+	{"x": 676.0, "size": Vector2(36, 36), "toy": "ball"},
 ]
 
 var positions: Array[Vector2] = []
+var _previous: Array[Vector2] = []
+var _tidy_button: Button
+var _ride: Tween
+var _train_at := Vector2.ZERO
+var _ui
 var _held := -1
 var _finger := -1
 var _grab_offset := Vector2.ZERO
@@ -26,9 +32,10 @@ func open(ui) -> void:
 	name = "DaycarePlayroom"
 	custom_minimum_size = ROOM
 	clip_contents = true
-	var tidy: Button = ui.mk_btn("Tidy up", Color("#e8e3f3"), _tidy, 16)
-	var body: VBoxContainer = ui.open("Daycare", true, Vector2.ZERO, "town_daycare", tidy)
-	body.add_child(ui.mk_lbl("Drag the toys. Drop a block on top of another to stack it.", 18))
+	_ui = ui
+	_tidy_button = ui.mk_btn("Tidy up", Color("#e8e3f3"), _tidy, 16)
+	var body: VBoxContainer = ui.open("Daycare", true, Vector2.ZERO, "town_daycare", _tidy_button)
+	body.add_child(ui.mk_lbl("Stack the blocks. Lift the purple bridge, then tap the train!", 18))
 	body.add_child(self)
 	var back: Button = ui.mk_btn("Back to street", Color.WHITE, ui.close, 16)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -50,9 +57,58 @@ func _reset_positions() -> void:
 
 
 func _tidy() -> void:
-	_reset_positions()
-	G.save.town_play.daycare = []
+	_stop_ride()
+	_cancel_drag()
+	if _previous.is_empty():
+		_previous.assign(positions)
+		_reset_positions()
+		G.save.town_play.daycare = []
+		G.save_game()
+		_tidy_button.text = "Undo tidy"
+	else:
+		positions.assign(_previous)
+		_save_layout()
+		queue_redraw()
+
+
+func _save_layout() -> void:
+	_previous.clear()
+	_tidy_button.text = "Tidy up"
+	var layout := []
+	for point in positions:
+		layout.append([point.x, point.y])
+	G.save.town_play.daycare = layout
 	G.save_game()
+
+
+func _stop_ride() -> void:
+	if _ride != null:
+		_ride.kill()
+		_ride = null
+		queue_redraw()
+
+
+func _ride_bridge() -> void:
+	var bridge := positions[4]
+	if bridge.y + 13 >= FLOOR_Y or bridge.y < 49.0:
+		return
+	Snd.sfx("good")
+	if _ui.reduced_motion():
+		return
+	var start := positions[5]
+	var top := bridge - Vector2(0, 30)
+	_ride = create_tween()
+	_ride.tween_method(func(p: float):
+		if p < 0.25:
+			_train_at = start.lerp(top - Vector2(19, 0), p * 4)
+		elif p <= 0.75:
+			_train_at = top + Vector2(76 * (p - 0.5), -absf(sin(p * 32)) * 2)
+		else:
+			_train_at = (top + Vector2(19, 0)).lerp(start, (p - 0.75) * 4)
+		queue_redraw(), 0.0, 1.0, 1.4)
+	_ride.tween_callback(func():
+		_ride = null
+		queue_redraw())
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -97,6 +153,7 @@ func _cancel_drag() -> void:
 
 
 func _pick_up(at: Vector2, finger: int) -> void:
+	_stop_ride()
 	# Prefer the exact toy under the pointer, then allow a little extra room for touch.
 	for padding in [0.0, 6.0]:
 		for i in TOYS.size():
@@ -126,12 +183,10 @@ func _drop(at: Vector2) -> void:
 	if not positions[_held].is_equal_approx(_held_at):
 		positions[_held] = _held_at
 		_settle(_held)
-		var layout := []
-		for point in positions:
-			layout.append([point.x, point.y])
-		G.save.town_play.daycare = layout
-		G.save_game()
+		_save_layout()
 		Snd.sfx("pop")
+	elif _held == 5:
+		_ride_bridge()
 	_cancel_drag()
 
 
@@ -171,8 +226,10 @@ func _draw() -> void:
 	Art.draw_char(self, G.me(), Art.xf(61, FLOOR_Y, 0.74))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	for i in TOYS.size():
-		if i != _held:
+		if i != _held and not (i == 5 and _ride != null):
 			_draw_toy(i, positions[i], false)
+	if _ride != null:
+		_draw_toy(5, _train_at, false)
 	if _held != -1:
 		_draw_toy(_held, _held_at, true)
 
@@ -182,8 +239,24 @@ func _draw_toy(i: int, at: Vector2, held: bool) -> void:
 	var bounds := Rect2(at - toy.size * 0.5, toy.size)
 	if held:
 		Art.rr(self, bounds.position.x - 4, bounds.position.y - 4, bounds.size.x + 8, bounds.size.y + 8, 10, Color("#fffdf0"))
-	if toy.has("icon"):
-		Art.txt(self, toy.icon, at.x, at.y, int(toy.size.y - 1), Color.WHITE)
+	Art.ell(self, at.x, bounds.end.y, bounds.size.x * 0.46, 4, Color(0.25, 0.15, 0.3, 0.16))
+	if toy.has("toy"):
+		if toy.toy == "ball":
+			Art.circ(self, at.x, at.y, 18, Color("#bb3f61"))
+			Art.circ(self, at.x, at.y - 2, 16, Color("#fc7981"))
+			Art.star(self, at.x, at.y, 10, Color("#fff1bd"))
+			Art.ell(self, at.x - 7, at.y - 10, 4, 2, Color.WHITE)
+		elif toy.toy == "train":
+			Art.rr(self, at.x - 28, at.y - 3, 56, 14, 5, Color("#347bbb"))
+			Art.rr(self, at.x - 25, at.y - 15, 22, 21, 3, Color("#ef6865"))
+			Art.rr(self, at.x - 21, at.y - 12, 13, 9, 2, Color("#e4f6ff"))
+			Art.rr(self, at.x + 12, at.y - 12, 9, 12, 2, Color("#347bbb"))
+			Art.rr(self, at.x + 9, at.y - 14, 15, 5, 2, Color("#ffcb60"))
+			for offset in [-17, 0, 17]:
+				Art.circ(self, at.x + offset, at.y + 11, 6, Art.DARK)
+				Art.circ(self, at.x + offset, at.y + 11, 3, Color("#ffe487"))
+		else:
+			PortableProp.draw_teddy(self, at, "")
 		return
 	var color: Color = toy.color
 	Art.rr(self, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y, 6, color.darkened(0.23))

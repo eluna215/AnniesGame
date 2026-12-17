@@ -31,6 +31,7 @@ var song_time := 0.0
 var played_key := -1
 var flash_until := 0.0
 var feedback := ""
+var shortcuts := not DisplayServer.is_touchscreen_available()
 
 
 func _init(id: String) -> void:
@@ -38,7 +39,7 @@ func _init(id: String) -> void:
 	var song_id := id.trim_suffix(G.PIANO_EASY_SUFFIX)
 	var song: Dictionary = G.PIANO[song_id]
 	title = song.title + " · Easy" if wait_for_key else song.title
-	how = "Play each matching piano key when its note reaches the gold line. Tap the keys or use the small letter shortcuts."
+	how = "Play each matching piano key when its note reaches the gold line. Tap a key or use a keyboard."
 	if song_id == "piano_sharps":
 		how += "\nF# and Gb are two names for the same black key."
 	else:
@@ -89,6 +90,7 @@ func _key_rect(note: int) -> Rect2:
 
 
 func down(x: float, y: float) -> void:
+	shortcuts = false
 	# The raised black keys sit on top of the white keys.
 	var point := Vector2(x, y)
 	for note in BLACK_KEYS + WHITE_KEYS:
@@ -99,6 +101,7 @@ func down(x: float, y: float) -> void:
 
 func key_down(key: Key) -> void:
 	var note := KEY_CODES.find(key)
+	shortcuts = true
 	if note >= 0:
 		_play(note)
 
@@ -169,6 +172,10 @@ func _draw_key(ci: CanvasItem, note: int, waiting: bool) -> void:
 	var chip_width := minf(52.0, rect.size.x - 4.0)
 	Art.rr(ci, center - chip_width * 0.5, label_y - 12.0, chip_width, 24.0, 7, COLORS[note])
 	Art.txt(ci, NOTES[note], center, label_y, 16, INK)
-	if black:
+	if waiting and not shortcuts:
+		Art.polyf(ci, [center - 9, label_y + 17, center + 9, label_y + 17, center, label_y + 26], text_color)
+	if not shortcuts:
+		return
+	if black and not waiting:
 		Art.txt(ci, FLATS[note], center, label_y + 23.0, 15, text_color)
 	Art.txt(ci, LETTERS[note], center, rect.end.y - 14.0, 15, text_color)

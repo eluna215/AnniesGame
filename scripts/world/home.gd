@@ -1,6 +1,7 @@
 extends Node2D
 ## Inside the player's home: walk around, decorate, play with the pet, sleep.
 
+const ArtGames = preload("res://scripts/minigames/games_art.gd")
 const Art = preload("res://scripts/draw/art.gd")
 const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
@@ -41,6 +42,8 @@ var _curtain_slide := 0.0
 var _bird_hop := 0.0
 var _lamp_on := false
 var _toy_held := false
+var _roll: Tween
+var _toy_start_x := 0.0
 var _toy_offset := Vector2.ZERO
 var _chase_time := 0.0
 var _visiting_pet := false
@@ -185,19 +188,79 @@ func refresh_player() -> void:
 
 func _actions() -> void:
 	if visit != null:
-		main.ui.set_actions("visit", [
+		var actions := []
+		if _has_delivery():
+			actions.append(["Give cake", _deliver_cake])
+		actions.append_array([
 			["👋 Say hi", func(): talk_host()],
 			["Story", func(): _open_neighbor_story()],
 			["🚪 Town", func(): main.leave_home()],
 		])
+		main.ui.set_actions("visit_cake" if _has_delivery() else "visit", actions)
 		return
-	main.ui.set_actions("home", [
+	var home_actions := [
 		["🍳 Kitchen", func(): main.open_kitchen()],
 		["🔨 Decorate", func(): set_edit(true)],
 		["📒 Scrapbook", func(): main.ui.scrapbook()],
 		["🛏️ Sleep", func(): main.sleep()],
 		["🚪 Town", func(): main.leave_home()],
-	])
+	]
+	if not G.my_pet().is_empty():
+		home_actions.insert(1, ["Pet care", _pet_menu])
+	main.ui.set_actions("home_pet" if home_actions.size() == 6 else "home", home_actions)
+
+
+func _pet_menu() -> void:
+	if G.my_pet().is_empty() or fetch.active():
+		return
+	var ui = main.ui
+	var body = ui.open("Pet care")
+	if _pet_is_resting():
+		body.add_child(ui.mk_btn("Wake pet", ui.YELLOW, func():
+			ui.close()
+			_tap_pet_bed(_pet_bed_button(_pet_bed_x()).get_center())))
+		return
+	var play = ui.hbox(10)
+	body.add_child(play)
+	play.add_child(ui.mk_btn("Groom pet", ui.GREEN, func():
+		ui.close()
+		main.open_pet_grooming(), 20, Vector2(144, 56)))
+	play.add_child(ui.mk_btn("Fetch", ui.YELLOW, func():
+		ui.close()
+		_start_fetch(), 20, Vector2(144, 56)))
+	var bowls = ui.hbox(10)
+	body.add_child(bowls)
+	for water in [false, true]:
+		var full: bool = G.save.pet_water_full if water else G.save.pet_bowl_full
+		var text := ("Water full" if full else "Fill water") if water else ("Bowl full" if full else "Fill bowl")
+		var button = ui.mk_btn(text, ui.BLUE, func():
+			ui.close()
+			_tap_bowl(_bowl_center(water), water), 20, Vector2(144, 56))
+		button.disabled = full
+		bowls.add_child(button)
+
+
+func _has_delivery() -> bool:
+	return place_id == "house1" and G.carried_prop(G.save.active) == "cake"
+
+
+func _deliver_cake() -> void:
+	if not _has_delivery():
+		return
+	var cake := G.portable_item("cake")
+	var previous: Dictionary = G.save.mimi_cake
+	G.save.mimi_cake = PortableProp.recipe(cake)
+	G.save.extra_props.erase("cake")
+	if not G.save_game():
+		G.save.extra_props.cake = cake
+		G.save.mimi_cake = previous
+		return
+	_actions()
+	room.queue_redraw()
+	host.offer_gift()
+	host_say = "Thank you! I love %s cake!" % cake.frosting.to_lower()
+	host_say_t = 3.5
+	Snd.sfx("good")
 
 
 func talk_host() -> void:
@@ -273,8 +336,7 @@ func _changed() -> void:
 func _process(dt: float) -> void:
 	t += dt
 	var vs = get_viewport_rect().size
-	vw = vs.x
-	position.y = vs.y - 540.0
+	vw = G.frame_world(self, vs)
 	var rw = room_w()
 	if G.modal and (_toy_held or _chase_time > 0.0 or _pounce_elapsed >= 0.0):
 		_stop_toy()
@@ -303,6 +365,8 @@ func _process(dt: float) -> void:
 		var destination = target if target != null else px + dir * step
 		px = clampf(move_toward(px, destination, step), 70.0, rw - 50.0)
 		face = dir
+		if previous_x != px and player.jump_height == 0:
+			Snd.footstep(true)
 		walk = walk + absf(px - previous_x) / 27.0 if px != previous_x else 0.0
 	else:
 		walk = 0.0
@@ -373,7 +437,15 @@ func _input(e: InputEvent) -> void:
 		elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
 			_move_toy(world.make_input_local(e).position)
 			_toy_held = false
-			_chase_time = absf(_toy.position.x - pet_x) / PET_CHASE_SPEED + 0.4
+			if absf(_toy.position.x - _toy_start_x) < 5.0 and not main.ui.reduced_motion():
+				var dir := -1.0 if _toy.position.x > cam + vw * 0.5 else 1.0
+				var x := _toy.position.x
+				var end := clampf(x + dir * 130, 175, room_w() - 35)
+				_roll = _toy.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				_roll.tween_method(func(value: float):
+					_toy.rotation += (value - _toy.position.x) / 25.0
+					_toy.position.x = value, x, end, 0.32)
+			_chase_time = absf(_toy.position.x - pet_x) / PET_CHASE_SPEED + 1.0
 			get_viewport().set_input_as_handled()
 	if drag != null and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
 		_finish_drag()
@@ -405,7 +477,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			if edit:
 				var items = G.save.home.items
 				for i in range(items.size() - 1, -1, -1):
-					if abs(m.x - items[i].x) < G.FURN[items[i].id].w * 0.5:
+					if abs(m.x - _furn_x(items[i])) < G.FURN[items[i].id].w * 0.5:
 						drag = items[i]
 						break
 			else:
@@ -447,12 +519,6 @@ func tap(wx: float, y: float) -> void:
 			if y >= FY - 40.0:
 				_throw_fetch_ball(wx)
 			return
-	elif _can_play_with_pet() and _fetch_button_rect().has_point(point):
-		_start_fetch()
-		return
-	if not fetch.active() and _can_play_with_pet() and _brush_button_rect().has_point(point):
-		main.open_pet_grooming()
-		return
 	if visit == null and not edit:
 		var props := G.portable_props()
 		props.reverse()
@@ -473,7 +539,10 @@ func tap(wx: float, y: float) -> void:
 		leaving = true
 		return
 	if visit != null and abs(wx - host_x) < 45.0 and y > FY - 130.0:
-		talk_host()
+		if _has_delivery():
+			_deliver_cake()
+		else:
+			talk_host()
 		return
 	if pet.visible and (visit != null or _visiting_pet) and abs(wx - pet_x) < 45.0 and y > FY - 70.0:
 		heart_t = 1.2
@@ -486,6 +555,7 @@ func tap(wx: float, y: float) -> void:
 		G.need_add("fun", 3.0)
 		G.save_game()
 		Snd.sfx("good")
+		_pet_menu()
 		return
 	target = clamp(wx, 70.0, room_w() - 50.0)
 	leaving = false
@@ -494,6 +564,9 @@ func tap(wx: float, y: float) -> void:
 func _tap_plaything(point: Vector2) -> bool:
 	if visit != null:
 		return false
+	if Rect2(390, 111, 92, 92).has_point(point) and G.save.framed_art.has(G.save.home.type):
+		main.ui.scrapbook(G.save.framed_art[G.save.home.type])
+		return true
 	if CURTAIN_RECT.has_point(point):
 		if _curtain_open and _curtain_slide > 0.85 and point.distance_squared_to(BIRD_POS) <= 30.0 * 30.0:
 			_chirp_bird()
@@ -508,6 +581,7 @@ func _tap_plaything(point: Vector2) -> bool:
 		return true
 	if point.distance_squared_to(_toy.position) <= 32.0 * 32.0:
 		_stop_toy()
+		_toy_start_x = _toy.position.x
 		_toy_held = true
 		_toy_offset = _toy.position - point
 		target = null
@@ -519,6 +593,11 @@ func _tap_plaything(point: Vector2) -> bool:
 		_squish_cushion()
 		return true
 	for item in G.save.home.items:
+		if item.id == "bed" and Rect2(item.x - 80, FY - 76, 156, 65).has_point(point):
+			main.ui.confirm("Sleep until morning?", "Sleep", func():
+				main.ui.close()
+				main.sleep())
+			return true
 		if item.id == "lamp" and Rect2(item.x - 30.0, FY - 158.0, 60.0, 162.0).has_point(point):
 			_lamp_on = not _lamp_on
 			room.queue_redraw()
@@ -552,6 +631,9 @@ func _move_toy(point: Vector2) -> void:
 
 
 func _stop_toy() -> void:
+	if _roll != null:
+		_roll.kill()
+		_roll = null
 	_toy_held = false
 	_chase_time = 0.0
 	_pounce_elapsed = -1.0
@@ -568,7 +650,7 @@ func _update_toy_chase(dt: float) -> void:
 	pet.pose(0.0 if near else pet_walk, signf(dx) if absf(dx) > 1.0 else pet.face)
 	if not _toy_held:
 		_chase_time = maxf(0.0, _chase_time - dt)
-		if near:
+		if near and (_roll == null or not _roll.is_running()):
 			_chase_time = 0.0
 			if main.ui.reduced_motion():
 				_finish_pounce()
@@ -598,6 +680,7 @@ func _finish_pounce() -> void:
 	_pounce_elapsed = -1.0
 	pet.scale = Vector2.ONE
 	pet_target = pet_x
+	pet.pose(0.0, signf(px - pet_x) if absf(px - pet_x) > 1.0 else pet.face)
 	pet_wait = 1.4
 	heart_t = 0.8
 	Snd.tone(540, 0.11, "sine", 0.14)
@@ -628,7 +711,10 @@ func _set_curtain_slide(value: float) -> void:
 
 
 func _chirp_bird() -> void:
-	Snd.tone(1480, 0.12, "sine", 0.115)
+	if G.has_town_sticker("shell_song"):
+		Snd.sfx("shell_song")
+	else:
+		Snd.tone(1480, 0.12, "sine", 0.115)
 	if main.ui.reduced_motion():
 		return
 	if _bird_tween != null:
@@ -673,6 +759,9 @@ func _spin_pinwheel() -> void:
 func _draw_curtain(ci: CanvasItem) -> void:
 	var bird := BIRD_POS - Vector2(0.0, _bird_hop)
 	if _curtain_slide > 0.0:
+		var light := Color(1.0, 0.95, 0.69, G.daylight() * _curtain_slide * 0.18)
+		Art.polyf(ci, [253, 204, 345, 204, 515, FY + 10, 341, FY + 10], light)
+		Art.ell(ci, 428, FY + 10, 87, 12, light)
 		Art.ell(ci, BIRD_POS.x, 210, 21 - _bird_hop * 0.4, 3, Color(0.35, 0.27, 0.24, 0.18))
 		Art.line(ci, bird.x - 6, bird.y + 10, bird.x - 7, bird.y + 16, Color("#a95637"), 2)
 		Art.line(ci, bird.x + 2, bird.y + 10, bird.x + 3, bird.y + 16, Color("#a95637"), 2)
@@ -691,12 +780,20 @@ func _draw_curtain(ci: CanvasItem) -> void:
 	var width := lerpf(63.0, 19.0, _curtain_slide)
 	Art.rr(ci, 226, 87, 148, 9, 4, Color("#8d584f"))
 	Art.line(ci, 231, 89, 369, 89, Color("#bb8b71"), 1.4)
-	for x in [237.0, 363.0 - width]:
-		Art.rr(ci, x, 92, width, 128, 7, Color("#b5526d"))
-		Art.rr(ci, x + 2, 94, width - 4, 122, 6, Color("#df829b"))
+	var lag := 6.0 * sin(PI * _curtain_slide) if not G.reduced_motion() else 0.0
+	for side: int in [-1, 1]:
+		var x := 300.0 + side * 63
+		var inner := x - side * width
+		var tie := inner + side * width * 0.34 * _curtain_slide
+		var hem := inner - side * lag
+		Art.polyf(ci, [x, 92, inner, 92, tie, 190, hem, 219, x, 219], Color("#b5526d"))
+		Art.polyf(ci, [x - side * 2, 94, inner + side * 2, 94, tie + side * 2, 190, hem + side * 2, 215, x - side * 2, 215], Color("#df829b"))
 		for fold in [0.3, 0.7]:
-			Art.rr(ci, x + width * fold - 2, 99, 4, 111, 2, Color("#f2a6b7"))
-		Art.rr(ci, x + 2, 190, width - 4, 7, 4, Color("#ffdb9a"))
+			var mid := lerpf(x, tie, fold)
+			Art.line(ci, lerpf(x, inner, fold), 98, mid, 190, Color("#f2a6b7"), 3)
+			Art.line(ci, mid, 190, lerpf(x, hem, fold), 212, Color("#f2a6b7"), 3)
+		Art.rr(ci, minf(x, tie), 187, absf(x - tie), 7, 3, Color("#ffdb9a"))
+		Art.circ(ci, tie, 191, 4, Color("#ffbd68"))
 
 
 func _draw_chime(ci: CanvasItem) -> void:
@@ -740,6 +837,21 @@ func _draw_toy(ci: CanvasItem) -> void:
 	Art.star(ci, 1, 1, 12, Color("#e1ac5d"))
 	Art.star(ci, 1, -1, 11, Color("#fff1ab"))
 	Art.ell(ci, -10, -13, 5, 3, Color("#bdf0dc"))
+
+
+# Keep imported wall decorations clear of windows without rewriting saved positions.
+func _furn_x(item: Dictionary) -> float:
+	var x := float(item.x)
+	if item.id in ["picture", "clock"]:
+		var window := 300.0 + roundf((x - 300.0) / 440.0) * 440.0
+		var gap := 75.0 + float(G.FURN[item.id].w) * 0.5
+		if window >= 300 and window < room_w() - 110 and absf(x - window) < gap:
+			if x < window and window - gap > 195.0 or window + gap > room_w() - 65.0:
+				return window - gap
+			x = window + gap
+		if visit == null and G.save.framed_art.has(G.save.home.type) and x > 350 and x < 530:
+			return 543.0
+	return x
 
 
 func _draw_room(ci: CanvasItem) -> void:
@@ -808,9 +920,16 @@ func _draw_room(ci: CanvasItem) -> void:
 		Art.rr(ci, panel_x, FY - 57, 27, 46, 3, Color("#8d6748"))
 		Art.rr(ci, panel_x + 3, FY - 54, 21, 40, 2, Color("#b88c65"))
 	Art.circ(ci, 118, FY - 70, 5, Color("#ffd93d"))
-	Art.sign_board(ci, 90, FY - 226, "🚪 Town", 15)
+	Art.circ(ci, 90, FY - 145, 20, Color("#fff4d6"))
+	Art.polyf(ci, [76, FY - 145, 89, FY - 157, 89, FY - 149, 103, FY - 149, 103, FY - 141, 89, FY - 141, 89, FY - 133], Color("#825537"))
 	if visit == null:
 		Art.sign_board(ci, 151, 34, G.HOMES[G.save.home.type].name, 17)
+	if visit == null and G.save.framed_art.has(G.save.home.type):
+		var index: int = G.save.framed_art[G.save.home.type]
+		if index >= 0 and index < G.scrap().size():
+			Art.rr(ci, 390, 111, 92, 92, 6, Color("#aa6b55"))
+			Art.rr(ci, 394, 115, 84, 84, 4, Color("#fff1cd"))
+			ArtGames.Easel.draw_page(ci, G.scrap()[index], 400, 121, 72, Color("#fff1cd"))
 	if _lamp_on and visit == null:
 		for it in hm.items:
 			if it.id == "lamp":
@@ -821,13 +940,18 @@ func _draw_room(ci: CanvasItem) -> void:
 	for layer in 3:
 		for it in hm.items:
 			if G.FURN[it.id].layer == layer:
-				Art.draw_furn(ci, it.id, Art.xf(it.x, FY + (10 if layer == 0 else 0)), _lamp_on and visit == null)
+				Art.draw_furn(ci, it.id, Art.xf(_furn_x(it), FY + (10 if layer == 0 else 0)), _lamp_on and visit == null)
+
+	if place_id == "house1" and not G.save.mimi_cake.is_empty():
+		Art.rr(ci, 560, FY - 255, 86, 70, 7, Color("#b46168"))
+		Art.rr(ci, 565, FY - 250, 76, 60, 4, Color("#fff5de"))
+		PortableProp.draw_cake(ci, Vector2(603, FY - 220), G.save.mimi_cake)
 
 
 func _draw_over(ci: CanvasItem) -> void:
 	var resting := _pet_is_resting()
 	if resting or (visit == null and not G.save.home_play.rooms.living.light):
-		ci.draw_rect(Rect2(cam, -position.y, vw, get_viewport_rect().size.y), Color(0.13, 0.11, 0.3, 0.17))
+		ci.draw_rect(Rect2(cam, -position.y / scale.y, vw, get_viewport_rect().size.y / scale.y), Color(0.13, 0.11, 0.3, 0.17))
 	if resting and pet.asleep:
 		Art.txt(ci, "Zzz", pet_x + 33.0, FY - 72.0, 18, Color("#554989"))
 	if visit == null and not edit and not G.modal and not fetch.active():
@@ -839,16 +963,11 @@ func _draw_over(ci: CanvasItem) -> void:
 		var bed := _pet_bed_button(bed_x)
 		Art.button(ci, {"x": bed.position.x, "y": bed.position.y, "w": bed.size.x, "h": bed.size.y},
 			Color("#eee4ff"), "Wake pet" if resting else "Pet bedtime", 16)
-	if _can_play_with_pet() and not fetch.active():
-		var brush = _brush_button_rect()
-		Art.button(ci, {"x": brush.position.x, "y": brush.position.y, "w": brush.size.x, "h": brush.size.y},
-			Color("#fff5d6"), "Groom pet", 16)
-		var play = _fetch_button_rect()
-		Art.button(ci, {"x": play.position.x, "y": play.position.y, "w": play.size.x, "h": play.size.y},
-			Color("#def7ee"), "Fetch", 16)
 	if visit == null and pet.visible:
-		PetBowl.draw(ci, _bowl_center(), G.save.pet_bowl_full, _can_use_bowl() and not G.save.pet_bowl_full)
-		PetBowl.draw(ci, _bowl_center(true), G.save.pet_water_full, _can_use_bowl() and not G.save.pet_water_full, true)
+		PetBowl.draw(ci, _bowl_center(), G.save.pet_bowl_full)
+		PetBowl.draw(ci, _bowl_center(true), G.save.pet_water_full, true)
+	if visit != null and G.carried_prop(G.save.active) == "cake":
+		PortableProp.draw_cake(ci, _prop_spot("cake"), G.portable_item("cake"))
 	if visit == null and not edit:
 		for id in G.portable_props():
 			var spot = _prop_spot(id)
@@ -858,7 +977,7 @@ func _draw_over(ci: CanvasItem) -> void:
 	if edit:
 		for it in G.save.home.items:
 			var y = FY - 20.0 + sin(t * 4.0 + it.x) * 3.0
-			Art.circ(ci, it.x, y, 17, Color("#ffd93d"))
+			Art.circ(ci, _furn_x(it), y, 17, Color("#ffd93d"))
 			Art.txt(ci, "↔", it.x, y - 1, 20, Color("#444455"))
 	var low = G.low_need()
 	if low != "" and not edit:
@@ -933,17 +1052,6 @@ func _throw_fetch_ball(wx: float) -> void:
 
 func _can_play_with_pet() -> bool:
 	return visit == null and pet.visible and not edit and not G.modal and not _pet_is_resting()
-
-
-func _brush_button_rect() -> Rect2:
-	return Rect2(pet_x - 53.0, FY - 124.0, 106.0, 44.0)
-
-
-func _fetch_button_rect() -> Rect2:
-	var x := pet_x + 60.0
-	if x + 88.0 > cam + vw - 12.0:
-		x = pet_x - 148.0
-	return Rect2(clampf(x, cam + 12.0, cam + vw - 100.0), FY - 124.0, 88.0, 44.0)
 
 
 func _cancel_fetch_rect() -> Rect2:
@@ -1044,7 +1152,7 @@ func _tap_pet_bed(point: Vector2) -> bool:
 
 
 func _rooms_button() -> Rect2:
-	return Rect2(152.0, FY - 244.0, 108.0, 44.0)
+	return Rect2(66.0, FY - 244.0, 108.0, 44.0)
 
 
 func _open_rooms() -> bool:
@@ -1057,8 +1165,7 @@ func _open_rooms() -> bool:
 
 
 func _tap_bowl(point: Vector2, water: bool) -> bool:
-	var full: bool = G.save.pet_water_full if water else G.save.pet_bowl_full
-	if not PetBowl.hit(point, _bowl_center(water), not full):
+	if not PetBowl.hit(point, _bowl_center(water)):
 		return false
 	if G.fill_pet_bowl(water):
 		heart_t = 0.0

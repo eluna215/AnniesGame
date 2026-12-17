@@ -22,7 +22,7 @@ func play(origin: Vector2, amount: int, giver: String, reduced: bool) -> void:
 	giver_name = giver
 	_reduced = reduced
 	var viewport_size := get_viewport_rect().size
-	_start = (origin - Vector2(0, 83)).clamp(Vector2(78, 145), viewport_size - Vector2(78, 75))
+	_start = origin.clamp(Vector2(78, 145), viewport_size - Vector2(78, 75))
 	var side := 1.0 if origin.x < viewport_size.x * 0.52 else -1.0
 	_end = (_start + Vector2(side * 102, -114)).clamp(Vector2(108, 162), viewport_size - Vector2(108, 120))
 	if _reduced:

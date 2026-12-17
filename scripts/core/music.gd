@@ -151,6 +151,24 @@ const SONGS := {
 			74, 0, 0, 0, 69, 0, 0, 0,
 		],
 	},
+	"greenwood": {
+		"pulse": 0.30, "voice": "tri", "bass": [48, 55, 45, 52, 41, 48, 43, 50],
+		"lead": [
+			64, 67, 0, 72, 0, 0, 67, 0,
+			69, 0, 72, 76, 0, 72, 0, 0,
+			65, 0, 69, 0, 72, 0, 0, 0,
+			74, 71, 67, 0, 0, 0, 0, 0,
+		],
+	},
+	"hilltop": {
+		"pulse": 0.35, "voice": "bell", "bass": [50, 57, 47, 54, 43, 50, 45, 52],
+		"lead": [
+			74, 0, 0, 81, 0, 0, 78, 0,
+			71, 0, 74, 0, 78, 0, 0, 0,
+			79, 0, 0, 74, 0, 0, 71, 0,
+			69, 0, 73, 76, 0, 0, 0, 0,
+		],
+	},
 	"piano": {"pulse": 1.0, "voice": "sine", "bass": [0], "lead": [0]},
 	"dance": { # Soft Shoe, kept quiet under the notes players need to hear
 		"pulse": 0.22, "voice": "sine", "gain": 0.055, "bass": [45, 52, 50, 57, 43, 50, 48, 55, 45, 52, 41, 48, 50, 40, 45, 52],
@@ -177,7 +195,7 @@ static func song_for(scene: String, district: int, activity: String, night: bool
 		"city":
 			if night:
 				return "town_night"
-			return ["downtown", "uptown", "seaside", "home", "studio"][clampi(district - 1, 0, 4)]
+			return ["downtown", "uptown", "seaside", "greenwood", "hilltop"][clampi(district - 1, 0, 4)]
 		"mini":
 			if activity.begins_with("piano_"):
 				return "piano"

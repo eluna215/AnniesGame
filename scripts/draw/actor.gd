@@ -13,6 +13,14 @@ var hat := ""
 var size := 1.0
 var playable := false
 var jump_height := 0.0
+var _reach := 0.0
+var _delighted := false
+var _reaction: Tween
+var _landing := 0.0
+var _air := 0.0
+var _settle := 0.0
+var _last_phase := 0.0
+var _frame_time := 0.0
 var _jump_time := -1.0
 var _ground_shadow: Node2D
 var seated := false:
@@ -41,6 +49,37 @@ func _ready() -> void:
 		add_child(_ground_shadow)
 
 
+func receive_gift() -> void:
+	if G.reduced_motion():
+		return
+	if _reaction != null:
+		_reaction.kill()
+	_reaction = create_tween()
+	_reaction.tween_interval(0.45)
+	_reaction.tween_callback(_smile.bind(true))
+	_reaction.tween_interval(0.62)
+	_reaction.tween_callback(_smile.bind(false))
+
+
+func _smile(on: bool) -> void:
+	_delighted = on
+	queue_redraw()
+
+
+func offer_gift() -> void:
+	if G.reduced_motion():
+		return
+	var tw := create_tween()
+	tw.tween_method(_hand, 0.0, 1.0, 0.32).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(0.18)
+	tw.tween_method(_hand, 1.0, 0.0, 0.28).set_trans(Tween.TRANS_SINE)
+
+
+func _hand(value: float) -> void:
+	_reach = value
+	queue_redraw()
+
+
 func jump() -> void:
 	if _jump_time < 0.0:
 		_jump_time = 0.0
@@ -53,9 +92,14 @@ func reset_jump() -> void:
 
 func place_player(ground: Vector2, dt: float) -> void:
 	if _jump_time >= 0.0:
+		if _jump_time < JUMP_SECONDS * 0.86 and _jump_time + dt >= JUMP_SECONDS * 0.86 and not G.reduced_motion():
+			_landing = 0.21
 		_jump_time += dt
 		if _jump_time >= JUMP_SECONDS:
 			reset_jump()
+	if _landing > 0.0:
+		_landing = maxf(0.0, _landing - dt)
+		queue_redraw()
 	jump_height = 0.0
 	var stretch := 0.0
 	if _jump_time >= 0.0:
@@ -68,6 +112,11 @@ func place_player(ground: Vector2, dt: float) -> void:
 			var landing := sin(PI * clampf((phase - 0.86) / 0.14, 0.0, 1.0))
 			stretch = 0.045 * rise - 0.11 * maxf(bend, landing)
 	scale = Vector2(1.0 - stretch * 0.7, 1.0 + stretch)
+	_frame_time = dt
+	var air_pose := 0.0 if G.reduced_motion() else snappedf(jump_height / 78.0, 0.1)
+	if air_pose != _air:
+		_air = air_pose
+		queue_redraw()
 	position = ground - Vector2(0.0, jump_height)
 	_ground_shadow.position.y = jump_height / scale.y
 	_ground_shadow.scale = Vector2.ONE / scale
@@ -75,6 +124,13 @@ func place_player(ground: Vector2, dt: float) -> void:
 
 
 func pose(w: float, f: float) -> void:
+	if playable:
+		if w != 0:
+			_last_phase = asin(sin(w))
+			_settle = 0.12
+		elif _settle > 0 and not G.reduced_motion():
+			_settle = maxf(0, _settle - _frame_time)
+			w = _last_phase * smoothstep(0.0, 0.12, _settle)
 	var step := PLAYER_STEP if playable else STEP
 	w = roundf(w / step) * step
 	if w != walk or f != face:
@@ -93,7 +149,16 @@ func _draw() -> void:
 	var base = Transform2D(Vector2(size * face, 0), Vector2(0, size), Vector2.ZERO)
 	match kind:
 		"char":
-			Art.draw_char(self, data, base, {"walk": walk, "hat": hat, "seated": seated, "shadow": not playable})
+			if _landing > 0.0:
+				var phase := 1.0 - _landing / 0.21
+				for side in [-1, 1]:
+					Art.ell(self, side * (24 + 23 * phase), -5.0 - sin(phase * PI) * 9.0, 8 * phase, 3, Color(1, 0.95, 0.77, 0.75 * (1.0 - phase)))
+			var look := data
+			if _delighted:
+				look = data.duplicate()
+				look.eyes = "sparkle"
+				look.mouth = "smile"
+			Art.draw_char(self, look, base, {"walk": walk, "jump": _air, "reach": _reach, "hat": hat, "seated": seated, "shadow": not playable})
 		"pet":
 			Art.draw_pet(self, data, base, {"walk": walk, "asleep": asleep})
 		"car":

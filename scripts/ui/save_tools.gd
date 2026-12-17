@@ -20,6 +20,14 @@ func _init(game_ui) -> void:
 func screen(back: Callable, notice := "") -> void:
 	home = back
 	var body = ui.open("Save tools", false, Vector2(490, 380), "save_tools")
+	var status = ui.mk_lbl("", 16, ui.INK, 455.0)
+	body.add_child(status)
+	var update_status := func():
+		var who := "Profile: " + Prof.who + "   ·   " if Prof.who != "" else ""
+		status.text = G.local_status() + "\n" + who + Prof.sync_status()
+	update_status.call()
+	Prof.changed.connect(update_status)
+	status.tree_exiting.connect(func(): Prof.changed.disconnect(update_status))
 	body.add_child(ui.mk_lbl("A backup contains game progress. Device settings and profile sign-in stay on this device.", 17, ui.INK, 460.0))
 	if notice != "":
 		body.add_child(ui.mk_lbl(notice, 17, ui.INK, 460.0))

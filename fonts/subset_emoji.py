@@ -1,6 +1,7 @@
 """Regenerate the browser's startup font with Python and FontTools."""
 
 from pathlib import Path
+import sys
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
@@ -16,6 +17,14 @@ for script in (ROOT / "scripts").rglob("*.gd"):
 # Keep the BMP symbols used in freely typed player names. Retain the
 # OpenType layout tables so sequences of game emoji still shape correctly.
 used.update(cp for cp in font.getBestCmap() if cp < 0x10000)
+if "--check" in sys.argv:
+    startup = TTFont(FONT_DIR / "BloomvilleEmoji.ttf")
+    missing = (used & font.getBestCmap().keys()) - startup.getBestCmap().keys()
+    if missing:
+        raise SystemExit("Missing startup symbols " + ", ".join(f"U+{cp:04X}" for cp in sorted(missing)))
+    print("Startup font covers all game symbols in the source font.")
+    sys.exit(0)
+
 options = subset.Options()
 options.layout_features = ["*"]
 options.name_IDs = ["*"]

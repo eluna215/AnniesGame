@@ -297,18 +297,20 @@ class Studio extends Games.Game:
 
 	# ---- where things are
 
+	var stacked := false
+
 	func o() -> Vector2:
-		return Vector2(cx() - 330.0, 76.0)
+		return Vector2(cx() - (P * 0.5 if stacked else 330.0), 76.0)
 	func panel_x() -> float:
-		return cx() + 122.0
+		return cx() - 215.0 if stacked else cx() + 122.0
 	func swatch(i: int) -> Dictionary:
-		return {"x": panel_x() + (i % 4) * 52.0, "y": 132.0 + (i / 4) * 52.0, "w": 46.0, "h": 46.0}
+		return {"x": panel_x() + (i % 4) * 52.0, "y": (596.0 if stacked else 132.0) + (i / 4) * 52.0, "w": 46.0, "h": 46.0}
 	func size_rect(i: int) -> Dictionary:
-		return {"x": panel_x() + i * 70.0, "y": 292.0, "w": 62.0, "h": 46.0}
+		return {"x": panel_x() + (228 if stacked else 0) + i * 70.0, "y": 596.0 if stacked else 292.0, "w": 62.0, "h": 46.0}
 	func tool_rect(i: int) -> Dictionary:
-		return {"x": panel_x() + i * 70.0, "y": 348.0, "w": 62.0, "h": 46.0}
+		return {"x": panel_x() + (228 if stacked else 0) + i * 70.0, "y": 652.0 if stacked else 348.0, "w": 62.0, "h": 46.0}
 	func done_rect() -> Dictionary:
-		return {"x": panel_x(), "y": 450.0, "w": 202.0, "h": 54.0}
+		return {"x": panel_x() + (228 if stacked else 0), "y": 714.0 if stacked else 450.0, "w": 202.0, "h": 54.0}
 
 	## How much room the paint on the paper takes up when it is kept.
 	func ink() -> int:
@@ -388,6 +390,11 @@ class Studio extends Games.Game:
 
 	func _dot(p: Vector2) -> void:
 		if at < dots.size() and p.distance_to(dots[at]) < 26.0:
+			# Overlapping touch radii should always belong to the closest numbered point.
+			var distance := p.distance_squared_to(dots[at])
+			for i in dots.size():
+				if i != at and p.distance_squared_to(dots[i]) <= distance:
+					return
 			at += 1
 			Snd.sfx("pop")
 			if at >= dots.size():
@@ -484,23 +491,24 @@ class Studio extends Games.Game:
 
 	func _draw_panel(ci: CanvasItem) -> void:
 		var x0 = panel_x()
-		var mx = x0 + 101.0
+		var mx = cx() if stacked else x0 + 101.0
+		var offset := 454.0 if stacked else 0.0
 		var grey = Color("#8a8aa0")
 		var ink = Color("#444455")
 		match mode:
 			"paint":
-				Art.txt(ci, "Need an idea? Paint", mx, 88, 17, grey)
-				Art.txt(ci, idea, mx, 110, 20, ink)
+				Art.txt(ci, "Need an idea? Paint", mx, 88 + offset, 17, grey)
+				Art.txt(ci, idea, mx, 110 + offset, 20, ink)
 			"trace":
-				Art.txt(ci, "Go over the lines", mx, 88, 17, grey)
-				Art.txt(ci, pic.n, mx, 110, 20, ink)
+				Art.txt(ci, "Go over the lines", mx, 88 + offset, 17, grey)
+				Art.txt(ci, pic.n, mx, 110 + offset, 20, ink)
 			"dots":
 				if joined:
-					Art.txt(ci, "It's a %s!" % pic.n.to_lower(), mx, 88, 19, ink)
-					Art.txt(ci, "Now colour it in", mx, 110, 17, grey)
+					Art.txt(ci, "It's a %s!" % pic.n.to_lower(), mx, 88 + offset, 19, ink)
+					Art.txt(ci, "Now colour it in", mx, 110 + offset, 17, grey)
 				else:
-					Art.txt(ci, "Join the dots", mx, 88, 17, grey)
-					Art.txt(ci, "Next: %d of %d" % [at + 1, dots.size()], mx, 110, 20, ink)
+					Art.txt(ci, "Join the dots", mx, 88 + offset, 17, grey)
+					Art.txt(ci, "Next: %d of %d" % [at + 1, dots.size()], mx, 110 + offset, 20, ink)
 		var dim = mode == "dots" and not joined
 		for i in COLS.size():
 			var r = swatch(i)
@@ -516,11 +524,11 @@ class Studio extends Games.Game:
 			Art.button(ci, r, Color.WHITE, ["Undo", "Fill", "Clear"][i], 17, Color("#b9bccb") if (dim and i == 1) else ink)
 		# what is going on, under the tools
 		if mode == "trace":
-			Art.rr(ci, x0, 414, 202, 16, 8, Color("#e3e6ee"))
-			Art.rr(ci, x0, 414, max(16.0, 202.0 * min(1.0, cover / 0.9)), 16, 8, Color("#6bcb77"))
-			Art.txt(ci, "Traced %d%%" % int(round(min(1.0, cover / 0.9) * 100.0)), mx, 436 + 2, 15, grey)
+			Art.rr(ci, mx - 101, 794 if stacked else 414, 202, 16, 8, Color("#e3e6ee"))
+			Art.rr(ci, mx - 101, 794 if stacked else 414, max(16.0, 202.0 * min(1.0, cover / 0.9)), 16, 8, Color("#6bcb77"))
+			Art.txt(ci, "Traced %d%%" % int(round(min(1.0, cover / 0.9) * 100.0)), mx, 820 if stacked else 438, 15, grey)
 		elif ink() > MAX_INK * 0.75:
-			Art.txt(ci, "The page is nearly full" if ink() < MAX_INK else "The page is full of paint", mx, 424, 15, Color("#d0603a"))
+			Art.txt(ci, "The page is nearly full" if ink() < MAX_INK else "The page is full of paint", mx, 806 if stacked else 424, 15, Color("#d0603a"))
 		Art.button(ci, done_rect(), Color("#6bcb77"), "✔ Finished", 24, Color.WHITE)
 
 

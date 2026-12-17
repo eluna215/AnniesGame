@@ -47,6 +47,9 @@ func _click(text: String) -> void:
 	if b == null:
 		_check("no button '%s'" % text, false)
 		return
+	if main.ui._screen == "map" and is_instance_valid(main.ui._map_scroll) and main.ui._map_scroll.is_ancestor_of(b):
+		main.ui._map_scroll.ensure_control_visible(b)
+		await get_tree().process_frame
 	await _click_at(b.get_global_rect().get_center())
 	await get_tree().process_frame
 	await get_tree().process_frame

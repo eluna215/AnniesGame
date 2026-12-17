@@ -3,6 +3,7 @@ extends RefCounted
 
 const TownPanel = preload("res://scripts/ui/town_panel.gd")
 const Art = preload("res://scripts/draw/art.gd")
+const PortableProp = preload("res://scripts/world/portable_prop.gd")
 const STOCK := ["Apple", "Carrot", "Milk", "Bread", "Rice", "Cheese"]
 const STOCK_ICON := ["🍎", "🥕", "🥛", "🍞", "🍚", "🧀"]
 const AISLES := ["Produce", "Breakfast", "Pantry"]
@@ -28,9 +29,63 @@ static func bakery(ui) -> void:
 		cake.stage = 2
 		Snd.sfx("good")
 		_update_bakery(panel, cake, buttons), ui.GREEN)
+	buttons.mimi = panel.action("Take to Mimi", func(): _take_cake(panel, cake), ui.BLUE)
+	buttons.undo = panel.action("Undo", func():
+		if cake.stage == 1:
+			cake.stage = 0
+		elif not cake.toppings.is_empty():
+			cake.toppings.pop_back()
+		else:
+			cake.frosting = ""
+		_update_bakery(panel, cake, buttons))
+	panel.pic.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.pic.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			if cake.stage == 0 and Rect2(155, 60, 120, 90).has_point(e.position):
+				if cake.frosting == "":
+					cake.frosting = "Vanilla"
+				elif cake.toppings.size() < 2:
+					cake.toppings.append("Stars" if "Berries" in cake.toppings else "Berries")
+				else:
+					cake.stage = 1
+				_update_bakery(panel, cake, buttons)
+				Snd.sfx("pop"))
 	buttons.reset = panel.action("New cake", func(): bakery(ui))
 	panel.exit()
 	_update_bakery(panel, cake, buttons)
+
+
+static func _take_cake(panel, cake: Dictionary) -> void:
+	var existing := G.portable_item("cake")
+	if not existing.is_empty():
+		if existing.carrier >= 0:
+			panel.show_message("%s has a cake for Mimi. Visit Mimi’s House!" % G.save.chars[existing.carrier].name)
+			return
+		# A dropped cake can always be found again, even after changing houses.
+		if G.carried_prop(G.save.active) == "":
+			existing.carrier = G.save.active
+			if not G.save_game():
+				existing.carrier = -1
+				return
+		else:
+			panel.show_message("Put down your toy first, then come back for your cake.")
+			return
+	else:
+		if G.carried_prop(G.save.active) != "":
+			panel.show_message("Put down your toy before taking the cake.")
+			return
+		var prop := PortableProp.recipe(cake)
+		if prop.is_empty():
+			return
+		prop.merge({"scene": "city", "x": G.place("bakery").x, "carrier": G.save.active})
+		G.save.extra_props.cake = prop
+		if not G.save_game():
+			G.save.extra_props.erase("cake")
+			return
+	panel.ui.close()
+	panel.ui.main.city._refresh_overlay()
+	Snd.sfx("good")
+	G.say("Take your cake to Mimi’s House on the map!")
 
 
 static func _update_bakery(panel, cake: Dictionary, buttons: Dictionary) -> void:
@@ -43,7 +98,13 @@ static func _update_bakery(panel, cake: Dictionary, buttons: Dictionary) -> void
 	buttons.display.disabled = not decorating or cake.toppings.is_empty()
 	buttons.box.disabled = cake.stage != 1
 	buttons.reset.disabled = cake.stage != 2
-	var hint: String = ["Choose frosting for the cake.", "The cake is on display. Box it for your customer.", "The customer has their cake. Make another whenever you like!"][cake.stage]
+	var existing := G.portable_item("cake")
+	buttons.mimi.disabled = cake.stage != 1
+	buttons.mimi.text = "Take to Mimi" if existing.is_empty() else ("Find my cake" if existing.carrier >= 0 else "Pick up earlier cake")
+	buttons.undo.disabled = not frosted or cake.stage == 2
+	for button in buttons.values():
+		button.visible = not button.disabled
+	var hint: String = ["Tap the cake or choose frosting.", "Who is your cake for?", "The customer has their cake. Make another whenever you like!"][cake.stage]
 	if decorating and frosted:
 		hint = "Add a topping, then put your cake in the display."
 	panel.show_message(hint)

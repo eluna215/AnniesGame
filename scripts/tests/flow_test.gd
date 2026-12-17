@@ -106,7 +106,9 @@ func _flow() -> void:
 	await _click_at(Vector2(b.x - main.city.cam, 250.0 + main.city.position.y))   # above head height, so no passer-by is in the way
 	await _wait(2.5)
 	_check("tapping the school walks there and opens it", G.modal and abs(main.city.px - b.x) < 8.0)
-	_check("School first asks for a difficulty", _find_btn(main.ui.modal, "Easy") != null and _find_btn(main.ui.modal, "Numbers") == null)
+	_check("School offers three activities before asking difficulty", _find_btn(main.ui.modal, "Lessons") != null and _find_btn(main.ui.modal, "Music Class") != null and _find_btn(main.ui.modal, "Art Class") != null)
+	await _click("Lessons")
+	_check("Lessons asks for a difficulty", _find_btn(main.ui.modal, "Easy") != null and _find_btn(main.ui.modal, "Numbers") == null)
 	await _click("Medium")
 	_check("picking Medium shows the three subjects", G.school_level() == "medium" and _find_btn(main.ui.modal, "Count the dots") != null)
 	await _click("Hard")
@@ -144,6 +146,7 @@ func _flow() -> void:
 	await _click("Done")
 	main.ui.place_menu(G.place("school"))
 	await _wait(0.1)
+	await _click("Lessons")
 	await _click("Medium")
 	await _click("Numbers")
 	await _click("Start")
@@ -168,6 +171,7 @@ func _flow() -> void:
 
 	main.ui.place_menu(G.place("school"))
 	await _wait(0.1)
+	await _click("Lessons")
 	_check("school has no jobs, only class and homework", _find_btn(main.ui.modal, "teacher") == null and _find_btn(main.ui.modal, "homework") != null)
 	main.ui.place_menu(G.place("dance"))
 	await _wait(0.1)
@@ -374,6 +378,12 @@ func _flow() -> void:
 	await _wait(0.8)
 	_check("went inside home, where the scrapbook is", main.scene == "home" and _find_btn(main.ui.root, "Scrapbook") != null)
 	await _living_room()
+	G.scrap_add({"n": "Blue sky", "s": PackedByteArray()})
+	await _click("Scrapbook")
+	await _click("Hang here")
+	_check("hanging an art page uses the current house", not G.modal and G.save.framed_art.get(G.save.home.type, -1) == G.scrap().size() - 1)
+	G.scrap_remove(G.scrap().size() - 1)
+	_check("removing a displayed art page clears the frame", G.save.framed_art.is_empty())
 	await _click("Decorate")
 	_check("decorate mode on", main.home.edit and main.ui.tray.visible)
 	_check("play props are out of the way while decorating", not main.home._cushion.visible and not main.home._toy.visible)
@@ -397,8 +407,11 @@ func _flow() -> void:
 	_check("dragged the bed (%d -> %d)" % [int(ix), int(it.x)], abs(it.x - ix - 120.0) < 2.0)
 	await _click("✔ Done")
 	_check("decorate mode off", not main.home.edit and not main.ui.tray.visible)
+	await _click_at(main.home.world.get_global_transform_with_canvas() * Vector2(it.x, main.home.FY - 48))
+	_check("tapping the bed asks before advancing the day", G.modal and _find_btn(main.ui.modal, "Sleep") != null)
 	await _click("Sleep")
 	await _wait(0.8)
+	_check("sleeping from the bed returns to play", not G.modal)
 	_check("slept until morning", abs(G.save.clock - 420.0) < 10.0)
 	G.save["goals"] = {"day": G.save.day, "list": []}
 	await _click("Town")
@@ -415,7 +428,8 @@ func _flow() -> void:
 	await _click("Back to map")
 	await _click("Restaurant")
 	await _wait(0.8)
-	_check("map travel to the restaurant", not G.modal and abs(main.city.px - G.place("cafe").x) < 5.0)
+	_check("map travel opens the restaurant", G.modal and abs(main.city.px - G.place("cafe").x) < 5.0)
+	await _click("✖")
 	await _click("Map")
 	main.ui._map_tap(G.place("police"))
 	await _wait(0.6)
@@ -981,6 +995,29 @@ func _flow_art() -> void:
 	_check("choosing not to keep leaves the scrapbook as it was", G.scrap().size() == 1 and _find_btn(main.ui.modal, "Done") != null)
 	await _click("Done")
 
+	# Reproduce every random starting corner and both windings, including the Heart.
+	var art = load("res://scripts/minigames/games_art.gd")
+	var cases := 0
+	var failures_found := 0
+	for picture in art.Pics.all():
+		for start in picture.out.size():
+			for direction in [-1, 1]:
+				var dots = art.make("art_dots")
+				dots.pic = picture
+				for n in picture.out.size():
+					dots.dots.append(picture.out[posmod(start + direction * n, picture.out.size())])
+				var wrong: Vector2 = dots.o() + dots.dots[2]
+				dots.down(wrong.x, wrong.y)
+				dots.move(wrong.x + 3, wrong.y)
+				dots.up()
+				if dots.at != 0:
+					failures_found += 1
+				for point in dots.dots:
+					dots._dot(point)
+				if not dots.joined:
+					failures_found += 1
+				cases += 1
+	_check("all %d dot layouts reject a wrong start and accept the full path" % cases, cases >= 422 and failures_found == 0)
 	main.start_game("art_dots")
 	await _wait(0.1)
 	g = main.mini.game
@@ -1771,7 +1808,8 @@ func _flow_pet_brushing() -> void:
 	main.ui.close()
 	main.go("home")
 	await _wait(0.1)
-	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._brush_button_rect().get_center())
+	await _click("Pet care")
+	await _click("Groom pet")
 	var pad = main.ui.modal.find_child("PetBrushPad", true, false)
 	_check("the home Groom pet button opens the saved active pet's panel", main.ui._screen == "pet_grooming"
 		and pad != null and pad.pet.name == "Biscuit")
@@ -1829,7 +1867,8 @@ func _flow_pet_bathing() -> void:
 	main.ui.close()
 	main.go("home")
 	await _wait(0.1)
-	await _click_at(main.home.world.get_global_transform_with_canvas() * main.home._brush_button_rect().get_center())
+	await _click("Pet care")
+	await _click("Groom pet")
 	await _click("Bath time")
 	var pad = main.ui.modal.find_child("PetBathPad", true, false)
 	_check("Bath time opens for the saved active pet alongside brushing", pad != null and pad.pet.name == "Peach")
@@ -1893,7 +1932,8 @@ func _flow_pet_fetch() -> void:
 	main.go("home")
 	await _wait(0.1)
 	var home = main.home
-	await _click_at(home.world.get_global_transform_with_canvas() * home._fetch_button_rect().get_center())
+	await _click("Pet care")
+	await _click("Fetch")
 	_check("Fetch opens for the active saved pet without a fetch field", home.fetch.active()
 		and is_same(home.fetch.pet, G.my_pet()) and G.my_pet() == existing_pet)
 	await _click_at(home.world.get_global_transform_with_canvas() * Vector2(650, home.FY + 12))
@@ -1901,7 +1941,8 @@ func _flow_pet_fetch() -> void:
 		and home.fetch.active() and G.my_pet() == existing_pet)
 	await _click_at(home.world.get_global_transform_with_canvas() * home._cancel_fetch_rect().get_center())
 	_check("Cancel fetch stops the round without a reward", not home.fetch.active() and G.my_pet() == existing_pet)
-	await _click_at(home.world.get_global_transform_with_canvas() * home._fetch_button_rect().get_center())
+	await _click("Pet care")
+	await _click("Fetch")
 	await _click_at(home.world.get_global_transform_with_canvas() * Vector2(650, home.FY + 12))
 	main.go("city")
 	await _wait(0.1)
@@ -1930,7 +1971,8 @@ func _flow_pet_fetch() -> void:
 func _play_fetch_round() -> void:
 	var home = main.home
 	await _wait(0.1)
-	await _click_at(home.world.get_global_transform_with_canvas() * home._fetch_button_rect().get_center())
+	await _click("Pet care")
+	await _click("Fetch")
 	await _click_at(home.world.get_global_transform_with_canvas() * Vector2(650, home.FY + 12))
 	for _attempt in range(60):
 		if not home.fetch.active():
@@ -1960,8 +2002,8 @@ func _flow_pet_feeding() -> void:
 	_check("an older saved pet starts with an empty food bowl", home._can_use_bowl()
 		and not G.save.pet_bowl_full and G.my_pet() == existing_pet)
 	var bowl: Vector2 = home._bowl_center()
-	var button: Rect2 = home.PetBowl.fill_button(bowl)
-	await _click_at(home.world.get_global_transform_with_canvas() * button.get_center())
+	await _click("Pet care")
+	await _click("Fill bowl")
 	await _click_at(home.world.get_global_transform_with_canvas() * bowl)
 	_check("the bowl fills once and the pet gets its reward only after eating", G.save.pet_bowl_full
 		and G.my_pet() == existing_pet)
@@ -2052,7 +2094,7 @@ func _flow_pet_water_and_bedtime() -> void:
 	var home = main.home
 	_check("an older saved pet starts awake with an empty water bowl", not home._pet_is_resting()
 		and not G.save.pet_water_full and G.my_pet() == existing_pet)
-	var water: Vector2 = home.PetBowl.fill_button(home._bowl_center(true)).get_center()
+	var water: Vector2 = home._bowl_center(true)
 	await _click_at(home.world.get_global_transform_with_canvas() * water)
 	var bed: Vector2 = home._pet_bed_button(home._pet_bed_x()).get_center()
 	await _click_at(home.world.get_global_transform_with_canvas() * bed)
@@ -2178,12 +2220,21 @@ func _flow_piano() -> void:
 		and preview.stream != null and is_equal_approx(preview.stream.get_length(), 34.56))
 	await _click("Stop preview")
 	_check("the preview can be stopped", not preview.playing)
+	await _click("First 4 notes")
+	await _click("Listen")
+	_check("a piano phrase previews just four notes", preview.playing and preview.stream.get_length() < 4.0)
+	await _click("Next 4 notes")
+	_check("choosing a new phrase stops the previous one", not preview.playing and _find_btn(main.ui.modal, "Notes 5") != null)
+	await _click("Reset")
 	await _click("Listen")
 	await _click("Back to songs")
 	_check("returning to the song list ends the preview", not is_instance_valid(preview))
 	await _click("Twinkle, Twinkle")
 	preview = main.ui.modal.find_child("SongPreview", true, false) as AudioStreamPlayer
 	await _click("Listen")
+	var easy_button = _find_btn(main.ui.modal, "Easy mode")
+	_check("first piano lesson offers waiting mode", easy_button != null and easy_button.button_pressed)
+	await _click("Easy mode")
 	await _click("Play this song")
 	_check("confirming the song closes its preview", not is_instance_valid(preview))
 	if main.mini.gid != "piano_twinkle":

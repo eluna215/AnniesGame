@@ -51,7 +51,7 @@ func begin(id: String) -> void:
 
 ## On tall screens the game area is centred, but the score bar stays at the very top.
 func _top() -> float:
-	return -position.y
+	return -position.y / scale.y
 
 
 func _quit_btn() -> Dictionary:
@@ -60,8 +60,13 @@ func _quit_btn() -> Dictionary:
 
 func _layout() -> void:
 	var vs = get_viewport_rect().size
-	vw = vs.x
-	position.y = (vs.y - 540.0) * 0.5
+	var portrait_art: bool = game != null and game.art and vs.y > vs.x
+	var zoom := minf(vs.x / 525.0, vs.y / 887.0) if portrait_art else 1.0
+	scale = Vector2.ONE * zoom
+	vw = vs.x / zoom
+	position.y = (vs.y - (880.0 if portrait_art else 540.0) * zoom) * 0.5
+	if game != null and game.art:
+		game.stacked = portrait_art
 	badge.position = Vector2(14, _top() + 2)
 	if game != null:
 		game.vw = vw

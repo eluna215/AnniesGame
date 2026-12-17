@@ -31,6 +31,19 @@ var song: Dictionary = Music.SONGS["title"]
 var _stopping := false
 var _use_stream_playback := false
 var _piano_preview: AudioStreamPlayer
+var _district := 1
+var _phrase := 0
+var _duck := 0.0
+var _fade := 1.0
+var _last_step := 0
+
+
+func footstep(soft: bool) -> void:
+	if not _on() or Time.get_ticks_msec() - _last_step < 260:
+		return
+	_last_step = Time.get_ticks_msec()
+	tone(118 if soft else 168, 0.065, "sine", 0.055)
+
 
 
 func _ready() -> void:
@@ -110,7 +123,8 @@ func tone(freq: float, dur := 0.2, kind := "sine", vol := 0.3) -> void:
 
 
 func piano_note(semitones: int) -> void:
-	tone(midi(60 + semitones), PIANO_NOTE_SECONDS, "piano", PIANO_VOLUME)
+	if _on() and G.audio_enabled("instruments"):
+		_play_stream(_tone_stream(midi(60 + semitones), PIANO_NOTE_SECONDS, "piano", PIANO_VOLUME), false, true)
 
 
 ## The menu owns its player, so switching screens also ends the preview.
@@ -119,7 +133,7 @@ func piano_preview_player() -> AudioStreamPlayer:
 
 
 func play_piano_preview(player: AudioStreamPlayer, melody: Array, beat: float) -> void:
-	if _stopping or not G.audio_enabled("effects"):
+	if _stopping or not G.audio_enabled("instruments"):
 		return
 	if player.stream == null:
 		var data := PackedByteArray()
@@ -147,6 +161,8 @@ func _later(delay: float, freq: float, dur: float, kind: String, vol: float) -> 
 func sfx(n: String) -> void:
 	if not _on() or not G.audio_enabled("effects"):
 		return
+	if JINGLES.has(n) or n == "coin":
+		_duck = 0.85
 	if JINGLES.has(n):
 		if not cache.has(n):
 			cache[n] = _make_jingle(JINGLES[n])
@@ -212,10 +228,13 @@ func _wav(data: PackedByteArray) -> AudioStreamWAV:
 
 
 func update_music(scene: String, district: int, activity: String) -> void:
+	_district = district
 	var arcade = scene == "mini" and G.is_arcade(activity)
 	var next = Music.song_for(scene, district, activity, G.daylight() < 0.3, arcade)
 	if song_id == next:
 		return
+	_phrase = 0
+	_fade = 0.0
 	song_id = next
 	song = Music.SONGS[song_id]
 	step = 0
@@ -224,6 +243,8 @@ func update_music(scene: String, district: int, activity: String) -> void:
 
 
 func _process(dt: float) -> void:
+	_duck = maxf(0, _duck - dt)
+	_fade = minf(1, _fade + dt * 1.8)
 	if not _on() or not G.audio_enabled("music") or (is_instance_valid(_piano_preview) and _piano_preview.playing):
 		return
 	var pulse: float = song.pulse
@@ -234,25 +255,54 @@ func _process(dt: float) -> void:
 	# After a stalled frame, continue the melody one step at a time.
 	var gain: float = song.get("gain", 0.10)
 	var lead: int = song.lead[step]
+	var voice: String = song.voice
+	if song_id == "town_night":
+		voice = ["sine", "bell", "sine", "tri", "bell"][clampi(_district - 1, 0, 4)]
+	# Vary the lead over a fixed harmonic pattern. Leave room for ambient replies.
+	if song_id in ["downtown", "uptown", "seaside", "greenwood", "hilltop", "town_night"]:
+		match _phrase:
+			1:
+				if step % 8 >= 5:
+					lead = 0
+				voice = "bell"
+			2:
+				lead = 0
+			3:
+				if lead > 0 and step % 4 == 0:
+					lead -= 12
+			4:
+				voice = "sine"
+				if step % 8 < 4:
+					lead = 0
+			5:
+				if step % 8 >= 4:
+					lead = 0
+		if step == 27 and _phrase == 2 and song_id in ["greenwood", "seaside", "hilltop"]:
+			tone(1318 if song_id == "greenwood" else 880, 0.18, "sine", 0.055)
+			_later(0.16, 1046 if song_id == "greenwood" else 1175, 0.23, "sine", 0.045)
 	if lead > 0:
-		_play(midi(lead), 0.48 if pulse >= 0.30 else 0.32, song.voice, gain, true)
+		_play(midi(lead), 0.48 if pulse >= 0.30 else 0.32, voice, gain, true)
 	if step % 4 == 0:
 		var bass: int = song.bass[step / 4]
 		if bass > 0:
 			_play(midi(bass), 0.60, "sine", gain, true)
 	step = (step + 1) % song.lead.size()
+	if step == 0:
+		_phrase = (_phrase + 1) % 6
 
 
 func _stop_muted() -> void:
 	var music = G.audio_enabled("music")
 	var effects = G.audio_enabled("effects")
-	if music and effects:
+	var instruments := G.audio_enabled("instruments")
+	if music and effects and instruments:
 		return
-	if not effects and is_instance_valid(_piano_preview) and _piano_preview.playing:
+	if not instruments and is_instance_valid(_piano_preview) and _piano_preview.playing:
 		_piano_preview.stop()
 		_piano_preview.finished.emit()
 	for player in players:
-		if player.playing and not (music if player.get_meta("music", false) else effects):
+		var enabled: bool = instruments if player.get_meta("instrument", false) else effects
+		if player.playing and not (music if player.get_meta("music", false) else enabled):
 			player.stop()
 
 
@@ -267,9 +317,11 @@ func _play(freq: float, dur: float, kind: String, vol: float, music: bool) -> vo
 	_play_stream(_tone_stream(freq, dur, kind, vol), music)
 
 
-func _play_stream(stream: AudioStreamWAV, music: bool) -> void:
+func _play_stream(stream: AudioStreamWAV, music: bool, instrument := false) -> void:
 	var p = players[idx]
 	idx = (idx + 1) % players.size()
+	p.set_meta("instrument", instrument)
+	p.volume_db = (-9.0 * (1.0 - _fade) - 8.0 * minf(_duck * 3, 1)) if music else 0.0
 	p.set_meta("music", music)
 	p.stream = stream
 	p.play()

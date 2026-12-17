@@ -29,10 +29,14 @@ To build the offline web app on Windows, install Node.js and Godot’s matching 
 ## What's in the game
 
 - Character creator with up to 6 characters: 14 hairstyles, 7 eyes, 7 mouths, cheek marks, 11 tops, 6 bottoms, 16 hats, 8 glasses and 9 extras (backpack, cape, wings, balloon...)
-- Three districts: Downtown, then Uptown (1000 coins) and Seaside (2500 coins), which you open at their gates. Opening one is a ribbon cutting: the player walks up with big scissors, townspeople gather, and a tap snips the ribbon to confetti, balloons and cheering
+- Five districts. Start Downtown, then open Uptown (1,000 coins), Seaside (2,500), Greenwood (3,200) and Hilltop (4,600). The map shows how many coins you still need and takes you to the next ribbon cutting.
 - Four neighbor houses you can visit (Mimi, Otto, Juno, Leo). Say hi once a day for a gift
-- A town map drawn as a real map: a winding road with every place as a little building, a pin for where you are, and locked parts of town greyed out. Tap a place to go there. Walking off the left end of the street opens it too
-- Daily goals (the star button) that pay bonus coins, and a how-to-play screen (the ? button)
+- Tap an unlocked place on the Town Map to enter it. Choose **Walk here** first to arrive outside. Look for clues on the street, or use **Peek inside** in Relaxed play for a postcard tour of the next district.
+- Bake a cake, add toppings, put it on display and choose **Take to Mimi**. Visit Mimi’s House and tap **Give cake**. Her thank-you note appears in the scrapbook.
+- Make a picture at School, keep it and choose **Hang here** in the scrapbook at home. Each house has its own frame. Taking a picture out of the book clears any frames using that page.
+- At Daycare, stack the purple bridge on blocks and tap the train. **Undo tidy** brings back the previous layout until you move a toy or leave.
+- Music Class offers four-note previews and an Easy mode that waits for the right key. Grown-ups can adjust instruments separately from music and sound effects.
+- Tap the clipboard for Daily Goals, map suggestions and High Scores. Tap **?** for help.
 - Library (memory pairs, what comes next, and twelve short books to read), ice cream stand (stack the scoops), farm (pick ripe veggies) and beach (fishing)
 - Seven kinds of pet (hamster, bunny, kitten, puppy, fox, panda, unicorn) with 10 accessories, spots, treats, and pet furniture for the home
 - School asks how hard class should be, then offers Numbers, Letters and Shapes at that level:
@@ -262,7 +266,8 @@ Everything is GDScript for Godot 4. There is one scene (`main.tscn`) and all the
 - Two blank lines before a top-level function, class or `# ----- section` heading; one between functions inside a class.
 - `##` above a function or class says what it is for; `#` comments explain a line. Comments say why, in plain words.
 - Constants are `UPPER_CASE`, everything else `snake_case`, classes `PascalCase`. Names starting with `_` are private to the file.
-- Run `--flow` before committing. Every line should say `FLOW ok`.
+- Before a release, install Python with FontTools and run `python scripts/tools/check_release.py --godot /path/to/godot` with the Godot console executable. It checks the startup font and runs gameplay, piano, saves, welcome, feature and outing tests with disposable data. Regenerate missing symbols with `python fonts/subset_emoji.py` and reimport the font before exporting.
+- With Node 18+ and Playwright WebKit available, run `node scripts/tools/check_web.cjs build/web` on the prepared export. Review `build/web-review` for tablet layout, labels, icons, tap results and clipping. These captures use local sample scenes with service workers blocked. Check Safari updates, sound and save recovery separately on the device.
 - Drawing is the slow part on tablets. Keep long, still pictures in pieces Godot can skip when they are off screen (see `CHUNK` in `city.gd`), and redraw moving things only when they change. `--perf` shows the cost.
 
 ## Testing from the command line

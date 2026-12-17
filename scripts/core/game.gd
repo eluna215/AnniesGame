@@ -287,7 +287,7 @@ func scrap() -> Array:
 func scrap_add(page: Dictionary) -> void:
 	var s = scrap()
 	while s.size() >= SCRAP_MAX:
-		s.remove_at(0)
+		_remove_page(s, 0)
 	page["day"] = save.day
 	s.append(page)
 	save_game()
@@ -296,8 +296,20 @@ func scrap_add(page: Dictionary) -> void:
 func scrap_remove(i: int) -> void:
 	var s = scrap()
 	if i >= 0 and i < s.size():
-		s.remove_at(i)
+		_remove_page(s, i)
 		save_game()
+
+
+# A frame points at a page, so a picture never needs a second copy in a save.
+func _remove_page(pages: Array, index: int) -> void:
+	pages.remove_at(index)
+	for address in save.framed_art.keys():
+		var current: int = save.framed_art[address]
+		if current == index:
+			save.framed_art.erase(address)
+		elif current > index:
+			save.framed_art[address] = current - 1
+
 
 # Vending machine food: [label, price, food points, fun points]
 const VEND := [
@@ -711,10 +723,10 @@ func new_save() -> Dictionary:
 		"game_scores": {},
 		"pets": [], "activePet": 0, "pet_bowl_full": false, "pet_water_full": false,
 		"clock": 480.0, "day": 1, "cityLevel": 1, "jobs": 0, "gifts": {}, "sound": true,
-		"play_mode": "challenge", "music": true, "effects": true,
+		"play_mode": "challenge", "music": true, "effects": true, "instruments": true,
 		"kitchen": KitchenProps.empty(),
 		"portable_prop": PortableProp.fresh(),
-		"extra_props": {},
+		"extra_props": {}, "mimi_cake": {}, "piano_wait": true, "framed_art": {},
 		"home_play": HomePlay.fresh(),
 		"town_play": TownPlay.fresh(),
 		"discovery": Discovery.fresh(),
@@ -739,6 +751,18 @@ func load_game() -> void:
 			local_save_loaded = true
 			_saved_bytes = bytes
 			return
+
+
+func local_status() -> String:
+	if _save_warning:
+		return "Save needs attention. Keep this game open."
+	if not local_save_loaded:
+		return "No device save yet"
+	var time := FileAccess.get_modified_time(save_path)
+	if time == 0:
+		return "Saved on this device"
+	var local := time + 60 * int(Time.get_time_zone_from_system().bias)
+	return "Saved on this device · " + Time.get_datetime_string_from_unix_time(local, true).left(16)
 
 
 func save_game(sync_profile := true, replace_identity := false, before_web_reload := false) -> bool:
@@ -823,11 +847,29 @@ func _prepare_save(data) -> Dictionary:
 		for id in PortableProp.EXTRA_NAMES:
 			if saved_props.has(id):
 				data.extra_props[id] = PortableProp.prepare(saved_props[id], mini(data.chars.size(), MAX_CHARS), world_w)
+		var recipe := PortableProp.recipe(saved_props.get("cake"))
+		if not recipe.is_empty():
+			var cake := PortableProp.prepare(saved_props.cake, mini(data.chars.size(), MAX_CHARS), world_w)
+			cake.merge(recipe)
+			data.extra_props.cake = cake
+	data.mimi_cake = PortableProp.recipe(data.get("mimi_cake"))
+	var frames = data.get("framed_art")
+	data.framed_art = {}
+	if frames is Dictionary and data.get("scrap") is Array:
+		for address in HOMES:
+			var index = frames.get(address)
+			if index is int and index >= 0 and index < data.scrap.size() and data.scrap[index] is Dictionary:
+				data.framed_art[address] = index
+	if not data.get("piano_wait") is bool:
+		data.piano_wait = true
 	if legacy_street:
 		_shift_legacy_street_positions(data)
 	data.pet_water_full = data.get("pet_water_full", false) if data.get("pet_water_full") is bool else false
 	data.pet_bowl_full = data.get("pet_bowl_full", false) if data.get("pet_bowl_full") is bool else false
 	data.play_mode = "relaxed" if data.get("play_mode") is String and data.play_mode == "relaxed" else "challenge"
+	# A family who had effects muted should not hear instruments unexpectedly.
+	if not data.get("instruments") is bool:
+		data.instruments = data.effects if data.get("effects") is bool else true
 	for key in ["sound", "music", "effects"]:
 		if not data.get(key) is bool:
 			data[key] = true
@@ -1038,12 +1080,25 @@ func reduced_motion() -> bool:
 	return device_settings.reduced_motion or _system_reduced_motion
 
 
+## Keep gameplay coordinates stable across rotation. UI stays on its own canvas layer.
+func frame_world(node: Node2D, viewport: Vector2) -> float:
+	var ratio := viewport.y / viewport.x
+	var zoom := clampf(1.0 + (ratio - 1.0) * 1.55, 1.0, 1.8)
+	var floor_offset := minf(0.23 * viewport.y, maxf(0.0, viewport.y - 540.0 * zoom) * 0.64)
+	if not is_equal_approx(node.scale.x, zoom):
+		node.scale = Vector2.ONE * zoom
+	var top := viewport.y - 540.0 * zoom - floor_offset
+	if not is_equal_approx(node.position.y, top):
+		node.position.y = top
+	return viewport.x / zoom
+
+
 func is_relaxed() -> bool:
 	return save.play_mode == "relaxed"
 
 
 func audio_enabled(channel: String) -> bool:
-	return save.sound and save[channel]
+	return save.sound and save.get(channel, true)
 
 
 func character_place(index: int) -> String:

@@ -29,6 +29,35 @@ static func prepare(raw, roster_size: int, world_width: float) -> Dictionary:
 	return prop
 
 
+static func recipe(raw) -> Dictionary:
+	if not raw is Dictionary or not raw.get("frosting") is String or not raw.get("toppings") is Array:
+		return {}
+	if raw.frosting not in ["Berry", "Vanilla"]:
+		return {}
+	var toppings := []
+	for topping in raw.toppings:
+		if topping is String and topping in ["Stars", "Berries"] and topping not in toppings:
+			toppings.append(topping)
+	return {} if toppings.is_empty() else {"frosting": raw.frosting, "toppings": toppings}
+
+
+static func draw_cake(ci: CanvasItem, at: Vector2, cake: Dictionary) -> void:
+	var icing := Color("#fff3cf") if cake.frosting == "Vanilla" else Color("#e79fbc")
+	var x := at.x
+	var y := at.y
+	Art.ell(ci, x, y + 12, 24, 6, Color("#faf5ff"))
+	Art.rr(ci, x - 19, y - 6, 38, 18, 5, Color("#bb714a"))
+	Art.rr(ci, x - 19, y + 3, 38, 3, 1, icing)
+	Art.rr(ci, x - 20, y - 10, 40, 10, 4, icing)
+	Art.ell(ci, x, y - 10, 20, 5, icing.lightened(0.16))
+	if "Berries" in cake.toppings:
+		for offset in [-12, 0, 12]:
+			Art.circ(ci, x + offset, y - 12, 3, Color("#bd3559"))
+	if "Stars" in cake.toppings:
+		for offset in [-7, 7]:
+			Art.star(ci, x + offset, y - 6, 5, Color("#f5b62e"))
+
+
 static func resting_x(prop: Dictionary, bounds: Vector2) -> float:
 	return clampf(prop.x, bounds.x, bounds.y)
 
@@ -63,6 +92,8 @@ static func draw_teddy(ci: CanvasItem, center: Vector2, label: String) -> void:
 	Art.rr(ci, center.x - 8, center.y + 5, 16, 4, 2, Color("#f36e78"))
 	if label != "":
 		Art.bubble(ci, center.x, center.y - 19, label)
+
+
 static func draw_item(ci: CanvasItem, id: String, center: Vector2, label: String) -> void:
 	if id == "teddy":
 		draw_teddy(ci, center, label)
@@ -71,6 +102,8 @@ static func draw_item(ci: CanvasItem, id: String, center: Vector2, label: String
 	var y := center.y
 	Art.circ(ci, x, y, 23, Color("#fff4c7"))
 	match id:
+		"cake":
+			draw_cake(ci, center, G.portable_item(id))
 		"basket":
 			ci.draw_arc(center + Vector2(0, -2), 13, PI, TAU, 16, Color("#a4653f"), 4, true)
 			Art.rr(ci, x - 17, y - 4, 34, 19, 6, Color("#c98c59"))

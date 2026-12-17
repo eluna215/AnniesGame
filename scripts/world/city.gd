@@ -37,6 +37,7 @@ var _shown_discovery_district := -1
 var over: Node2D
 var _over_player_pos := Vector2.INF
 var _over_animated := false
+var _look_ahead := 0.0
 var _over_modal := false
 var _over_follows_player := false
 var player: Node2D
@@ -209,8 +210,7 @@ func _refresh_overlay() -> void:
 func _process(dt: float) -> void:
 	t += dt
 	var vs = get_viewport_rect().size
-	vw = vs.x
-	position.y = vs.y - 540.0
+	vw = G.frame_world(self, vs)
 	var controlling = not title_mode and not G.modal
 
 	if title_mode:
@@ -254,7 +254,11 @@ func _process(dt: float) -> void:
 				main.ui.map_screen()
 		else:
 			walk = 0.0
-		cam = clamp(px - vw * 0.5, 0.0, max(0.0, G.world_w - vw))
+		var ahead: float = dir * 36.0 if not G.reduced_motion() else 0.0
+		_look_ahead = 0.0 if G.reduced_motion() or absf(px - cam - vw * 0.5) > vw else lerpf(_look_ahead, ahead, 1.0 - exp(-7.0 * dt))
+		cam = clamp(px - vw * 0.5 + _look_ahead, 0.0, max(0.0, G.world_w - vw))
+		if dir != 0 and not G.save.adventures.driving and player.jump_height == 0:
+			Snd.footstep(px >= G.place("beach").x and px < G.place("house4").x)
 
 	var can_use_eggs: bool = controlling and cer == null
 	if not can_use_eggs and easter_eggs.going_to_bench:
@@ -314,7 +318,16 @@ func _process(dt: float) -> void:
 				n.x = move_toward(n.x, n.target, n.speed * dt)
 				n.walk += dt * 8.0
 				n.a.pose(n.walk, sign(dx))
-		n.a.position = Vector2(n.x, G.GY + n.lane)
+		# Keep a neighbor's conversation spot beside the player. Use the same point for input.
+		var offset := 0.0
+		if not title_mode and cer == null and absf(px - n.x) < 104 and (n.say_t > 0 or n.wait > 0):
+			if not n.has("side"):
+				n.side = 1 if n.x >= px else -1
+			offset = clampf(px + 104 * n.side, 55.0, G.max_x()) - n.x
+		else:
+			n.erase("side")
+		n.shift = offset if G.reduced_motion() else move_toward(n.get("shift", 0.0), offset, 480.0 * dt)
+		n.a.position = Vector2(n.x + n.shift, G.GY + n.lane)
 
 	# friends who joined with a code
 	for id in pals.keys():
@@ -392,8 +405,8 @@ func _process(dt: float) -> void:
 
 	var night = 1.0 - G.daylight()
 	var sky_dark := 1.0 - _sky_light()
-	bld.modulate = Color.WHITE.lerp(Color("#5059a0"), sky_dark * 0.85)
-	acts.modulate = Color.WHITE.lerp(Color("#9aa3dc"), sky_dark * 0.7)
+	bld.modulate = Color.WHITE.lerp(Color("#5059a0"), sky_dark * 0.72)
+	acts.modulate = Color.WHITE.lerp(Color("#9aa3dc"), sky_dark * 0.43)
 	far.modulate = Color("#a6d6f7").lerp(Color("#1c2560"), sky_dark)
 	lights.visible = sky_dark > 0.02
 	lights.modulate = Color(1, 1, 1, clamp(sky_dark * 1.5, 0.0, 1.0))
@@ -500,12 +513,17 @@ func tap(wx: float, y: float) -> void:
 		bug_pop = 1.6
 		G.find_bug()
 		return
+	# The doorway under the player stays tappable while a neighbor walks past.
+	if near != null and near.has("id") and absf(wx - near.x) <= 32.0 and y > gy - 118.0 and y <= gy:
+		target = near.x
+		enter = near
+		return
 	for id in pals:
 		if pals[id].a.visible and abs(wx - pals[id].x) < 38.0 and y > gy - 140.0 and y < gy + 45.0:
 			Net.send_emote("👋")
 			return
 	for n in npcs:
-		if abs(wx - n.x) < 38.0 and y > gy - 140.0 and y < gy + 45.0:
+		if abs(wx - n.a.position.x) < 38.0 and y > gy - 140.0 and y < gy + 45.0:
 			talk(n)
 			return
 	for g in G.gates:
@@ -774,6 +792,10 @@ func _draw_street(ci: CanvasItem, k: int) -> void:
 func _draw_building_lights(ci: CanvasItem, place: Dictionary) -> void:
 	if not G.place_locked(place):
 		Art.draw_place_lights(ci, place)
+		if place.roof != "none":
+			var dims = G.place_dims(place)
+			Art.ell(ci, place.x, G.GY - 2, 70, 12, Color(1, 0.81, 0.49, 0.2))
+			Art.sign_board(ci, place.x, G.GY - dims.h - (16 if dims.roof == "tri" else 1), place.icon + " " + place.name)
 
 
 func _draw_lamp_light(ci: CanvasItem, x: float) -> void:
@@ -806,7 +828,7 @@ func _draw_disco(ci: CanvasItem) -> void:
 func _draw_over(ci: CanvasItem) -> void:
 	if title_mode:
 		return
-	DiscoveryPlay.weather_marks(ci, Rect2(cam, -position.y, vw, get_viewport_rect().size.y), G.save.discovery.weather, t)
+	DiscoveryPlay.weather_marks(ci, Rect2(cam, -position.y / scale.y, vw, get_viewport_rect().size.y / scale.y), G.save.discovery.weather, t)
 	if G.save.adventures.driving:
 		Art.draw_car(ci, {"color": AdventureData.PAINT[G.save.adventures.paint]}, Art.xf(px, G.GY + 32 - hop, 1.0, face))
 		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -850,7 +872,7 @@ func _draw_over(ci: CanvasItem) -> void:
 		Art.txt(ci, G.NEED_ICON[low], px + 44, y, 24, Color.WHITE)
 	for n in npcs:
 		if n.say_t > 0.0 and n.a.visible:
-			bubble(ci, n.x, G.GY - 150.0 + n.lane, n.say)
+			bubble(ci, n.a.position.x, G.GY - 150.0 + n.lane, n.say)
 
 
 func _draw_door_pointer(ci: CanvasItem) -> void:

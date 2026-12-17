@@ -379,11 +379,21 @@ func leave_home() -> void:
 		city.pet_x = city.px - 70.0)
 
 
-func travel(b: Dictionary) -> void:
+func travel(b: Dictionary, enter := false) -> void:
 	if scene == "mini" or scene == "title":
+		return
+	if b.has("lvl") and G.place_locked(b):
+		return
+	# Home, properties, neighbors and the mall already have an entry transition.
+	if enter and (b.id in ["home", "mall"] or b.has("house") or (b.has("property") and G.owns_home(b.property))):
+		city.px = b.x
+		city.target = null
+		city.enter = null
+		open_place(b)
 		return
 	ui.fade(func():
 		city.end_ceremony(false)
+		city.easter_eggs.reset()
 		if scene != "city":
 			go("city")
 		city.px = b.x
@@ -391,7 +401,9 @@ func travel(b: Dictionary) -> void:
 		city.pet_x = b.x - 70.0
 		city.target = null
 		city.enter = null
-		_update_music())
+		_update_music()
+		if enter:
+			open_place(b))
 
 
 func sleep() -> void:

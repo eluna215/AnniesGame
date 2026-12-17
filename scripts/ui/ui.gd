@@ -64,6 +64,8 @@ var mall_hint_text: Label
 var actions: HBoxContainer
 var actions_key := "?"
 var toasts: VBoxContainer
+var _hint := ""
+var _notice: Label
 var _gifts: Node2D
 var tray: PanelContainer
 var modal: Control
@@ -228,6 +230,7 @@ func card(pic: Control, title: String, btns: Array, width := 150.0) -> PanelCont
 # ==================================================================== HUD
 
 func _ready() -> void:
+	get_viewport().size_changed.connect(_refresh_map_layout, CONNECT_DEFERRED)
 	settings = ParentSettings.new(self)
 	add_child(settings)
 	layer = 10
@@ -280,7 +283,7 @@ func _build_hud() -> void:
 	top.offset_right = -10
 	top.offset_bottom = 56
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_theme_constant_override("separation", 8)
+	top.add_theme_constant_override("separation", 6)
 	hud.add_child(top)
 
 	coin_btn = mk_btn("🪙 0", Color.WHITE, coin_shop, 20, Vector2(118, 46))
@@ -318,6 +321,9 @@ func _build_hud() -> void:
 	top.add_child(mk_btn("❓", Color.WHITE, help, 20, Vector2(48, 46)))
 	sound_btn = mk_btn("🔊", Color.WHITE, _toggle_sound, 20, Vector2(48, 46))
 	top.add_child(sound_btn)
+	for control in top.get_children():
+		if control is Button:
+			control.custom_minimum_size = control.custom_minimum_size.max(Vector2(54, 54))
 
 	btn_l = _arrow(16, -1)
 	btn_r = _arrow(108, 1)
@@ -456,78 +462,42 @@ func _here_id() -> String:
 			here = b.id
 	return here
 
-## The town map: every place, locked or unlocked. Tap one to travel there.
-const MAP_W := 650.0
-const MAP_H := 610.0
-const MAP_WINDOW_H := 396.0
-const MAP_ROWS := [68.0, 158.0, 248.0, 330.0, 438.0, 548.0]
-const MAP_UP := 204.0     # where the Uptown ground starts
-const MAP_SEA := 292.0    # where the Seaside sand starts
-const MAP_WOOD := 398.0
-const MAP_HILL := 500.0
+## Destinations stay in street order. A separate walking mode keeps the outdoor route available.
+const MAP_W := 840.0
+const MAP_ROW := 100.0
+var _walk_map := false
+var _map_focus := ""
+var _map_scroll: ScrollContainer
+var _recent_place := ""
 
 
-## Where each place sits on the map: one winding road, a row or two for each part of town.
+func _map_columns() -> int:
+	return 4 if get_viewport().get_visible_rect().size.aspect() < 1.0 else 6
+
+
 func _map_spots() -> Dictionary:
-	var out = {}
-	var by_lvl := {}
+	var spots := {}
+	var y := 0.0
 	for lvl in G.DISTRICTS:
-		by_lvl[lvl] = []
-	for b in G.places:
-		by_lvl[b.lvl].append(b)
-	var d1 = by_lvl[1]
-	var first = int(ceil(d1.size() / 2.0))
-	for i in d1.size():
-		if i < first:
-			out[d1[i].id] = Vector2(46.0 + i * (558.0 / max(1, first - 1)), MAP_ROWS[0])
-		else:
-			out[d1[i].id] = Vector2(604.0 - (i - first) * (558.0 / max(1, first - 1)), MAP_ROWS[1])
-	for lvl in range(2, MAP_ROWS.size()):
-		var district: Array = by_lvl[lvl]
-		for i in district.size():
-			var x: float = 70.0 + i * (510.0 / max(1, district.size() - 1))
-			out[district[i].id] = Vector2(x if lvl % 2 == 0 else MAP_W - x, MAP_ROWS[lvl])
-	return out
+		var places := G.places.filter(func(place): return place.lvl == lvl)
+		var cols := mini(_map_columns(), places.size())
+		y += 47.0
+		for i in places.size():
+			spots[places[i].id] = Vector2((i % cols + 0.5) * MAP_W / cols, y + 41.0 + floorf(float(i) / cols) * MAP_ROW)
+		y += ceilf(float(places.size()) / cols) * MAP_ROW
+	return spots
 
 
 func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
-	var road_y = 26.0   # the road runs just below the buildings
-	var uptown_locked: bool = G.save.cityLevel < 2
-	var seaside_locked: bool = G.save.cityLevel < 3
-	var greenwood_locked: bool = G.save.cityLevel < 4
-	var hilltop_locked: bool = G.save.cityLevel < 5
-	# the ground: grass, a quieter Uptown, and sand by the sea
-	Art.rr(ci, 0, 0, MAP_W, MAP_H, 22, Color("#bfe6a3"))
-	ci.draw_rect(Rect2(0, MAP_UP, MAP_W, MAP_SEA - MAP_UP), Color("#dedfe0") if uptown_locked else Color("#d9ecc0"))
-	ci.draw_rect(Rect2(0, MAP_SEA, MAP_W, MAP_WOOD - MAP_SEA), Color("#d5d6d8") if seaside_locked else Color("#ffe9b0"))
-	ci.draw_rect(Rect2(0, MAP_WOOD, MAP_W, MAP_HILL - MAP_WOOD), Color("#dedfe0") if greenwood_locked else Color("#b9ddb0"))
-	ci.draw_rect(Rect2(0, MAP_HILL, MAP_W, MAP_H - MAP_HILL), Color("#d5d6d8") if hilltop_locked else Color("#dcd6f3"))
-	Art.txt(ci, "Greenwood", MAP_W * 0.5, MAP_WOOD + 12, 15, Color("#505761") if greenwood_locked else Color("#326c4b"))
-	Art.txt(ci, "Hilltop", MAP_W * 0.5, MAP_HILL + 12, 15, Color("#505761") if hilltop_locked else Color("#625988"))
-	# some trees for decoration
-	for p in [[14, 20], [636, 118], [300, 204], [12, 128], [636, 208], [350, 292], [330, 22], [636, 30]]:
-		var grey: bool = seaside_locked if p[1] >= MAP_SEA else uptown_locked and p[1] >= MAP_UP
-		Art.circ(ci, p[0], p[1], 9, Color("#a3a6a9") if grey else Color("#5fbf74"))
-		Art.circ(ci, p[0] + 9, p[1] + 4, 7, Color("#b7b9bc") if grey else Color("#74d089"))
-	# the road: along each row, with a bend down to the next one
-	for pass_i in 2:
-		var w = 18.0 if pass_i == 0 else 12.0
-		var col = Color("#9aa6b2") if pass_i == 0 else Color("#f4efe4")
-		for i in MAP_ROWS.size():
-			var y: float = MAP_ROWS[i] + road_y
-			Art.line(ci, 30, y, 620, y, col, w)
-			if i + 1 < MAP_ROWS.size():
-				var end_x := 620.0 if i % 2 == 0 else 30.0
-				Art.line(ci, end_x, y, end_x, MAP_ROWS[i + 1] + road_y, col, w)
-	for row in MAP_ROWS.size():
-		var y: float = MAP_ROWS[row]
-		var locked: bool = row >= 2 and G.save.cityLevel < row
-		for x in range(40, 610, 22):
-			Art.rr(ci, x, y + road_y - 1, 10, 2, 1, Color("#bfc1c4") if locked else Color("#c9c2b2"))
-	# every place as a little building
+	var colors := ["#bee9ae", "#dce9ff", "#ffe5a8", "#a5d8b2", "#ded2fc"]
+	var width := MAP_W / _map_columns()
 	for b in G.places:
 		var p: Vector2 = spots[b.id]
-		var locked = G.place_locked(b)
+		var locked := G.place_locked(b)
+		var tint := Color("#e2e7ea") if locked else Color(colors[b.lvl - 1])
+		Art.rr(ci, p.x - width * 0.5 + 3, p.y - 40, width - 6, 94, 16, tint)
+		if b.id == _map_focus:
+			ci.draw_rect(Rect2(p.x - width * 0.5 + 5, p.y - 38, width - 10, 90), Color("#00816d"), false, 4)
 		var col = Color(b.color)
 		if locked:
 			# Leave headroom for the district sign and keep each landmark recognizable.
@@ -552,77 +522,106 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 				Art.rr(ci, p.x - 27, p.y - 22, 54, 10, 4, rc)
 			Art.rr(ci, p.x - 6, p.y + 4, 12, 14, 4, col.darkened(0.4))
 		if not locked:
-			Art.txt(ci, b.icon, p.x, p.y - 2 if b.roof != "none" else p.y + 2, 20, Color.WHITE)
+			_map_landmark(ci, p, b)
 		if locked:
 			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 			var lock_y := p.y + 5.0
 			Art.rr(ci, p.x - 4, lock_y - 9, 8, 11, 3, Color("#555b65"))
 			Art.rr(ci, p.x - 2, lock_y - 7, 4, 5, 1, Color("#dfe1e3"))
 			Art.rr(ci, p.x - 7, lock_y - 4, 14, 10, 3, Color("#555b65"))
-		# the name on a little tag
 		var nm: String = b.get("map_name", b.name).replace(" Beach House", "").replace("'s House", "'s")
-		var tw = Art.txt_w(nm, 12) + 12.0
-		Art.rr(ci, p.x - tw * 0.5, p.y + 30, tw, 18, 9, Color("#e9eaeb") if locked else Color(1, 1, 1, 0.92))
-		Art.txt(ci, nm, p.x, p.y + 39, 12, Color("#505761") if locked else INK)
+		var size := 17 if width > 150 else 15
+		while size > 11 and Art.txt_w(nm, size) > width - 13:
+			size -= 1
+		Art.rr(ci, p.x - width * 0.5 + 7, p.y + 25, width - 14, 25, 10, Color.WHITE)
+		Art.txt(ci, nm, p.x, p.y + 37, size, INK)
 		if b.has("property") and G.owns_home(b.property):
-			Art.circ(ci, p.x + 24, p.y - 22, 9, Color("#286954"))
-			Art.star(ci, p.x + 24, p.y - 22, 5, Color("#fff5ad"))
-		if b.id == "dance" and not locked:
-			Art.txt(ci, "✨" if G.is_night() else "🌙", p.x + 26, p.y - 18, 14, Color.WHITE)
-	var district_edges := [MAP_UP, MAP_SEA, MAP_WOOD, MAP_HILL]
-	for lvl in range(2, MAP_ROWS.size()):
-		if lvl <= G.save.cityLevel:
-			continue
-		var right := lvl % 2 == 1
-		var gx := 620.0 if right else 30.0
-		var gy: float = district_edges[lvl - 2] + 11.0
-		var trim := Color("#4b5059")
-		var timber := Color("#747981")
-		for dx in [-10, 10]:
-			Art.rr(ci, gx + dx - 2.5, gy - 7, 5, 16, 2, timber)
-		Art.line(ci, gx - 10, gy - 3, gx + 10, gy + 3, Color("#eeeeee"), 4)
-		Art.line(ci, gx - 10, gy + 3, gx + 10, gy - 3, timber, 3)
-		var district = G.DISTRICTS[lvl]
-		var label := "🔒 %s gate · %d coins" % [district.name, district.cost]
-		var width := Art.txt_w(label, 13) + 20.0
-		var left := gx - width - 16.0 if right else gx + 16.0
-		Art.rr(ci, left, gy - 10, width, 20, 8, trim)
-		Art.txt(ci, label, left + width * 0.5, gy, 13, Color("#fff8df"))
-	# you are here
-	if spots.has(here):
-		var p: Vector2 = spots[here]
-		Art.polyf(ci, [p.x - 9, p.y - 52, p.x + 9, p.y - 52, p.x, p.y - 36], RED)
-		Art.circ(ci, p.x, p.y - 54, 11, RED)
-		Art.circ(ci, p.x, p.y - 54, 4.5, Color.WHITE)
+			Art.star(ci, p.x + 37, p.y - 17, 9, Color("#286954"))
 
 
-func map_screen() -> void:
+func _map_landmark(ci: CanvasItem, p: Vector2, place: Dictionary) -> void:
+	var x := p.x
+	var y := p.y
+	if place.roof != "none":
+		for side in [-1, 1]:
+			Art.rr(ci, x + 15 * side - 4, y + 2, 8, 9, 2, Color("#fff0bd"))
+	match place.id:
+		"school":
+			Art.rr(ci, x - 10, y - 30, 20, 24, 3, Color("#fff2d8"))
+			Art.polyf(ci, [x - 13, y - 27, x, y - 38, x + 13, y - 27], Color("#994757"))
+			Art.circ(ci, x, y - 18, 6, Color("#e9a12a"))
+			Art.rr(ci, x - 8, y - 15, 16, 3, 1, Color("#cd8030"))
+			Art.circ(ci, x, y - 10, 2, Color("#80413a"))
+		"library":
+			for side in [-1, 1]:
+				var edge: float = x + side * 23
+				Art.polyf(ci, [x, y - 9, edge, y - 16, edge, y - 3, x, y + 3], Color("#fff0d6"))
+				Art.line(ci, x, y + 3, edge, y - 3, Color("#655480"), 3)
+		"bakery":
+			for k in 5:
+				Art.circ(ci, x - 20 + k * 10, y - 12, 5, Color("#fff2e1"))
+			Art.ell(ci, x, y - 21, 23, 4, Color("#fff2e1"))
+			for offset in [-12, 0, 12]:
+				Art.circ(ci, x + offset, y - 26, 4, Color("#c94867"))
+		_:
+			if place.roof == "none":
+				Art.txt(ci, place.icon, x, y + 2, 24, Color.WHITE)
+			else:
+				Art.circ(ci, x, y - 8, 12, Color("#fffdf1"))
+				Art.txt(ci, place.icon, x, y - 8, 18, Color.WHITE)
+
+
+func map_screen(focus := "", walk := false) -> void:
 	if mode == "mall":
 		main.mall.map_opened()
+	_walk_map = walk
+	_map_focus = focus
 	var remaining := _unfound_door_clues().size()
 	var clues: Button
 	if remaining > 0:
-		clues = mk_btn("Door clues  %d" % remaining, YELLOW, _map_door_clues, 17, Vector2(0, 44))
-	var v = open("🗺️ Town Map", true, Vector2.ZERO, "map", clues)
+		clues = mk_btn("Door clues  %d" % remaining, YELLOW, _map_door_clues, 17)
+	var v = open("Walk to a place" if walk else "🗺️ Town Map", true, Vector2.ZERO, "map", clues)
 	var here = _here_id()
 	var spots = _map_spots()
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(MAP_W + 16.0, MAP_WINDOW_H)
+	_map_scroll = scroll
+	scroll.custom_minimum_size = Vector2(MAP_W + 18, clampf(get_viewport().get_visible_rect().size.y - 182, 320, 950))
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.scroll_deadzone = 12
 	v.add_child(scroll)
 	var holder = Control.new()
-	holder.custom_minimum_size = Vector2(MAP_W, MAP_H)
+	holder.custom_minimum_size = Vector2(MAP_W, spots[G.places.back().id].y + 60)
 	holder.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(holder)
-	if spots.has(here) and spots[here].y >= MAP_WOOD:
-		_restore_scroll(scroll, int(spots[here].y - MAP_WINDOW_H * 0.5))
-	var pic = mk_pic(Vector2(MAP_W, MAP_H), func(ci): _draw_map(ci, spots, here))
-	pic.size = Vector2(MAP_W, MAP_H)
+	var pic = mk_pic(holder.custom_minimum_size, func(ci): _draw_map(ci, spots, here))
+	pic.size = holder.custom_minimum_size
 	holder.add_child(pic)
-	# an invisible button over every place: tap the building or its name to go there
+	var last := 0
+	var destination: String = focus if spots.has(focus) else here
+	var initial := 0
 	for b in G.places:
 		var p: Vector2 = spots[b.id]
+		if last != b.lvl:
+			last = b.lvl
+			var title: String = G.DISTRICTS[last].name
+			if G.place_locked(b):
+				title += "   ·   %d coins" % G.DISTRICTS[last].cost
+				if last == G.save.cityLevel + 1:
+					var need := maxi(0, G.DISTRICTS[last].cost - G.save.coins)
+					title += "   ·   %d to go" % need if need > 0 else "   ·   Ready to open"
+			var heading := mk_lbl(title, 19)
+			heading.position = Vector2(12, p.y - 80)
+			holder.add_child(heading)
+			if last == G.save.cityLevel + 1:
+				var gate := mk_btn("Show gate", YELLOW, _show_gate, 16)
+				gate.position = Vector2(MAP_W - 158, p.y - 88)
+				holder.add_child(gate)
+				if G.is_relaxed():
+					var preview := mk_btn("Peek inside", Color.WHITE, func(): _district_preview(0), 16)
+					preview.position = Vector2(MAP_W - 300, p.y - 88)
+					holder.add_child(preview)
+		if b.id == destination:
+			initial = maxi(0, int(p.y - 88 if b.lvl > 1 or focus != "" else 0))
 		var mb = Button.new()
 		mb.text = b.name
 		mb.tooltip_text = b.name
@@ -634,23 +633,72 @@ func map_screen() -> void:
 			mb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			mb.add_theme_color_override(k, Color(0, 0, 0, 0))
-		var width := 66.0 if b.lvl == 1 else 80.0
+		var width := MAP_W / _map_columns() - 4
 		mb.position = Vector2(p.x - width * 0.5, p.y - 40)
-		mb.size = Vector2(width, 98)
+		mb.size = Vector2(width, 94)
 		mb.pressed.connect(func():
 			Snd.sfx("tap")
 			_map_tap(b))
 		holder.add_child(mb)
-	var links = hbox()
+	if initial > 0:
+		_restore_scroll(scroll, initial)
+	var links = hbox(7)
 	v.add_child(links)
+	links.add_child(mk_btn("Enter places" if walk else "Walk here", GREEN, func():
+		var offset := scroll.scroll_vertical
+		map_screen(focus, not walk)
+		_restore_scroll(_map_scroll, offset), 16))
 	var more := mk_btn("More Town", Color.WHITE, func():
-		scroll.scroll_vertical = 0 if scroll.scroll_vertical >= 100 else int(MAP_H - MAP_WINDOW_H), 16, Vector2(146, 44))
+		scroll.scroll_vertical = 0 if scroll.scroll_vertical >= 100 else int(spots.hospital.y - 88), 16)
 	scroll.get_v_scroll_bar().value_changed.connect(func(value: float):
-		more.text = "Back to Downtown" if value >= 100.0 else "More Town")
+		more.text = "Back to Downtown" if value >= 100 else "More Town")
 	links.add_child(more)
 	links.add_child(mk_btn("My Homes", YELLOW, my_homes, 16))
 	links.add_child(mk_btn("Weather play", Color.WHITE, func(): load("res://scripts/ui/discovery_play.gd").weather(self), 16))
 	links.add_child(mk_btn("Outings", BLUE, func(): load("res://scripts/ui/adventures.gd").index(self), 16))
+	if _recent_place != "" and not G.place_locked(G.place(_recent_place)):
+		var recent = G.place(_recent_place)
+		links.add_child(mk_btn("Recent", Color.WHITE, func(): map_screen(recent.id, walk), 16))
+
+
+# A postcard tour in Relaxed play uses the actual street art without moving
+# the player, spending coins, starting a visit or changing any unlock flags.
+func _district_preview(index: int) -> void:
+	var level: int = G.save.cityLevel + 1
+	if not G.is_relaxed() or not G.DISTRICTS.has(level):
+		return
+	var stops := G.places.filter(func(b): return b.lvl == level)
+	var place: Dictionary = stops[posmod(index, stops.size())]
+	var v := open("A peek at " + G.DISTRICTS[level].name, true, Vector2.ZERO, "town_preview")
+	var picture := mk_pic(Vector2(500, 275), func(ci):
+		Art.rr(ci, 0, 0, 500, 275, 18, Color("#94d9ff"))
+		Art.circ(ci, 61, 45, 24, Color("#ffe296"))
+		Art.rr(ci, 0, 225, 500, 50, 14, Color("#b6dda0"))
+		var zoom := minf(0.68, 398.0 / place.w)
+		ci.draw_set_transform(Vector2(250 - place.x * zoom, 234 - G.GY * zoom), 0, Vector2.ONE * zoom)
+		Art.draw_place(ci, place, false)
+		ci.draw_set_transform_matrix(Transform2D.IDENTITY))
+	picture.clip_contents = true
+	v.add_child(picture)
+	v.add_child(mk_lbl(place.name, 22))
+	var nav := hbox(8)
+	v.add_child(nav)
+	nav.add_child(mk_btn("Previous", BLUE, func(): _district_preview(index - 1)))
+	nav.add_child(mk_btn("Back to map", Color.WHITE, func(): map_screen(place.id, _walk_map)))
+	nav.add_child(mk_btn("Next stop", GREEN, func(): _district_preview(index + 1)))
+
+
+func _show_gate() -> void:
+	var gate = G.gates[G.save.cityLevel - 1]
+	close()
+	main.travel({"x": gate.x - 110.0})
+	var left := maxi(0, G.DISTRICTS[gate.lvl].cost - G.save.coins)
+	G.say("%d more coins to open %s." % [left, G.DISTRICTS[gate.lvl].name] if left > 0 else "Tap the gate to open it!")
+
+
+func _refresh_map_layout() -> void:
+	if _screen == "map" and is_instance_valid(_map_scroll):
+		map_screen(_map_focus, _walk_map)
 
 
 func _unfound_door_clues() -> Array[String]:
@@ -689,10 +737,14 @@ func _map_door_clues() -> void:
 
 func _map_tap(b: Dictionary) -> void:
 	if G.place_locked(b):
-		G.say("🔒 Open %s first! Tap the gate at the end of the street." % G.DISTRICTS[b.lvl].name)
+		var next = G.DISTRICTS[G.save.cityLevel + 1]
+		G.say("Open %s first. Tap Show gate." % next.name)
+		_map_scroll.custom_minimum_size.y = clampf(get_viewport().get_visible_rect().size.y - 208, 300, 920)
+		_map_scroll.scroll_vertical = int(_map_spots()[G.places.filter(func(p): return p.lvl == G.save.cityLevel + 1)[0].id].y - 88)
 		return
 	close()
-	main.travel(b)
+	_recent_place = b.id
+	main.travel(b, not _walk_map)
 
 
 # ================================================= help, needs and goals
@@ -705,7 +757,7 @@ func help() -> void:
 		["💼", "Do jobs to earn coins 🪙. The Job Center lists them all."],
 		["🛍️", "Spend coins at the Mall on clothes, furniture and pets."],
 		["🍔", "Keep your character fed, rested and happy to earn bonus coins."],
-		["🗺️", "Tap Map to jump to any place in town."],
+		["🗺️", "Tap a place on the map to enter. Choose Walk here first to start outside."],
 		["⭐", "Tap the clipboard to open Daily Goals and find your High Scores."],
 		["🌙", "Visit the Dance Floor at night for music and friendly ghosts!"],
 	]
@@ -753,6 +805,7 @@ func goals_screen() -> void:
 	var scores := mk_btn("🏆 High Scores", YELLOW, func(): high_scores("arcade", goals_screen), 17)
 	var v = open("Daily Goals", true, Vector2.ZERO, "daily_goals", scores)
 	v.add_child(mk_lbl("Finish a goal to win %d 🪙. New goals every day!" % G.GOAL_REWARD, 17, Color("#8a8aa0")))
+	var suggestions := {"job":"jobs", "class":"school", "visit":"house1", "talk":"library", "eat":"cafe", "arcade":"mall", "pet":"mall", "shop":"mall"}
 	for g in G.save.goals.list:
 		var pc = PanelContainer.new()
 		pc.add_theme_stylebox_override("panel", sbox(Color("#d8f5c8") if g.done else Color.WHITE, 16, 12))
@@ -767,6 +820,8 @@ func goals_screen() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		h.add_child(l)
 		h.add_child(mk_lbl("Done!" if g.done else "%d / %d" % [min(g.have, g.need), g.need], 20, Color("#4a9a5a") if g.done else Color("#8a8aa0")))
+		if not g.done and suggestions.has(g.id):
+			h.add_child(mk_btn("Show on map", Color("#dcf5eb"), func(): map_screen(suggestions[g.id], g.id == "talk"), 15))
 	# today's hidden caterpillar
 	var found = G.save.has("bug") and G.save.bug.found
 	var bp = PanelContainer.new()
@@ -785,7 +840,7 @@ func goals_screen() -> void:
 
 
 func high_scores(tab: String, back: Callable) -> void:
-	var v := open("🏆 High Scores", true, Vector2(540, 368), "scores_" + tab,
+	var v := open("🏆 High Scores", mode != "mini", Vector2(540, 368), "scores_" + tab,
 		mk_btn("Back", Color.WHITE, back, 17))
 	_tabs(v, [["arcade", "Arcade"], ["school", "School"], ["town", "Around Town"]], tab,
 		func(group: String): high_scores(group, back))
@@ -1032,16 +1087,29 @@ func set_actions(key: String, list: Array) -> void:
 		c.queue_free()
 	var cols = [GREEN, YELLOW, BLUE]
 	for i in list.size():
-		actions.add_child(mk_btn(list[i][0], cols[i % 3], list[i][1], 22, Vector2(0, 58)))
+		actions.add_child(mk_btn(list[i][0], cols[i % 3], list[i][1], 17 if list.size() > 5 else 22, Vector2(0, 58)))
 
 
 func show_gift(source: Node2D, amount: int, giver: String) -> void:
+	if source.has_method("offer_gift"):
+		source.offer_gift()
+	var receiver = main.home.player if mode == "home" else main.city.player
+	if is_instance_valid(receiver) and receiver.is_visible_in_tree():
+		receiver.receive_gift()
 	var gift := GiftAnimation.new()
 	_gifts.add_child(gift)
-	gift.play(source.get_global_transform_with_canvas().origin, amount, giver, reduced_motion())
+	var at := source.get_global_transform_with_canvas() * Vector2(0, -83)
+	gift.play(at, amount, giver, reduced_motion())
 
 
 func show_toast(msg: String) -> void:
+	if msg.begins_with("🐛") and G.modal:
+		_hint = msg
+		return
+	if G.modal and is_instance_valid(_notice):
+		_notice.text = msg
+		_notice.show()
+		return
 	var pc = PanelContainer.new()
 	var style := sbox(INK, 18, 12, false)
 	style.shadow_color = Color(0.08, 0.12, 0.2, 0.3)
@@ -1052,6 +1120,8 @@ func show_toast(msg: String) -> void:
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var wrap_width := 500.0 if Art.txt_w(msg, 18) > 500.0 else 0.0
 	pc.add_child(mk_lbl(msg, 18, Color.WHITE, wrap_width))
+	if msg.begins_with("🐛"):
+		pc.set_meta("ambient", msg)
 	toasts.add_child(pc)
 	var tw := pc.create_tween()
 	if not reduced_motion():
@@ -1138,7 +1208,14 @@ func open(title: String, closable := true, scroll := Vector2.ZERO, key := "", he
 			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			head.add_child(header_action)
 		if closable:
-			head.add_child(mk_btn("✖", RED, close, 18, Vector2(46, 44)))
+			head.add_child(mk_btn("✖", RED, close, 18, Vector2(54, 52)))
+	for notice in toasts.get_children():
+		if notice.has_meta("ambient") and notice.visible:
+			_hint = notice.get_meta("ambient")
+		notice.hide()
+	_notice = mk_lbl("", 16, INK, 460.0)
+	_notice.hide()
+	v.add_child(_notice)
 	var body = VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
 	if scroll != Vector2.ZERO:
@@ -1172,6 +1249,10 @@ func close() -> void:
 	G.modal = false
 	_update_mall_hint()
 	_screen = ""
+	if _hint != "":
+		var pending := _hint
+		_hint = ""
+		show_toast.call_deferred(pending)
 
 
 func confirm(text: String, yes: String, cb: Callable, cancel := Callable()) -> void:
@@ -1186,6 +1267,8 @@ func confirm(text: String, yes: String, cb: Callable, cancel := Callable()) -> v
 # ================================================================= title
 
 func title_screen() -> void:
+	_recent_place = ""
+	_hint = ""
 	var v = open("", false, Vector2.ZERO, "title")
 	var bloom := mk_pic(Vector2(104, 82), _draw_title_flower)
 	bloom.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1352,8 +1435,9 @@ func _prof_changed() -> void:
 
 # ============================================================ characters
 
-func char_select(from_city: bool) -> void:
-	var v = open("Who's playing?", from_city, Vector2(690, 300), "chars")
+func char_select(from_city: bool, managing := false) -> void:
+	var manage := mk_btn("Done" if managing else "Manage characters", YELLOW, func(): char_select(from_city, not managing), 16)
+	var v = open("Manage characters" if managing else "Who's playing?", from_city, Vector2(690, 300), "chars", manage)
 	var f = flow()
 	v.add_child(f)
 	var chars = G.save.chars
@@ -1362,12 +1446,15 @@ func char_select(from_city: bool) -> void:
 		Art.prepare_emoji_for_name(c.name)
 		var pic = mk_pic(Vector2(130, 150), func(ci): Art.draw_char(ci, c, Art.xf(65, 142, 0.78)))
 		var row = hbox(4)
-		row.add_child(mk_btn("✏️", Color.WHITE, func(): creator(i, func(): char_select(from_city)), 16, Vector2(48, 40)))
-		row.add_child(mk_btn("🗑️", Color.WHITE, func(): _delete_char(i, from_city), 16, Vector2(48, 40)))
+		row.add_child(mk_btn("Edit", Color.WHITE, func(): creator(i, func(): char_select(from_city)), 16, Vector2(48, 40)))
+		if managing:
+			row.add_child(mk_btn("Delete", RED, func(): _delete_char(i, from_city), 16))
 		var play_b = mk_btn("▶ Play", GREEN, func():
 			main.move_character(i, G.character_place(i)), 20)
-		f.add_child(card(pic, c.name, [play_b, row], 150.0))
-	if chars.size() < G.MAX_CHARS:
+		if managing:
+			play_b.free()
+		f.add_child(card(pic, c.name, [row] if managing else [play_b, row], 180.0 if managing else 150.0))
+	if not managing and chars.size() < G.MAX_CHARS:
 		var pic = mk_pic(Vector2(130, 150), func(ci): Art.txt(ci, "➕", 65, 75, 54, Color.WHITE))
 		f.add_child(card(pic, "New friend", [mk_btn("Create", BLUE, func():
 			creator(-1, main.select_character.bind(from_city), char_select.bind(from_city)), 20)], 150.0))
@@ -1687,14 +1774,20 @@ func job_pick(label: String, gid: String) -> void:
 
 ## School offers three subjects at the selected difficulty.
 func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
+	v.add_child(mk_lbl("What would you like to do?", 21))
+	v.add_child(mk_btn("📚 Lessons", GREEN, func(): _lessons(b), 23, Vector2(410, 74)))
+	v.add_child(mk_btn("🎨 Art Class", YELLOW, art_menu, 23, Vector2(410, 74)))
+	v.add_child(mk_btn("🎹 Music Class", BLUE, music_class, 23, Vector2(410, 74)))
+
+
+func _lessons(b: Dictionary) -> void:
+	var v := open("Lessons", true, Vector2.ZERO, "lessons", mk_btn("Back to School", Color.WHITE, func(): place_menu(b), 17))
 	var lv = G.school_level()
 	if lv == "":
 		v.add_child(mk_lbl("Choose a difficulty.", 22))
 		for L in G.SCHOOL_LEVELS:
 			var id: String = L[0]
 			v.add_child(mk_btn("%s\n%s" % [L[1], L[2]], {"easy": GREEN, "medium": YELLOW, "hard": BLUE}[id], func(): _set_school(id, b), 20, Vector2(460, 72)))
-		v.add_child(mk_btn("🎨 Art Class  ·  paint, trace and dot to dot", Color.WHITE, func(): art_menu(), 19, Vector2(460, 50)))
-		v.add_child(mk_btn("🎹 Music Class", Color.WHITE, music_class, 19, Vector2(460, 50)))
 		return
 	var h = hbox(8)
 	v.add_child(h)
@@ -1709,11 +1802,7 @@ func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 	for i in list.size():
 		var gid: String = list[i][2]
 		v.add_child(mk_btn("%s  ·  %s" % [list[i][0], list[i][1]], cols[i], func(): game_intro(gid), 21, Vector2(460, 56)))
-	var h2 = hbox(8)
-	v.add_child(h2)
-	h2.add_child(mk_btn("🎨 Art Class", YELLOW, func(): art_menu(), 19, Vector2(226, 50)))
-	h2.add_child(mk_btn("✏️ Do homework", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 19, Vector2(226, 50)))
-	v.add_child(mk_btn("🎹 Music Class", Color.WHITE, music_class, 19, Vector2(460, 50)))
+	v.add_child(mk_btn("✏️ Do homework", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 19, Vector2(226, 50)))
 
 
 func music_class() -> void:
@@ -1736,25 +1825,49 @@ func _music_song(id: String) -> void:
 	var easy := mk_btn("Easy mode · Wait for the right key", Color.WHITE, Callable(), 18, Vector2(0, 46))
 	easy.toggle_mode = true
 	easy.toggled.connect(func(on: bool): _style_btn(easy, GREEN if on else Color.WHITE))
+	easy.button_pressed = G.save.get("piano_wait", true) == true
 	v.add_child(easy)
+	var phrase := hbox(8)
+	v.add_child(phrase)
+	var section := mk_btn("Whole song", YELLOW, Callable(), 17)
+	var next := mk_btn("First 4 notes", BLUE, Callable(), 17)
+	phrase.add_child(section)
+	phrase.add_child(next)
+	var part := {"start": -1}
 	var row := hbox(10)
 	v.add_child(row)
 	var listen := mk_btn("Listen", BLUE, Callable(), 22, Vector2(160, 56))
 	row.add_child(listen)
-	listen.disabled = not G.audio_enabled("effects")
+	listen.disabled = not G.audio_enabled("instruments")
+	var set_section := func(start: int):
+		preview.stop()
+		preview.stream = null
+		part.start = start
+		listen.text = "Listen"
+		var end := mini(start + 4, song.melody.size())
+		section.text = "Whole song" if start < 0 else "Notes %d–%d · Reset" % [start + 1, end]
+		next.text = "First 4 notes" if start < 0 or end == song.melody.size() else "Next 4 notes"
+	section.pressed.connect(func(): set_section.call(-1))
+	next.pressed.connect(func():
+		var start := 0 if part.start < 0 or part.start + 4 >= song.melody.size() else int(part.start) + 4
+		set_section.call(start))
+	phrase.visible = not listen.disabled
 	preview.finished.connect(func(): listen.text = "Listen")
 	listen.pressed.connect(func():
 		if preview.playing:
 			preview.stop()
 			listen.text = "Listen"
 		else:
-			Snd.play_piano_preview(preview, song.melody, song.beat)
+			var notes: Array = song.melody if part.start < 0 else song.melody.slice(part.start, part.start + 4)
+			Snd.play_piano_preview(preview, notes, song.beat)
 			if preview.playing:
 				listen.text = "Stop preview")
 	row.add_child(mk_btn("Play this song", GREEN, func():
+		G.save["piano_wait"] = easy.button_pressed
+		G.save_game()
 		main.start_game(id + G.PIANO_EASY_SUFFIX if easy.button_pressed else id), 22, Vector2(200, 56)))
 	if listen.disabled:
-		v.add_child(mk_lbl("Turn on sound effects to listen.", 16))
+		v.add_child(mk_lbl("Turn on instruments and audio to listen.", 16))
 	v.add_child(mk_btn("Back to songs", Color.WHITE, music_class))
 
 
@@ -1831,14 +1944,41 @@ func scrapbook(i := -1) -> void:
 		town_count += int(G.has_town_sticker(id))
 	albums.add_child(mk_btn("Tiny door stickers  %d / %d" % [door_count, G.TINY_DOORS.size()], YELLOW, door_stickers, 17))
 	albums.add_child(mk_btn("Town stickers  %d / %d" % [town_count, G.TOWN_STICKERS.size()], GREEN, town_stickers, 17))
-	v.add_child(mk_btn("Discovery book", BLUE, func(): load("res://scripts/ui/discovery_play.gd").book(self), 17))
+	var stories := hbox(8)
+	v.add_child(stories)
+	if not G.save.mimi_cake.is_empty():
+		stories.add_child(mk_btn("Mimi’s cake", YELLOW, func():
+			var card := open("A note from Mimi")
+			var cake: Dictionary = G.save.mimi_cake.duplicate(true)
+			card.add_child(mk_pic(Vector2(420, 176), func(ci):
+				cake.stage = 0
+				preload("res://scripts/ui/town_shops.gd")._draw_bakery(ci, cake)))
+			card.add_child(mk_lbl("Thank you for the %s cake!" % cake.frosting.to_lower(), 21))
+			card.add_child(mk_btn("Scrapbook", BLUE, func(): scrapbook(i))), 17))
+	stories.add_child(mk_btn("Discovery book", BLUE, func(): load("res://scripts/ui/discovery_play.gd").book(self), 17))
 	if pages.is_empty():
 		v.add_child(mk_lbl("No art pages yet.", 24))
 		v.add_child(mk_lbl("Go to School and choose Art Class to make a picture for your scrapbook. You can keep up to %d pictures." % G.SCRAP_MAX, 18, Color("#8a8aa0"), 440.0))
 		return
 	i = pages.size() - 1 if i < 0 else clampi(i, 0, pages.size() - 1)
 	var page: Dictionary = pages[i]
-	v.add_child(_page_pic(page, 270.0))
+	var at_home: bool = mode == "home" and main.home.visit == null
+	var max_size := maxf(124.0, get_viewport().get_visible_rect().size.y - 397.0)
+	v.add_child(_page_pic(page, minf(max_size, 270.0)))
+	if at_home:
+		var address: String = G.save.home.type
+		var shown: bool = G.save.framed_art.get(address, -1) == i
+		stories.add_child(mk_btn("Take off wall" if shown else "Hang here", GREEN, func():
+			var old: Dictionary = G.save.framed_art.duplicate()
+			if shown:
+				G.save.framed_art.erase(address)
+			else:
+				G.save.framed_art[address] = i
+			if not G.save_game():
+				G.save.framed_art = old
+				return
+			main.home.room.queue_redraw()
+			close(), 17))
 	v.add_child(mk_lbl(page.get("n", "My picture"), 20))
 	var h = hbox(10)
 	v.add_child(h)
@@ -1853,6 +1993,8 @@ func scrapbook(i := -1) -> void:
 	h.add_child(nxt)
 	h.add_child(mk_btn("🗑️ Take out", Color.WHITE, func(): confirm("Take this page out of your scrapbook?\nIt cannot be put back.", "Take it out", func():
 		G.scrap_remove(i)
+		if at_home:
+			main.home.room.queue_redraw()
 		scrapbook(i)), 17, Vector2(130, 50)))
 	v.add_child(mk_lbl("The scrapbook holds %d pages." % G.SCRAP_MAX, 14, Color("#8a8aa0")))
 
@@ -1926,7 +2068,7 @@ func _sticker_back(v: VBoxContainer) -> void:
 func _set_school(id: String, b: Dictionary) -> void:
 	G.save["schoolLevel"] = id
 	G.save_game()
-	place_menu(b)
+	_lessons(b)
 
 
 # ========================================= mall: vending machines, arcade
@@ -1991,6 +2133,12 @@ func result(gid: String, g, coins: int, bonus := 0) -> void:
 	else:
 		v.add_child(mk_lbl("Great job! 🎉" if g.score > 0 else "Good try!", 36, RED))
 		v.add_child(mk_lbl("You scored %d ⭐" % g.score, 22))
+		for tab in G.score_groups:
+			if gid in G.score_groups[tab] and G.save.game_scores.has(gid):
+				var best = G.save.game_scores[gid].best
+				v.add_child(mk_btn("Best: %d stars   ·   High Scores" % best, Color.WHITE, func():
+					high_scores(tab, func(): result(gid, g, coins, bonus)), 17))
+				break
 	var reward := PanelContainer.new()
 	var chip := sbox(Color("#ffedac"), 22, 12, false)
 	chip.border_color = Color("#edcf71")

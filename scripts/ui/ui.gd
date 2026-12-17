@@ -1733,6 +1733,10 @@ func _music_song(id: String) -> void:
 	var preview := Snd.piano_preview_player()
 	preview.name = "SongPreview"
 	v.add_child(preview)
+	var easy := mk_btn("Easy mode · Wait for the right key", Color.WHITE, Callable(), 18, Vector2(0, 46))
+	easy.toggle_mode = true
+	easy.toggled.connect(func(on: bool): _style_btn(easy, GREEN if on else Color.WHITE))
+	v.add_child(easy)
 	var row := hbox(10)
 	v.add_child(row)
 	var listen := mk_btn("Listen", BLUE, Callable(), 22, Vector2(160, 56))
@@ -1747,7 +1751,8 @@ func _music_song(id: String) -> void:
 			Snd.play_piano_preview(preview, song.melody, song.beat)
 			if preview.playing:
 				listen.text = "Stop preview")
-	row.add_child(mk_btn("Play this song", GREEN, main.start_game.bind(id), 22, Vector2(200, 56)))
+	row.add_child(mk_btn("Play this song", GREEN, func():
+		main.start_game(id + G.PIANO_EASY_SUFFIX if easy.button_pressed else id), 22, Vector2(200, 56)))
 	if listen.disabled:
 		v.add_child(mk_lbl("Turn on sound effects to listen.", 16))
 	v.add_child(mk_btn("Back to songs", Color.WHITE, music_class))

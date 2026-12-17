@@ -26,16 +26,20 @@ var beat: float
 var hit_window: float
 var note_times: Array[float] = []
 var next_note := 0
+var wait_for_key := false
+var song_time := 0.0
 var played_key := -1
 var flash_until := 0.0
 var feedback := ""
 
 
 func _init(id: String) -> void:
-	var song: Dictionary = G.PIANO[id]
-	title = song.title
+	wait_for_key = id.ends_with(G.PIANO_EASY_SUFFIX)
+	var song_id := id.trim_suffix(G.PIANO_EASY_SUFFIX)
+	var song: Dictionary = G.PIANO[song_id]
+	title = song.title + " · Easy" if wait_for_key else song.title
 	how = "Play each matching piano key when its note reaches the gold line. Tap the keys or use the small letter shortcuts."
-	if id == "piano_sharps":
+	if song_id == "piano_sharps":
 		how += "\nF# and Gb are two names for the same black key."
 	else:
 		how += "\nC4 is middle C, just to the left of two black keys."
@@ -55,11 +59,21 @@ func init() -> void:
 		hit_time += beat * entry[1]
 
 
-func update(_dt: float) -> void:
-	while next_note < note_times.size() and t > note_times[next_note] + hit_window:
-		next_note += 1
-		feedback = "Follow the next note"
-	over = t > note_times.back() + 0.95
+func update(dt: float) -> void:
+	if wait_for_key:
+		song_time += dt
+		if next_note < note_times.size():
+			song_time = minf(song_time, note_times[next_note])
+	else:
+		song_time = t
+		while next_note < note_times.size() and t > note_times[next_note] + hit_window:
+			next_note += 1
+			feedback = "Follow the next note"
+	over = song_time > note_times.back() + 0.95
+
+
+func _waiting_on_note() -> bool:
+	return wait_for_key and next_note < note_times.size() and song_time >= note_times[next_note]
 
 
 func _key_width() -> float:
@@ -95,13 +109,15 @@ func _play(note: int) -> void:
 	flash_until = t + 0.18
 	if next_note >= note_times.size():
 		return
+	var can_match := _waiting_on_note() if wait_for_key else absf(t - note_times[next_note]) <= hit_window
+	if not can_match:
+		return
 	var target: int = melody[next_note][0]
-	var timing := t - note_times[next_note]
-	if absf(timing) <= hit_window and note == target:
+	if note == target:
 		score += 1
 		next_note += 1
 		feedback = "Nice! %s" % NOTES[note]
-	elif absf(timing) <= hit_window:
+	else:
 		feedback = "Try %s" % NOTES[target]
 
 
@@ -109,19 +125,23 @@ func draw(ci: CanvasItem) -> void:
 	bg(ci, Color("#e2ddf6"))
 	var width := _key_width() * WHITE_KEYS.size()
 	var left := cx() - width * 0.5
+	var waiting_key: int = melody[next_note][0] if _waiting_on_note() else -1
 	var status := feedback if not feedback.is_empty() else "Play when the note reaches the gold line"
+	if waiting_key >= 0:
+		status = "Play %s" % NOTES[waiting_key]
 	Art.txt(ci, status, cx(), 88, 23, INK)
 	Art.txt(ci, "%d of %d notes matched" % [score, note_times.size()], cx(), 108, 16, INK)
 	Art.rr(ci, left, TRACK_TOP, width, KEY_TOP - TRACK_TOP, 18, Color("#29304e"))
 	for note in NOTES.size():
 		var x := _key_rect(note).get_center().x
 		ci.draw_line(Vector2(x, TRACK_TOP + 5), Vector2(x, KEY_TOP), Color("#3c4467"), 1.0)
-	var band := hit_window * FALL_SPEED
-	ci.draw_rect(Rect2(left, HIT_LINE - band, width, 2.0 * band), Color(0.98, 0.88, 0.52, 0.17))
+	if not wait_for_key:
+		var band := hit_window * FALL_SPEED
+		ci.draw_rect(Rect2(left, HIT_LINE - band, width, 2.0 * band), Color(0.98, 0.88, 0.52, 0.17))
 	ci.draw_line(Vector2(left, HIT_LINE), Vector2(left + width, HIT_LINE), GOLD, 2.0)
 
 	for index in range(next_note, melody.size()):
-		var y := HIT_LINE + (t - note_times[index]) * FALL_SPEED
+		var y := HIT_LINE + (song_time - note_times[index]) * FALL_SPEED
 		if y < TRACK_TOP + 16.0:
 			break
 		var note: int = melody[index][0]
@@ -132,16 +152,18 @@ func draw(ci: CanvasItem) -> void:
 		Art.txt(ci, NOTES[note], x, y, 16, INK)
 
 	for note in WHITE_KEYS + BLACK_KEYS:
-		_draw_key(ci, note)
+		_draw_key(ci, note, note == waiting_key)
 
 
-func _draw_key(ci: CanvasItem, note: int) -> void:
+func _draw_key(ci: CanvasItem, note: int, waiting: bool) -> void:
 	var rect := _key_rect(note)
 	var black := BLACK_KEYS.has(note)
 	var active := note == played_key and t < flash_until
 	var center := rect.get_center().x
 	var label_y := rect.position.y + 20.0 if black else rect.end.y - 39.0
 	var key_color := Color("#20243b") if black else Color("#fffdf9")
+	if waiting:
+		key_color = key_color.lerp(COLORS[note], 0.4)
 	var text_color := Color.WHITE if black and not active else INK
 	Art.rr(ci, rect.position.x, rect.position.y, rect.size.x, rect.size.y, 5, COLORS[note] if active else key_color)
 	var chip_width := minf(52.0, rect.size.x - 4.0)

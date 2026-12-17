@@ -10,7 +10,7 @@ const CLOCK_SPEED := 2.0
 
 
 static func make(id: String):
-	if G.PIANO.has(id):
+	if G.is_piano_game(id):
 		return load("res://scripts/minigames/piano.gd").new(id)
 	# the newer games live in games_jobs.gd (loaded here, when first needed)
 	var extra = load("res://scripts/minigames/games_jobs.gd").make(id)

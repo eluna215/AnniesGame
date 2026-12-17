@@ -233,6 +233,7 @@ const BUG_REWARD := 20
 const ART := [["🖌️ Paint", "Paint anything you like", "art_paint"], ["✏️ Trace", "Go over a faint picture", "art_trace"],
 	["🔢 Dot to dot", "Join the numbered dots", "art_dots"]]
 const PIANO = preload("res://scripts/minigames/piano_songs.gd").SONGS
+const PIANO_EASY_SUFFIX := "_easy"
 const SCRAP_MAX := 50             # pages in the scrapbook at home
 const TINY_DOORS := {
 	"downtown": {"place": "library", "offset": -101.0, "name": "Sleepy Knock", "clue": "Where stories live", "color": Color("#567eab")},
@@ -557,8 +558,12 @@ func school_level() -> String:
 	return save.get("schoolLevel", "")
 
 
+func is_piano_game(id: String) -> bool:
+	return PIANO.has(id.trim_suffix(PIANO_EASY_SUFFIX))
+
+
 func is_school_game(id: String) -> bool:
-	if PIANO.has(id):
+	if is_piano_game(id):
 		return true
 	for lv in SCHOOL:
 		for s in SCHOOL[lv]:

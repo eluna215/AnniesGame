@@ -2239,6 +2239,35 @@ func _flow_piano() -> void:
 	var black_key: Vector2 = piano._key_rect(6).get_center()
 	await _click_at(main.mini.get_global_transform_with_canvas() * black_key)
 	_check("a tap on the raised black key scores F sharp", piano.played_key == 6 and piano.score == 1)
+	main.leave_game()
+
+	main.ui.place_menu(G.place("school"))
+	await _click("Music Class")
+	await _click("Twinkle, Twinkle")
+	await _click("Easy mode")
+	await _click("Play this song")
+	piano = main.mini.game
+	if main.mini.gid != "piano_twinkle_easy" or not piano.wait_for_key:
+		_check("the song can be started in Easy mode", false)
+		return
+	piano.update(120.0)
+	_check("Easy stops the falling note without missing it",
+		piano.song_time == piano.note_times[0] and piano.next_note == 0 and not piano.over)
+	piano.key_down(KEY_S)
+	_check("the wrong note leaves Easy waiting", piano.next_note == 0 and piano.score == 0)
+	piano.key_down(KEY_A)
+	_check("the right note advances Easy", piano.next_note == 1 and piano.score == 1)
+	piano.key_down(KEY_A)
+	_check("a repeated note must reach the line before it scores", piano.next_note == 1 and piano.score == 1)
+	for index in range(1, piano.melody.size()):
+		piano.update(10.0)
+		piano.key_down(piano.KEY_CODES[piano.melody[index][0]])
+	await _wait(1.1)
+	_check("Easy finishes after the last correct note", main.mini.done and piano.score == piano.melody.size())
+	_check("Easy keeps the timed high score intact", G.save.game_scores.get("piano_twinkle", {}).get("best", 0) == 1)
+	await _click("Again")
+	_check("replaying an Easy song stays in Easy mode", main.mini.gid == "piano_twinkle_easy"
+		and main.mini.game.wait_for_key and main.mini.game.next_note == 0)
 
 
 func _flow_town_phase() -> void:

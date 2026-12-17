@@ -3,6 +3,8 @@ extends Node
 
 const Music = preload("res://scripts/core/music.gd")
 const RATE := 22050
+const PIANO_NOTE_SECONDS := 0.36
+const PIANO_VOLUME := 0.42
 const JINGLES := {
 	"game_start": [72, 76, 79],
 	"party_start": [74, 78, 81, 86],
@@ -27,21 +29,28 @@ var acc := 0.0
 var song_id := "title"
 var song: Dictionary = Music.SONGS["title"]
 var _stopping := false
+var _use_stream_playback := false
+var _piano_preview: AudioStreamPlayer
 
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		set_process(false)
 		return
-	var webkit = OS.has_feature("web_ios") or (OS.has_feature("web")
+	_use_stream_playback = OS.has_feature("web_ios") or (OS.has_feature("web")
 		and JavaScriptBridge.get_interface("navigator").vendor == "Apple Computer, Inc.")
 	for i in 10:
-		var p = AudioStreamPlayer.new()
-		if webkit:
-			p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		var p := _audio_player()
 		add_child(p)
 		players.append(p)
 	G.changed.connect(_stop_muted)
+
+
+func _audio_player() -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	if _use_stream_playback:
+		player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	return player
 
 
 func _on() -> bool:
@@ -51,6 +60,8 @@ func _on() -> bool:
 func stop_for_exit() -> void:
 	_stopping = true
 	set_process(false)
+	if is_instance_valid(_piano_preview):
+		_piano_preview.stop()
 	if players.is_empty():
 		return
 	# Let the short WAVs finish before detaching them. Stopping a live playback
@@ -90,17 +101,43 @@ func _make(freq: float, dur: float, kind: String, vol: float) -> AudioStreamWAV:
 			_:
 				v = sin(TAU * ph)
 		data.encode_s16(i * 2, int(clamp(v * env * vol, -1.0, 1.0) * 32000.0))
-	var w = AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = data
-	return w
+	return _wav(data)
 
 
 func tone(freq: float, dur := 0.2, kind := "sine", vol := 0.3) -> void:
 	if _on() and G.audio_enabled("effects"):
 		_play(freq, dur, kind, vol, false)
+
+
+func piano_note(semitones: int) -> void:
+	tone(midi(60 + semitones), PIANO_NOTE_SECONDS, "piano", PIANO_VOLUME)
+
+
+## The menu owns its player, so switching screens also ends the preview.
+func piano_preview_player() -> AudioStreamPlayer:
+	return _audio_player()
+
+
+func play_piano_preview(player: AudioStreamPlayer, melody: Array, beat: float) -> void:
+	if _stopping or not G.audio_enabled("effects"):
+		return
+	if player.stream == null:
+		var data := PackedByteArray()
+		var elapsed := 0.0
+		for entry in melody:
+			var interval: float = beat * entry[1]
+			var duration := minf(PIANO_NOTE_SECONDS, interval)
+			var note := _tone_stream(midi(60 + int(entry[0])), duration, "piano", PIANO_VOLUME)
+			data.append_array(note.data)
+			elapsed += interval
+			# Pad each note to the next beat, using the same timing as its falling cue.
+			data.resize(maxi(data.size(), roundi(elapsed * RATE) * 2))
+		player.stream = _wav(data)
+	for voice in players:
+		if voice.playing and voice.get_meta("music", false):
+			voice.stop()
+	_piano_preview = player
+	player.play()
 
 
 func _later(delay: float, freq: float, dur: float, kind: String, vol: float) -> void:
@@ -163,6 +200,10 @@ func _make_jingle(notes: Array) -> AudioStreamWAV:
 	for i in notes.size():
 		var duration = 0.20 if i == notes.size() - 1 else 0.09
 		data.append_array(_make(midi(notes[i]), duration, "sine", 0.24).data)
+	return _wav(data)
+
+
+func _wav(data: PackedByteArray) -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = RATE
@@ -183,7 +224,7 @@ func update_music(scene: String, district: int, activity: String) -> void:
 
 
 func _process(dt: float) -> void:
-	if not _on() or not G.audio_enabled("music"):
+	if not _on() or not G.audio_enabled("music") or (is_instance_valid(_piano_preview) and _piano_preview.playing):
 		return
 	var pulse: float = song.pulse
 	acc += dt
@@ -207,16 +248,23 @@ func _stop_muted() -> void:
 	var effects = G.audio_enabled("effects")
 	if music and effects:
 		return
+	if not effects and is_instance_valid(_piano_preview) and _piano_preview.playing:
+		_piano_preview.stop()
+		_piano_preview.finished.emit()
 	for player in players:
 		if player.playing and not (music if player.get_meta("music", false) else effects):
 			player.stop()
 
 
-func _play(freq: float, dur: float, kind: String, vol: float, music: bool) -> void:
+func _tone_stream(freq: float, dur: float, kind: String, vol: float) -> AudioStreamWAV:
 	var key = "%d_%d_%s_%d" % [int(freq), int(dur * 100), kind, int(vol * 100)]
 	if not cache.has(key):
 		cache[key] = _make(freq, dur, kind, vol)
-	_play_stream(cache[key], music)
+	return cache[key]
+
+
+func _play(freq: float, dur: float, kind: String, vol: float, music: bool) -> void:
+	_play_stream(_tone_stream(freq, dur, kind, vol), music)
 
 
 func _play_stream(stream: AudioStreamWAV, music: bool) -> void:

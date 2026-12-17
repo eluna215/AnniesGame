@@ -1717,12 +1717,40 @@ func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 
 
 func music_class() -> void:
-	var v = open("🎹 Music Class")
+	var v = open("🎹 Music Class", true, Vector2.ZERO, "music_class")
+	v.add_child(mk_lbl("Choose a song", 20))
 	for lesson in G.PIANO:
 		var id: String = lesson[2]
 		v.add_child(mk_btn("%s  ·  %s" % [lesson[0], lesson[1]], GREEN if id == "piano_first" else BLUE,
-			game_intro.bind(id), 20, Vector2(460, 58)))
+			_music_song.bind(id), 20, Vector2(460, 58)))
 	v.add_child(mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school"))))
+
+
+func _music_song(id: String) -> void:
+	var song = Games.make(id)
+	var v := open(song.title, true, Vector2.ZERO, "piano_song")
+	v.add_child(mk_lbl(song.how, 18, INK, 460.0))
+	var preview := Snd.piano_preview_player()
+	preview.name = "SongPreview"
+	v.add_child(preview)
+	var row := hbox(10)
+	v.add_child(row)
+	var listen := mk_btn("Listen", BLUE, Callable(), 22, Vector2(160, 56))
+	row.add_child(listen)
+	listen.disabled = not G.audio_enabled("effects")
+	preview.finished.connect(func(): listen.text = "Listen")
+	listen.pressed.connect(func():
+		if preview.playing:
+			preview.stop()
+			listen.text = "Listen"
+		else:
+			Snd.play_piano_preview(preview, song.melody, song.beat)
+			if preview.playing:
+				listen.text = "Stop preview")
+	row.add_child(mk_btn("Play this song", GREEN, main.start_game.bind(id), 22, Vector2(200, 56)))
+	if listen.disabled:
+		v.add_child(mk_lbl("Turn on sound effects to listen.", 16))
+	v.add_child(mk_btn("Back to songs", Color.WHITE, music_class))
 
 
 # ------------------------------------------------- art class and the scrapbook

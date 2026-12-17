@@ -2163,7 +2163,23 @@ func _flow_piano() -> void:
 	main.ui.place_menu(G.place("school"))
 	await _click("Music Class")
 	await _click("First Melody")
-	await _click("Start!")
+	var preview := main.ui.modal.find_child("SongPreview", true, false) as AudioStreamPlayer
+	if preview == null:
+		_check("choosing a piano song opens its preview", false)
+		return
+	await _click("Listen")
+	_check("listening plays the song without starting the lesson", preview.playing and main.scene == "city"
+		and preview.stream != null and is_equal_approx(preview.stream.get_length(), 17.6))
+	await _click("Stop preview")
+	_check("the preview can be stopped", not preview.playing)
+	await _click("Listen")
+	await _click("Back to songs")
+	_check("returning to the song list ends the preview", not is_instance_valid(preview))
+	await _click("First Melody")
+	preview = main.ui.modal.find_child("SongPreview", true, false) as AudioStreamPlayer
+	await _click("Listen")
+	await _click("Play this song")
+	_check("confirming the song closes its preview", not is_instance_valid(preview))
 	if main.mini.gid != "piano_first":
 		_check("Music Class starts First Melody", false)
 		return
@@ -2188,7 +2204,7 @@ func _flow_piano() -> void:
 	main.ui.place_menu(G.place("school"))
 	await _click("Music Class")
 	await _click("Sharps and Flats")
-	await _click("Start!")
+	await _click("Play this song")
 	if main.mini.gid != "piano_sharps":
 		_check("Music Class starts Sharps and Flats", false)
 		return

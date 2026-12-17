@@ -2,12 +2,12 @@ extends "res://scripts/minigames/games.gd".Game
 ## Notes are indexed by semitones above middle C (MIDI 60).
 
 const Art = preload("res://scripts/draw/art.gd")
-const NOTES := ["C4", "C♯4", "D4", "D♯4", "E4", "F4", "F♯4", "G4", "G♯4", "A4", "A♯4", "B4", "C5"]
+const NOTES := ["C4", "C#4", "D4", "D#4", "E4", "F4", "F#4", "G4", "G#4", "A4", "A#4", "B4", "C5"]
 const LETTERS := ["A", "W", "S", "E", "D", "F", "T", "G", "Y", "H", "U", "J", "K"]
 const KEY_CODES := [KEY_A, KEY_W, KEY_S, KEY_E, KEY_D, KEY_F, KEY_T, KEY_G, KEY_Y, KEY_H, KEY_U, KEY_J, KEY_K]
 const WHITE_KEYS := [0, 2, 4, 5, 7, 9, 11, 12]
 const BLACK_KEYS := [1, 3, 6, 8, 10]
-const FLATS := {1: "D♭4", 3: "E♭4", 6: "G♭4", 8: "A♭4", 10: "B♭4"}
+const FLATS := {1: "Db4", 3: "Eb4", 6: "Gb4", 8: "Ab4", 10: "Bb4"}
 const KEY_CENTERS := [0.5, 1.0, 1.5, 2.0, 2.5, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.5]
 const COLORS := [
 	Color("#ffa7ab"), Color("#ffce99"), Color("#ffe185"), Color("#d7e789"), Color("#9be7b6"),
@@ -47,7 +47,7 @@ func _init(id: String) -> void:
 	title = "Piano: Sharps and Flats" if sharps else "Piano: First Melody"
 	how = "Play each matching piano key when its note reaches the gold line. Tap the keys or use the small letter shortcuts."
 	if sharps:
-		how += "\nA black key can have two names: F♯ is also G♭."
+		how += "\nF# and Gb are two names for the same black key."
 	else:
 		how += "\nC4 is middle C, just to the left of two black keys."
 	melody = SHARP_MELODY if sharps else FIRST_MELODY
@@ -101,7 +101,7 @@ func key_down(key: Key) -> void:
 
 
 func _play(note: int) -> void:
-	Snd.tone(Snd.midi(60 + note), 0.36, "piano", 0.42)
+	Snd.piano_note(note)
 	played_key = note
 	flash_until = t + 0.18
 	if next_note >= note_times.size():

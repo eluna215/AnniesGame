@@ -19,11 +19,23 @@
 		#update-banner button { min-height: 44px; border: 0; border-radius: .65rem; padding: 0 .8rem;
 			color: inherit; background: #ece7de; font: inherit; font-weight: 600; }
 		#update-banner #apply-update { background: #ffcf72; }
+		#timing { position: fixed; right: max(.5rem, env(safe-area-inset-right)); top: max(14%, 4rem);
+			color: #23334a; font: .95rem/1.45 system-ui, sans-serif; text-align: right; }
+		#timing button { min-height: 44px; border: 2px solid #23334a; border-radius: 1rem;
+			font: inherit; font-weight: 650; color: inherit; background: #ffcf72; padding: .25rem .7rem; }
+		#timing output { display: block; max-width: min(18rem, 80vw); max-height: 50vh; overflow: auto;
+			text-align: left; white-space: pre-line; padding: .75rem; border-radius: 1rem; margin: .3rem 0;
+			background: #fff8e8; box-shadow: 0 .25rem 1rem #15243a55; }
+		#timing output:empty { display: none; }
 	</style>
 	$GODOT_HEAD_INCLUDE
 </head>
 <body>
 	<canvas id="canvas">Bloomville needs a browser that supports canvas.</canvas>
+	<section id="timing" aria-label="Local performance check" hidden>
+		<output></output>
+		<button type="button">Measure 60s</button>
+	</section>
 	<div id="loading" role="status">
 		<div id="status">Opening Bloomville…</div>
 		<progress aria-label="Loading game"></progress>
@@ -125,6 +137,72 @@
 				await cache.put(location.href.split("#")[0], page);
 			}
 			window.bloomvilleOfflineReady = true;
+		}
+
+		// Opt in on page load. No measurements leave the tab or enter the save.
+		if (location.hash === "#performance") {
+			const panel = document.querySelector("#timing");
+			const report = panel.querySelector("output");
+			const button = panel.querySelector("button");
+			const frames = [], taps = [];
+			let firstFrame, firstTap, pending, previous, timer;
+			const ms = n => n.toFixed(1) + " ms";
+			const percentile = samples => samples.sort((a, b) => a - b)[Math.ceil(samples.length * .95) - 1];
+			function finish(interrupted = false) {
+				clearTimeout(timer);
+				timer = previous = pending = undefined;
+				const lines = [interrupted ? "Paused when hidden" : "Local results", "First frame " + ms(firstFrame)];
+				if (firstTap != null) lines.push("First tap to next frame " + ms(firstTap));
+				if (frames.length) {
+					const mean = frames.reduce((sum, dt) => sum + dt, 0) / frames.length;
+					lines.push(frames.length + " intervals · average " + ms(mean),
+						"95th percentile " + ms(percentile(frames)),
+						"Over 33 ms · " + frames.filter(dt => dt > 33).length);
+				} else lines.push("No frame intervals. Try a longer run.");
+				lines.push(taps.length ? taps.length + " taps to next frame · p95 " + ms(percentile(taps)) : "No taps during run");
+				report.textContent = lines.join("\n");
+				button.textContent = "Done";
+			}
+			button.onclick = () => {
+				if (timer != null) finish();
+				else if (report.textContent) {
+					report.textContent = "";
+					button.textContent = "Measure 60s";
+				} else {
+					frames.length = taps.length = 0;
+					pending = previous = undefined;
+					timer = setTimeout(finish, 60000);
+					button.textContent = "Stop test";
+				}
+				document.querySelector("#canvas").focus();
+			};
+			document.querySelector("#canvas").addEventListener("pointerdown", event => {
+				if (firstTap != null && timer == null || pending != null) return;
+				const now = performance.now();
+				pending = event.timeStamp > 0 && event.timeStamp <= now ? event.timeStamp : now;
+			}, {passive: true});
+			document.addEventListener("visibilitychange", () => {
+				if (!document.hidden) return;
+				pending = undefined;
+				if (timer != null) finish(true);
+			});
+			window.bloomvilleMeasureFrame = () => {
+				const now = performance.now();
+				if (firstFrame == null) {
+					firstFrame = now;
+					panel.hidden = false;
+					button.title = "First frame " + ms(firstFrame);
+				}
+				if (pending != null) {
+					if (firstTap == null) firstTap = now - pending;
+					if (timer != null) taps.push(now - pending);
+					pending = undefined;
+				}
+				if (timer != null) {
+					if (previous != null) frames.push(now - previous);
+					previous = now;
+				}
+			};
 		}
 
 		engine.startGame({

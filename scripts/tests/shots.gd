@@ -4,11 +4,23 @@ extends "res://scripts/tests/test_base.gd"
 ## The names are the cases in _shot() below. Handy for checking how something looks.
 
 var looks_page := 1    # which art sheet _draw_looks() draws
+var _browser_probe
 const Art = preload("res://scripts/draw/art.gd")
 
 
 func run(arg: String) -> void:
 	_shot(arg.substr(7))
+
+
+# Only the local screenshot runner exposes a read-only view of these interactions.
+func _report_shot(args: Array) -> void:
+	var result = args[0]
+	result.school = G.modal and _find_btn(main.ui.modal, "Music Class") != null
+	result.petCare = G.modal and _find_btn(main.ui.modal, "Groom pet") != null
+	result.bird = main.scene == "home" and is_equal_approx(main.home._curtain_slide, 1.0)
+	if main.scene == "mini" and main.mini.game != null and "strokes" in main.mini.game:
+		result.strokes = main.mini.game.strokes.size()
+		result.pressed = main.mini.pressed
 
 
 ## A contact sheet of every hairstyle, hat, accessory, pet and furniture item, for checking the art.
@@ -631,6 +643,8 @@ func _shot(name: String) -> void:
 				main.mini.finish()
 	await get_tree().create_timer(wait).timeout
 	if OS.has_feature("web"):
+		_browser_probe = JavaScriptBridge.create_callback(_report_shot)
+		JavaScriptBridge.get_interface("window").bloomvilleShot = _browser_probe
 		print("shot ready: ", name)   # the browser's own screenshot takes the picture
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))

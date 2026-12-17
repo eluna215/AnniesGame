@@ -47,8 +47,14 @@ func _ready() -> void:
 			var folder = ProjectSettings.globalize_path("res://build/web")
 			# test servers (any port but the real one) keep their profiles apart from the real ones
 			var pdir = ProjectSettings.globalize_path("res://server/profiles" if port == Net.RELAY_PORT else "res://server/test_profiles")
-			if Net.serve(port + 10) and web.start(port, port + 10, folder, pdir):
+			var isolated := OS.get_cmdline_user_args().has("--isolated-profiles")
+			if isolated:
+				folder = ProjectSettings.globalize_path("user://empty_web")
+				pdir = ProjectSettings.globalize_path("user://release_profiles")
+			if Net.serve(port + 10) and web.start(port, port + 10, folder, pdir, "127.0.0.1" if isolated else "*"):
 				print("Bloomville online server is running on port %d. Close this window to stop it." % port)
+				if isolated:
+					return
 				if FileAccess.file_exists(folder.path_join("index.html")):
 					web.warm_up()
 					print("Browser version: http://localhost:%d" % port)
@@ -82,6 +88,8 @@ func _ready() -> void:
 	ui.title_screen()
 	if OS.has_feature("web"):
 		var window = JavaScriptBridge.get_interface("window")
+		if JavaScriptBridge.eval("typeof window.bloomvilleMeasureFrame === 'function'"):
+			RenderingServer.frame_post_draw.connect(func(): window.bloomvilleMeasureFrame())
 		_web_hide_callback = JavaScriptBridge.create_callback(_web_hidden)
 		window.addEventListener("pagehide", _web_hide_callback)
 		JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", _web_hide_callback)

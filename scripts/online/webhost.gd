@@ -25,11 +25,11 @@ var conns := []        # [{s, state, buf, t, up, out, sent}]
 var cache := {}        # path -> {bytes, tag}
 
 
-func start(port: int, relay_port: int, folder: String, profile_folder: String) -> bool:
+func start(port: int, relay_port: int, folder: String, profile_folder: String, bind_address := "*") -> bool:
 	root = folder
 	profiles = Profiles.new(profile_folder)
 	ws_port = relay_port
-	return tcp.listen(port) == OK
+	return tcp.listen(port, bind_address) == OK
 
 
 func _process(dt: float) -> void:

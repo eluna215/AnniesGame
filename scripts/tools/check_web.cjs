@@ -3,9 +3,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createServer } = require("node:http");
-const { webkit, devices } = require("playwright");
+const assert = require("node:assert/strict");
+const { webkit, chromium, devices } = require("playwright");
 
 const stage = path.resolve(process.argv[2] || "build/web");
+let serving = stage;
 const output = path.resolve("build/web-review");
 const types = {
   html: "text/html", js: "application/javascript", wasm: "application/wasm",
@@ -14,18 +16,32 @@ const types = {
 };
 const server = createServer((req, res) => {
   const name = req.url.split("?")[0].slice(1) || "index.html";
+  res.setHeader("Cache-Control", "no-cache");
+  if (name === "other-tab") {
+    return res.writeHead(200, {"Content-Type": "text/html"}).end("<title>Second tab</title>");
+  }
   const type = types[path.extname(name).slice(1)];
   if (req.method !== "GET" || !type || !/^(index[.\w-]*|NotoColorEmoji\.ttf)$/.test(name)) {
     return res.writeHead(404).end();
   }
   const br = name === "index.wasm" && req.headers["accept-encoding"]?.includes("br")
-    && fs.existsSync(path.join(stage, name + ".br"));
-  const data = fs.createReadStream(path.join(stage, br ? name + ".br" : name));
+    && fs.existsSync(path.join(serving, name + ".br"));
+  const data = fs.createReadStream(path.join(serving, br ? name + ".br" : name));
   if (br) res.setHeader("Content-Encoding", "br");
   data.on("error", () => res.writeHead(404).end());
   res.setHeader("Content-Type", type);
   data.pipe(res);
 });
+
+async function expectShot(page, key, expected = true) {
+  await page.waitForFunction(({key, expected}) => {
+    const state = {};
+    window.bloomvilleShot(state);
+    return state[key] === expected;
+  }, {key, expected}, {timeout: 8000}).catch(() => {
+    throw new Error("Expected " + key + " = " + expected + " at " + page.url());
+  });
+}
 
 async function check() {
   fs.mkdirSync(output, {recursive: true});
@@ -61,20 +77,32 @@ async function check() {
           page.waitForEvent("console", {
             predicate: msg => msg.text().includes("shot ready: " + scene), timeout: 45000,
           }),
-          page.goto(url + "/?shot=" + scene),
+          page.goto(url + "/?shot=" + scene + (scene === "home" ? "#performance" : "")),
         ]);
+        assert.equal(await page.locator("#timing").isVisible(), scene === "home");
         await capture(scene);
         if (scene === "map" && width === 1180) {
           await page.touchscreen.tap(494, 217);
-          await page.waitForTimeout(900);
+          await expectShot(page, "school");
           await capture("school-via-map");
         }
         if (scene === "home") {
+          const timing = page.locator("#timing button");
+          await timing.tap();
           await page.touchscreen.tap(415, 331);
-          await page.waitForTimeout(900);
+          await expectShot(page, "bird");
           await capture("bird");
           await page.touchscreen.tap(370, 1140);
+          await expectShot(page, "petCare");
           await capture("pet-care");
+          await timing.tap();
+          const report = await page.locator("#timing output").innerText();
+          assert.match(report, /[1-9]\d* intervals/);
+          assert.match(report, /2 taps to next frame/);
+          console.log("WebKit sample", report.replaceAll("\n", " | "));
+          await capture("timing");
+          await timing.tap();
+          assert.equal(await timing.innerText(), "Measure 60s");
         }
         if (scene === "game_art_paint") {
           // Two horizontal strokes should stay separate even with the pointer
@@ -82,13 +110,16 @@ async function check() {
           await page.mouse.move(475, 360);
           await page.mouse.down();
           await page.mouse.move(580, 360, { steps: 8 });
+          await expectShot(page, "pressed");
           await page.setViewportSize({width: 820, height: 1180});
-          await page.waitForTimeout(600);
+          await expectShot(page, "pressed", false);
           await page.mouse.move(320, 550);
           await page.mouse.up();
           await page.mouse.down();
           await page.mouse.move(430, 550, { steps: 8 });
           await page.mouse.up();
+          await expectShot(page, "strokes", 2);
+          await expectShot(page, "pressed", false);
           await capture("paint-after-rotation");
         }
       }
@@ -97,10 +128,105 @@ async function check() {
   } finally {
     await browser.close();
   }
+  if (process.argv[3]) await checkUpgrade(url, path.resolve(process.argv[3]), process.argv[4]);
+}
+
+function revision(dir) {
+  return fs.readFileSync(path.join(dir, "index.service.worker.js"), "utf8").match(/[a-f0-9]{64}/)[0];
+}
+
+async function checkUpgrade(url, previous, fixture) {
+  const target = revision(stage);
+  assert.notEqual(revision(previous), target, "The two exports must be different builds");
+  const key = "bloomville:user://save.dat";
+  const saved = fs.readFileSync(fixture).toString("base64");
+  serving = previous;
+  const browser = await chromium.launch({
+    channel: "chrome", args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  });
+  try {
+    const context = await browser.newContext({viewport: {width: 1024, height: 650}, hasTouch: true});
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", err => errors.push(err.message));
+    page.on("console", msg => {
+      if (/SCRIPT ERROR|FLOW FAIL|WebGL.*fail/i.test(msg.text())) errors.push(msg.text());
+    });
+    const readSave = () => page.evaluate(name => localStorage.getItem(name), key);
+    const ready = version => page.waitForFunction(version =>
+      document.querySelector("#loading")?.hidden && window.bloomvilleOfflineReady &&
+      navigator.serviceWorker.controller && [...document.scripts].some(s => s.text.includes(version)),
+      version, {timeout: 90000});
+    // Seed the first load only. A reload must use the game's own saved bytes.
+    await page.addInitScript(({url, key, saved}) => {
+      if (location.origin === url && !sessionStorage.getItem("seeded")) {
+        localStorage.setItem(key, saved);
+        sessionStorage.setItem("seeded", "yes");
+      }
+    }, {url, key, saved});
+    await page.goto(url);
+    await ready(revision(previous));
+    console.log("Previous export loaded with the disposable transfer save");
+    await page.waitForTimeout(600);
+    await page.touchscreen.tap(512, 369);
+    await page.waitForTimeout(700);
+    await page.touchscreen.tap(224, 390);
+    await page.waitForTimeout(700);
+    await page.screenshot({path: path.join(output, "upgrade-playing.png")});
+
+    // A lightweight second controlled tab tests whether the worker gets stuck
+    // waiting for every page to close, without running a second game engine.
+    const other = await context.newPage();
+    await other.goto(url + "/other-tab");
+    assert.ok(await other.evaluate(() => !!navigator.serviceWorker.controller));
+    await other.evaluate(() => window.originalTab = true);
+    await page.bringToFront();
+    serving = stage;
+    await page.evaluate(() => {
+      window.originalTab = true;
+      window.dispatchEvent(new Event("online"));
+    });
+    await page.locator("#update-banner").waitFor({state: "visible", timeout: 90000});
+    assert.ok(await page.evaluate(() => window.bloomvilleUpdateReady));
+    const lastGood = await readSave();
+    assert.ok(lastGood);
+    await page.evaluate(key => {
+      window.realSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(name, value) {
+        if (name === key) throw new DOMException("Blocked test save", "QuotaExceededError");
+        return window.realSetItem.call(this, name, value);
+      };
+    }, key);
+    await page.locator("#apply-update").tap();
+    await page.waitForFunction(() => /couldn['’]t save/.test(document.querySelector("#update-message").textContent));
+    assert.ok(await page.evaluate(() => window.originalTab));
+    assert.equal(await readSave(), lastGood);
+    console.log("Blocked write kept the tab open and the last good save intact");
+    await page.evaluate(() => { Storage.prototype.setItem = window.realSetItem; });
+    await page.waitForTimeout(1000);
+    await page.locator("#apply-update").tap();
+    await ready(target);
+    assert.ok(await page.evaluate(() => !window.originalTab && document.querySelector("#update-banner").hidden));
+    assert.ok(await other.evaluate(() => window.originalTab));
+    const carried = await readSave();
+    assert.notEqual(carried, saved, "Play must produce a fresh save before the update");
+    const data = Buffer.from(carried, "base64");
+    for (const field of ["Annie", "Biscuit", "Transfer test"]) {
+      assert.ok(data.includes(Buffer.from(field)), "Updated save missing " + field);
+    }
+    await context.setOffline(true);
+    await page.reload();
+    await ready(target);
+    assert.equal(await readSave(), carried);
+    assert.deepEqual(errors, []);
+    console.log("Two-tab update, touch retry, save continuity and offline reload passed");
+  } finally {
+    await browser.close();
+  }
 }
 
 check().catch(err => {
-  console.error(err.message);
+  console.error(err.stack);
   process.exitCode = 1;
 }).finally(() => {
   server.closeAllConnections();

@@ -111,6 +111,10 @@ func _ride_bridge() -> void:
 		queue_redraw())
 
 
+func _ready() -> void:
+	get_viewport().size_changed.connect(_cancel_drag)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if _held != -1 or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return

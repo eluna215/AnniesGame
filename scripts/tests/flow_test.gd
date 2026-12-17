@@ -915,6 +915,51 @@ func _flow_library() -> void:
 
 
 ## Art class at school, and the scrapbook the pictures go into.
+func _check_art_rotation() -> void:
+	# Resize an isolated game surface without resizing the test runner's window.
+	var surface := SubViewport.new()
+	surface.size = Vector2i(960, 668)
+	add_child(surface)
+	var mini = preload("res://scripts/minigames/mini.gd").new()
+	surface.add_child(mini)
+	mini.begin("art_paint")
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(surface.size) * 0.5
+	mini._unhandled_input(press)
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.position = press.position + Vector2(15, 0)
+	mini._unhandled_input(move)
+	var paint = mini.game
+	_check("a held brush is drawing before rotation", mini.pressed and paint.pts == 2)
+	surface.size = Vector2i(960, 1381)
+	move.position = Vector2(surface.size) * 0.5
+	mini._unhandled_input(move)
+	_check("rotating a held brush ends the stroke without joining the two layouts",
+		paint.stacked and not mini.pressed and paint.cur == null and paint.pts == 2)
+	press.position = move.position
+	mini._unhandled_input(press)
+	mini._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	move.position += Vector2(30, 0)
+	mini._unhandled_input(move)
+	_check("a new press starts a separate stroke and focus loss releases it",
+		not mini.pressed and paint.strokes.size() == 2 and paint.pts == 3)
+	paint._tool(0)
+	_check("undo after rotation preserves the original line", paint.strokes.size() == 1 and paint.pts == 2)
+	mini.begin("art_dots")
+	var dots = mini.game
+	press.position = mini.get_global_transform_with_canvas() * (dots.o() + dots.dots[0])
+	mini._unhandled_input(press)
+	surface.size = Vector2i(960, 668)
+	move.position = mini.get_global_transform_with_canvas() * (dots.o() + dots.dots[1])
+	mini._unhandled_input(move)
+	_check("Dot to Dot keeps the first dot and waits for a new press after rotation",
+		dots.at == 1 and dots.finger == null and not mini.pressed)
+	surface.queue_free()
+
+
 func _flow_art() -> void:
 	var G5 = load("res://scripts/minigames/games_art.gd")
 	G.save["scrap"] = []
@@ -930,6 +975,7 @@ func _flow_art() -> void:
 	var g = main.mini.game
 	var o: Vector2 = g.o()
 	_check("painting: no clock, and an idea of what to paint", main.scene == "mini" and main.mini.gid == "art_paint" and g.no_timer and g.idea != "")
+	_check_art_rotation()
 	g.down(o.x + 60.0, o.y + 60.0)
 	for k in 20:
 		g.move(o.x + 60.0 + k * 12.0, o.y + 60.0 + k * 8.0)
@@ -1499,7 +1545,50 @@ func _flow_sports() -> void:
 	await _end_game()
 
 
+func _check_instrument_routing() -> void:
+	var studio = preload("res://scripts/ui/town_studio.gd")
+	var old_audio := [G.save.sound, G.save.effects, G.save.instruments]
+	# The headless audio server has no voices. Give it the same player path as the game.
+	var created := Snd.players.is_empty()
+	if created:
+		for i in 5:
+			var voice := Snd._audio_player()
+			Snd.add_child(voice)
+			Snd.players.append(voice)
+	var correct := true
+	for master in [false, true]:
+		G.save.sound = master
+		for effects in [false, true]:
+			G.save.effects = effects
+			for instruments in [false, true]:
+				G.save.instruments = instruments
+				var before := Snd.idx
+				Snd.sfx("tap")
+				correct = correct and ((Snd.idx != before) == (master and effects))
+				for note in [0, 1, 2, 3]:
+					before = Snd.idx
+					if note == 3:
+						Snd.piano_note(0)
+					else:
+						studio._note(note)
+					var played := Snd.idx != before
+					correct = correct and (played == (master and instruments))
+					if played:
+						correct = correct and Snd.players[before].get_meta("instrument", false)
+	_check("Studio drum, notes and piano follow Instruments while taps follow Effects and All audio overrides both", correct)
+	if created:
+		for voice in Snd.players:
+			voice.stop()
+			voice.queue_free()
+		Snd.players.clear()
+		Snd.idx = 0
+	G.save.sound = old_audio[0]
+	G.save.effects = old_audio[1]
+	G.save.instruments = old_audio[2]
+
+
 func _flow_settings() -> void:
+	_check_instrument_routing()
 	var old_save_path = G.save_path
 	var old_device_path = G.device_settings_path
 	var old_device = G.device_settings.duplicate()
@@ -1923,6 +2012,7 @@ func _flow_pet_fetch() -> void:
 	var legacy = G.save.duplicate(true)
 	legacy.pets.append(existing_pet.duplicate())
 	legacy.activePet = 1
+	legacy["goals"] = {"day": legacy.day, "list": [{"id": "pet", "need": 1, "have": 0, "done": false}]}
 	var file = FileAccess.open(G.save_path, FileAccess.WRITE)
 	file.store_var(legacy)
 	file.close()
@@ -1932,6 +2022,12 @@ func _flow_pet_fetch() -> void:
 	main.go("home")
 	await _wait(0.1)
 	var home = main.home
+	main.ui.goals_screen()
+	await _wait(0.15)
+	await _click("Show on map")
+	_check("the pet goal highlights the Park with its two pet games", main.ui._screen == "map" and main.ui._map_focus == "park")
+	main.ui.close()
+	await _wait(0.1)
 	await _click("Pet care")
 	await _click("Fetch")
 	_check("Fetch opens for the active saved pet without a fetch field", home.fetch.active()
@@ -1948,6 +2044,7 @@ func _flow_pet_fetch() -> void:
 	await _wait(0.1)
 	G.load_game()
 	_check("leaving home cancels fetch without saving an unfinished round", not home.fetch.active() and G.my_pet() == existing_pet)
+	_check("canceled and interrupted rounds leave the pet goal unpaid", G.goals_left() == 1 and G.save.coins == legacy.coins)
 	main.go("home")
 	await _play_fetch_round()
 	_check("the pet chases the ball, returns to the player, and earns happiness", not home.fetch.active()
@@ -1957,11 +2054,13 @@ func _flow_pet_fetch() -> void:
 	expected["fetch_rounds"] = 1
 	expected.happy = 97
 	_check("reloading keeps the fetch round, happiness, and existing pet details", G.my_pet() == expected and G.save.activePet == 1)
-	_check("fetch leaves coins and the other pet unchanged", G.save.coins == legacy.coins and G.save.pets[0] == legacy.pets[0])
+	_check("finishing fetch pays the pet goal once and leaves the other pet unchanged",
+		G.goals_left() == 0 and G.save.coins == legacy.coins + G.GOAL_REWARD and G.save.pets[0] == legacy.pets[0])
 	main.go("home")
 	await _play_fetch_round()
 	G.load_game()
 	_check("fetch can be played again after reloading and caps happiness", G.my_pet().get("fetch_rounds", 0) == 2 and G.my_pet().happy == 100)
+	_check("replaying fetch does not pay a completed pet goal twice", G.save.coins == legacy.coins + G.GOAL_REWARD and G.save.goals.list[0].have == 1)
 	G.no_save = true
 	_remove_test_save()
 	G.save_path = old_path

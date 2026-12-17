@@ -123,9 +123,9 @@ static func _play_note(panel, state: Dictionary, list: Array) -> void:
 
 static func _note(index: int) -> void:
 	if index == 0:
-		Snd.tone(118.0, 0.14, "triangle", 0.24)
+		Snd.instrument_note(118.0, 0.14, "tri", 0.24)
 	else:
-		Snd.tone(523.25 if index == 1 else 659.25, 0.25, "sine", 0.26)
+		Snd.instrument_note(523.25 if index == 1 else 659.25, 0.25, "sine", 0.26)
 
 
 static func _draw_music(ci: CanvasItem, list: Array, state: Dictionary) -> void:

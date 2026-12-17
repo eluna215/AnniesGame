@@ -77,6 +77,7 @@ var host_say_t := 0.0
 
 
 func _ready() -> void:
+	get_viewport().size_changed.connect(_end_drag_on_resize)
 	world = Node2D.new()
 	add_child(world)
 	room = Canvas.new()
@@ -449,6 +450,12 @@ func _input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	if drag != null and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
 		_finish_drag()
+
+
+func _end_drag_on_resize() -> void:
+	if _toy_held:
+		_stop_toy()
+	_finish_drag()
 
 
 func _notification(what: int) -> void:

@@ -131,7 +131,7 @@ When the online server is set up, the title screen shows a **My profile** button
 - While a profile is open, the game is saved on the server PC about every 15 seconds, in `server/profiles` (one small file per profile). Back that folder up to keep the kids' games; delete a file to remove a profile. The folder is not in git.
 - The device remembers the profile. To switch players, open the character menu, choose **Title screen**, then choose **Switch**. The game syncs any pending progress before opening a fresh local game.
 - The secret number is stored scrambled. Five wrong tries lock a profile for five minutes. There is room for 50 profiles.
-- If two devices play the same profile at the same time, the one that saved last wins.
+- Before switching devices, check for **Synced** in **Grown-up settings → Save tools**. If both devices have made changes, sync pauses. A grown-up can compare the copies and choose which one to keep. Bloomville keeps the other copy for recovery.
 - A forgotten secret number cannot be looked up. A grown-up can delete the profile's file so the name can be made again (the game in it is lost).
 
 #### Look up a saved profile

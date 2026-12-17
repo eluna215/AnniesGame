@@ -294,8 +294,14 @@ func _prof_test() -> void:
 	main.ui._prof_go()
 	await _prof_wait()
 	_check("profile: made a new profile (%s)" % nm, Prof.who == nm and main.ui._screen == "title")
+	_check("profile: a new profile shows its confirmed sync time", Prof.sync_status().begins_with("Synced · "))
+	var status := []
+	var record_status := func(): status.append(Prof.sync_status())
+	Prof.changed.connect(record_status)
 	G.save.coins = 888
 	Prof.mark()
+	Prof.changed.disconnect(record_status)
+	_check("profile: Save tools is notified immediately of pending changes", status == ["Sync pending"])
 	Prof.push()
 	await _prof_wait()
 	_check("profile: the game is saved on the server", not Prof.dirty)
@@ -336,6 +342,19 @@ func _prof_test() -> void:
 	_check("profile: a failed upload leaves the current game open", Prof.who == nm and Prof.dirty
 		and not Prof.switching and Prof.msg != "" and G.save.coins == 890)
 	Net.server = test_server
+	# A retry can finish while the player is still making changes.
+	Prof.confirmed_at = "earlier"
+	Prof.push()
+	G.save.coins = 891
+	Prof.mark()
+	await _prof_wait()
+	_check("profile: a retry clears the upload error but cannot confirm newer edits",
+		Prof.msg == "" and Prof.sync_status() == "Sync pending" and Prof.confirmed_at == "earlier")
+	Prof.push()
+	await _prof_wait()
+	_check("profile: only the latest acknowledgement refreshes the sync time",
+		not Prof.dirty and Prof.sync_status().begins_with("Synced · ") and Prof.confirmed_at != "earlier"
+		and Prof._revision == Prof._pack().sha256_text())
 	# five wrong tries lock the profile, even for the right number
 	Prof.sign_out()
 	await _prof_wait()
@@ -512,8 +531,11 @@ func _save_conflicts() -> void:
 	await _wait(0.1)
 	await _click("Compare device and cloud copies")
 	await _click("Use cloud copy")
+	var received_at: String = Prof.conflict.get("received_at", "")
 	await _click("Confirm copy")
 	G.load_game()
+	_check("the restored cloud copy shows the time it was received",
+		not received_at.is_empty() and Prof.sync_status() == "Synced · " + received_at)
 	_check("using the cloud copy saves it locally and keeps the device copy for recovery",
 		Prof.conflict.is_empty() and G.save.coins == 903 and G.recovery_progress().get("coins") == 804)
 	var synced := await _other_device("load", credentials)

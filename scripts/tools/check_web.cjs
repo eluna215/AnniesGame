@@ -45,13 +45,14 @@ async function check() {
       if (/SCRIPT ERROR|ERROR:|FLOW FAIL|WebGL.*fail/i.test(msg.text())) errors.push(msg.text());
     });
     for (const [width, height, scenes] of [
-      [1180, 820, ["map", "town_bakery", "town_daycare"]],
+      [1180, 820, ["map", "town_bakery", "town_daycare", "game_art_paint"]],
       [820, 1180, ["map", "night", "home", "game_art_dots"]],
     ]) {
       await page.setViewportSize({width, height});
       const capture = async name => {
         await page.waitForTimeout(350);
-        const file = path.join(output, width + "x" + height + "-" + name + ".png");
+        const size = page.viewportSize();
+        const file = path.join(output, size.width + "x" + size.height + "-" + name + ".png");
         await page.screenshot({path: file});
         console.log(file);
       };
@@ -74,6 +75,21 @@ async function check() {
           await capture("bird");
           await page.touchscreen.tap(370, 1140);
           await capture("pet-care");
+        }
+        if (scene === "game_art_paint") {
+          // Two horizontal strokes should stay separate even with the pointer
+          // held down while the sheet switches to the portrait layout.
+          await page.mouse.move(475, 360);
+          await page.mouse.down();
+          await page.mouse.move(580, 360, { steps: 8 });
+          await page.setViewportSize({width: 820, height: 1180});
+          await page.waitForTimeout(600);
+          await page.mouse.move(320, 550);
+          await page.mouse.up();
+          await page.mouse.down();
+          await page.mouse.move(430, 550, { steps: 8 });
+          await page.mouse.up();
+          await capture("paint-after-rotation");
         }
       }
     }

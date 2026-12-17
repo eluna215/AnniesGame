@@ -173,6 +173,7 @@ func mark() -> void:
 	if who != "" and not dirty:
 		dirty = true
 		_remember()
+		changed.emit()
 
 
 func push() -> void:
@@ -211,6 +212,7 @@ func _done(result: int, code: int, _headers: PackedStringArray, body: PackedByte
 				who = ""
 				pin = ""
 				dirty = false
+				confirmed_at = ""
 				_remember()
 				_failed("Your profile was closed. Your game is still on this device.")
 				return
@@ -240,10 +242,15 @@ func _done(result: int, code: int, _headers: PackedStringArray, body: PackedByte
 		"load":
 			_open_progress(r, auto)
 		"save":
-			_revision = str(r.get("revision", ""))
+			var revision := str(r.get("revision", ""))
+			if revision.length() != 64:
+				_failed("The server couldn't confirm this save. Please try again.")
+				return
+			# Keep the error during a retry. Only a confirmed response clears it.
+			msg = ""
+			_revision = revision
 			_base_local = str(_try.get("save", "")).sha256_text()
-			if _edits == _sent:
-				dirty = false
+			dirty = _edits != _sent
 			_remember()
 	if who != "" and not dirty and conflict.is_empty() and _revision.length() == 64 and msg == "":
 		confirmed_at = Time.get_datetime_string_from_system(false, true).left(16)
@@ -332,7 +339,8 @@ func _set_conflict(remote: Dictionary, revision: String) -> void:
 	if remote.is_empty() or revision.length() != 64:
 		msg = "The server returned a copy that couldn't be opened. This device's save is still here."
 		return
-	conflict = {"remote": remote, "revision": revision}
+	msg = ""
+	conflict = {"remote": remote, "revision": revision, "received_at": Time.get_datetime_string_from_system(false, true).left(16)}
 	G.say("Cloud and device progress differ. A grown-up can choose a copy in Save tools.")
 
 
@@ -351,6 +359,7 @@ func resolve_conflict(keep_device: bool) -> bool:
 			return false
 		_revision = conflict.revision
 		_base_local = _pack().sha256_text()
+		confirmed_at = conflict.get("received_at", "")
 		conflict = {}
 		dirty = false
 		_remember()

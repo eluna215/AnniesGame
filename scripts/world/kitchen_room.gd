@@ -29,6 +29,7 @@ var message := FIRST_HINT
 
 
 func _ready() -> void:
+	get_viewport().size_changed.connect(_cancel_pointer)
 	name = "KitchenRoom"
 	custom_minimum_size = Vector2(680, 326)
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -67,7 +68,6 @@ func _gui_input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_cancel_pointer()
-		touch_index = -1
 
 
 func _press(at: Vector2) -> void:
@@ -95,6 +95,7 @@ func _release(at: Vector2) -> void:
 
 
 func _cancel_pointer() -> void:
+	touch_index = -1
 	pointer_active = false
 	pressed_prop.clear()
 	dragging = false

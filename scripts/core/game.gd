@@ -1208,6 +1208,7 @@ func finish_pet_fetch(pet: Dictionary) -> bool:
 	if typeof(rounds) != TYPE_INT:
 		rounds = 0
 	pet["fetch_rounds"] = maxi(0, rounds) + 1
+	event("pet")
 	save_game()
 	changed.emit()
 	return true

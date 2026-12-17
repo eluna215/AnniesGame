@@ -805,7 +805,7 @@ func goals_screen() -> void:
 	var scores := mk_btn("🏆 High Scores", YELLOW, func(): high_scores("arcade", goals_screen), 17)
 	var v = open("Daily Goals", true, Vector2.ZERO, "daily_goals", scores)
 	v.add_child(mk_lbl("Finish a goal to win %d 🪙. New goals every day!" % G.GOAL_REWARD, 17, Color("#8a8aa0")))
-	var suggestions := {"job":"jobs", "class":"school", "visit":"house1", "talk":"library", "eat":"cafe", "arcade":"mall", "pet":"mall", "shop":"mall"}
+	var suggestions := {"job":"jobs", "class":"school", "visit":"house1", "talk":"library", "eat":"cafe", "arcade":"mall", "pet":"park", "shop":"mall"}
 	for g in G.save.goals.list:
 		var pc = PanelContainer.new()
 		pc.add_theme_stylebox_override("panel", sbox(Color("#d8f5c8") if g.done else Color.WHITE, 16, 12))

@@ -93,7 +93,7 @@ func tap(point: Vector2) -> bool:
 func _play_shell(index: int) -> void:
 	if crab_age >= 0.0:
 		return
-	Snd.tone(SHELL_NOTES[index], 0.24, "sine", 0.19)
+	Snd.instrument_note(SHELL_NOTES[index], 0.24, "sine", 0.19)
 	if index not in played_shells:
 		played_shells.append(index)
 	if played_shells.size() == SHELL_X.size():

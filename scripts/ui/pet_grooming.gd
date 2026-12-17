@@ -49,6 +49,7 @@ class GroomingPad extends Control:
 	var touch_index := -1
 
 	func _ready() -> void:
+		get_viewport().size_changed.connect(_cancel_drag)
 		custom_minimum_size = Vector2(470, 218)
 		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
@@ -81,9 +82,12 @@ class GroomingPad extends Control:
 
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-			tracking = false
-			touch_index = -1
-			queue_redraw()
+			_cancel_drag()
+
+	func _cancel_drag() -> void:
+		tracking = false
+		touch_index = -1
+		queue_redraw()
 
 	func _press(at: Vector2) -> void:
 		tracking = COAT.has_point(at)

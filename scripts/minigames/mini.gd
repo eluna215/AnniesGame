@@ -58,7 +58,21 @@ func _quit_btn() -> Dictionary:
 	return {"x": vw - 70.0, "y": _top() + 14.0, "w": 48.0, "h": 44.0}
 
 
+func _end_art_stroke() -> void:
+	if pressed and game != null and game.art:
+		pressed = false
+		game.up()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_end_art_stroke()
+
+
 func _layout() -> void:
+	# The same finger position maps to a different spot on the paper after rotation.
+	# End the old stroke before changing coordinates and wait for a fresh press.
+	_end_art_stroke()
 	var vs = get_viewport_rect().size
 	var portrait_art: bool = game != null and game.art and vs.y > vs.x
 	var zoom := minf(vs.x / 525.0, vs.y / 887.0) if portrait_art else 1.0
@@ -117,7 +131,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 			pressed = true
 			game.down(m.x, m.y)
-		else:
+		elif pressed:
 			pressed = false
 			game.up()
 	elif e is InputEventMouseMotion and pressed:

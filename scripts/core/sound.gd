@@ -122,9 +122,13 @@ func tone(freq: float, dur := 0.2, kind := "sine", vol := 0.3) -> void:
 		_play(freq, dur, kind, vol, false)
 
 
-func piano_note(semitones: int) -> void:
+func instrument_note(freq: float, dur: float, kind: String, vol: float) -> void:
 	if _on() and G.audio_enabled("instruments"):
-		_play_stream(_tone_stream(midi(60 + semitones), PIANO_NOTE_SECONDS, "piano", PIANO_VOLUME), false, true)
+		_play_stream(_tone_stream(freq, dur, kind, vol), false, true)
+
+
+func piano_note(semitones: int) -> void:
+	instrument_note(midi(60 + semitones), PIANO_NOTE_SECONDS, "piano", PIANO_VOLUME)
 
 
 ## The menu owns its player, so switching screens also ends the preview.

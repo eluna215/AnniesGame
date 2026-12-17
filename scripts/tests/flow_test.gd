@@ -2159,29 +2159,35 @@ func _flow_mall_intro() -> void:
 
 func _flow_piano() -> void:
 	_demo_save()
+	for id: String in G.PIANO:
+		var song: Dictionary = G.PIANO[id]
+		var playable: bool = song.melody.size() > 0 and song.melody.all(func(note):
+			return note[0] in range(13) and note[1] * song.beat > 2.0 * song.hit_window)
+		_check("%s has playable notes and a school score" % song.title,
+			playable and G.is_school_game(id) and G.score_groups.school.has(id))
 	main.start_city()
 	main.ui.place_menu(G.place("school"))
 	await _click("Music Class")
-	await _click("First Melody")
+	await _click("Twinkle, Twinkle")
 	var preview := main.ui.modal.find_child("SongPreview", true, false) as AudioStreamPlayer
 	if preview == null:
 		_check("choosing a piano song opens its preview", false)
 		return
 	await _click("Listen")
 	_check("listening plays the song without starting the lesson", preview.playing and main.scene == "city"
-		and preview.stream != null and is_equal_approx(preview.stream.get_length(), 17.6))
+		and preview.stream != null and is_equal_approx(preview.stream.get_length(), 34.56))
 	await _click("Stop preview")
 	_check("the preview can be stopped", not preview.playing)
 	await _click("Listen")
 	await _click("Back to songs")
 	_check("returning to the song list ends the preview", not is_instance_valid(preview))
-	await _click("First Melody")
+	await _click("Twinkle, Twinkle")
 	preview = main.ui.modal.find_child("SongPreview", true, false) as AudioStreamPlayer
 	await _click("Listen")
 	await _click("Play this song")
 	_check("confirming the song closes its preview", not is_instance_valid(preview))
-	if main.mini.gid != "piano_first":
-		_check("Music Class starts First Melody", false)
+	if main.mini.gid != "piano_twinkle":
+		_check("Music Class starts Twinkle, Twinkle, Little Star", false)
 		return
 	var piano = main.mini.game
 	piano.key_down(KEY_A)
@@ -2197,12 +2203,31 @@ func _flow_piano() -> void:
 	piano.t = piano.note_times.back() + 1.0
 	await _wait(0.15)
 	_check("a finished piano lesson records a school high score",
-		main.mini.done and G.save.game_scores.get("piano_first", {}).get("best", 0) == 1)
+		main.mini.done and G.save.game_scores.get("piano_twinkle", {}).get("best", 0) == 1)
 	await _click("Done")
 
 	G.save.schoolLevel = "hard"
 	main.ui.place_menu(G.place("school"))
 	await _click("Music Class")
+	await _click("Mary Had a Little Lamb")
+	await _click("Play this song")
+	if main.mini.gid != "piano_mary":
+		_check("Music Class starts Mary Had a Little Lamb", false)
+		return
+	piano = main.mini.game
+	piano.t = piano.note_times[0]
+	piano.key_down(KEY_D)
+	_check("Mary Had a Little Lamb opens with E", piano.score == 1)
+	main.leave_game()
+
+	main.ui.place_menu(G.place("school"))
+	await _click("Music Class")
+	var last_song := _find_btn(main.ui.modal, "Sharps and Flats") as Button
+	if last_song == null:
+		_check("the song list still includes Sharps and Flats", false)
+		return
+	main.ui._scroll.ensure_control_visible(last_song)
+	await get_tree().process_frame
 	await _click("Sharps and Flats")
 	await _click("Play this song")
 	if main.mini.gid != "piano_sharps":

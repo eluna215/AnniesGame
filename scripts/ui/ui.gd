@@ -1717,13 +1717,13 @@ func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
 
 
 func music_class() -> void:
-	var v = open("🎹 Music Class", true, Vector2.ZERO, "music_class")
+	var back := mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17)
+	var v = open("🎹 Music Class", true, Vector2(500, 345), "music_class", back)
 	v.add_child(mk_lbl("Choose a song", 20))
-	for lesson in G.PIANO:
-		var id: String = lesson[2]
-		v.add_child(mk_btn("%s  ·  %s" % [lesson[0], lesson[1]], GREEN if id == "piano_first" else BLUE,
-			_music_song.bind(id), 20, Vector2(460, 58)))
-	v.add_child(mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school"))))
+	for id: String in G.PIANO:
+		var song: Dictionary = G.PIANO[id]
+		v.add_child(mk_btn("%s  ·  %s" % [song.title, song.description], BLUE,
+			_music_song.bind(id), 20, Vector2(460, 54)))
 
 
 func _music_song(id: String) -> void:

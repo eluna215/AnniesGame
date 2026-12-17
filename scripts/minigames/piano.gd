@@ -14,17 +14,6 @@ const COLORS := [
 	Color("#8ce2db"), Color("#9cd7ff"), Color("#adbfff"), Color("#c4afff"), Color("#e4b1f5"),
 	Color("#fac0e4"), Color("#f5bad1"), Color("#ffa7ab"),
 ]
-# Each pair is a note index and the number of beats until the next note.
-const FIRST_MELODY := [
-	[0, 1], [2, 1], [4, 1], [7, 1], [7, 1], [5, 1], [4, 1], [2, 1],
-	[4, 1], [5, 1], [7, 1], [9, 1], [12, 1], [9, 1], [7, 2],
-	[5, 1], [4, 1], [2, 1], [0, 1],
-]
-const SHARP_MELODY := [
-	[2, 1], [4, 1], [6, 1], [9, 1], [7, 1], [6, 1], [4, 1], [2, 1],
-	[4, 1], [6, 1], [7, 1], [8, 1], [9, 2], [10, 1], [9, 1], [7, 1],
-	[6, 1], [5, 1], [3, 1], [2, 1], [1, 1], [2, 1],
-]
 const KEY_TOP := 384.0
 const HIT_LINE := 345.0
 const TRACK_TOP := 118.0
@@ -43,16 +32,16 @@ var feedback := ""
 
 
 func _init(id: String) -> void:
-	var sharps := id == "piano_sharps"
-	title = "Piano: Sharps and Flats" if sharps else "Piano: First Melody"
+	var song: Dictionary = G.PIANO[id]
+	title = song.title
 	how = "Play each matching piano key when its note reaches the gold line. Tap the keys or use the small letter shortcuts."
-	if sharps:
+	if id == "piano_sharps":
 		how += "\nF# and Gb are two names for the same black key."
 	else:
 		how += "\nC4 is middle C, just to the left of two black keys."
-	melody = SHARP_MELODY if sharps else FIRST_MELODY
-	beat = 0.70 if sharps else 0.88
-	hit_window = 0.25 if sharps else 0.33
+	melody = song.melody
+	beat = song.beat
+	hit_window = song.hit_window
 	no_timer = true
 	job = false
 	fun = 10

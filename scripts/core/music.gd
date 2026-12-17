@@ -179,7 +179,7 @@ static func song_for(scene: String, district: int, activity: String, night: bool
 				return "town_night"
 			return ["downtown", "uptown", "seaside", "home", "studio"][clampi(district - 1, 0, 4)]
 		"mini":
-			if activity in ["piano_first", "piano_sharps"]:
+			if activity.begins_with("piano_"):
 				return "piano"
 			if activity.begins_with("p_"):
 				return "party"

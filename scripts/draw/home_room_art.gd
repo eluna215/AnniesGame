@@ -2,6 +2,7 @@ extends RefCounted
 ## The playable room panels at home.
 
 const Art = preload("res://scripts/draw/art.gd")
+const HomePlay = preload("res://scripts/world/home_play.gd")
 const THEMES := [Color("#ffdfb9"), Color("#d6e6fd"), Color("#efe0f4")]
 const FLOOR := 158.0
 const SIZE := Vector2(420, 182)
@@ -17,6 +18,10 @@ static func draw(ci: CanvasItem, id: String, play: Dictionary, motion: Dictionar
 		_draw_yard(ci, play, motion)
 	else:
 		_draw_interior(ci, id, room, play, motion)
+	for item in room.layout:
+		var scale := 0.61 if item != HomePlay.FURNITURE.get(id) else 0.86
+		Art.draw_furn(ci, item, Art.xf(room.layout[item], FLOOR, scale))
+		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if not room.light:
 		Art.rr(ci, 0, 0, SIZE.x, SIZE.y, 16, Color(0.13, 0.15, 0.38, 0.29))
 
@@ -36,16 +41,25 @@ static func _draw_interior(ci: CanvasItem, id: String, room: Dictionary, play: D
 		Art.rr(ci, 324, 90, 7, 22, 4, Color("#8798ae"))
 		Art.rr(ci, 316, 89, 15, 6, 3, Color("#8798ae"))
 	else:
-		Art.draw_furn(ci, "sofa" if id == "living" else "bed", Art.xf(225, FLOOR, 0.86))
+		if id == "kitchen":
+			Art.draw_furn(ci, "table", Art.xf(113, FLOOR, 0.82))
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+			Art.ell(ci, 116, 100, 19, 5, Color.WHITE)
+			for x in [105, 117, 126]:
+				Art.circ(ci, x, 93, 6, Color("#e06650"))
+		if id in ["study", "music", "sun", "attic"]:
+			var accent: String = {"study": "bookshelf", "music": "beanbag", "sun": "plant", "attic": "wardrobe"}[id]
+			Art.draw_furn(ci, accent, Art.xf(101, FLOOR, 0.73))
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+		var main: String = HomePlay.FURNITURE[id]
+		if not room.layout.has(main):
+			Art.draw_furn(ci, main, Art.xf(225, FLOOR, 0.86))
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+	if not room.layout.has("lamp"):
+		Art.draw_furn(ci, "lamp", Art.xf(371, FLOOR, 0.77), room.light)
 		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-	Art.draw_furn(ci, "lamp", Art.xf(371, FLOOR, 0.77))
-	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-	if room.decor:
+	if room.decor and not room.layout.has("plant"):
 		Art.draw_furn(ci, "plant" if id != "bathroom" else "rug", Art.xf(48, FLOOR, 0.61))
-		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-	var character := G.me()
-	if not character.is_empty():
-		Art.draw_char(ci, character, Art.xf(154 if id != "living" else 386, FLOOR + 8, 0.52))
 		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if id != "living":
 		return

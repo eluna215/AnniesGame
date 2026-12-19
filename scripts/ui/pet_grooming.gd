@@ -7,22 +7,17 @@ const PetPlay = preload("res://scripts/ui/pet_play.gd")
 
 static func open(ui, pet: Dictionary, bathing := false) -> void:
 	var title = "Bathe %s" if bathing else "Brush %s"
-	var body = ui.open(title % pet.name, true, Vector2.ZERO, "pet_grooming")
-	var tabs = ui.hbox(8)
-	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	body.add_child(tabs)
-	tabs.add_child(ui.mk_btn("Fur care", Color.WHITE if bathing else ui.BLUE, func(): open(ui, pet), 18, Vector2(126, 44)))
-	tabs.add_child(ui.mk_btn("Bath time", ui.BLUE if bathing else Color.WHITE, func(): open(ui, pet, true), 18, Vector2(126, 44)))
-	var hint = ui.mk_lbl("", 19, ui.INK, 470.0)
-	body.add_child(hint)
+	var scene := preload("res://scripts/ui/play_floor.gd").new()
 	var pad = BathPad.new() if bathing else BrushPad.new()
 	pad.pet = pet
-	body.add_child(pad)
-	var status = ui.mk_lbl("", 18, ui.INK, 470.0)
-	body.add_child(status)
-	var row = ui.hbox(8)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	body.add_child(row)
+	scene.mount(ui, title % pet.name, "pet_grooming", pad, Vector2(470, 218), "")
+	var tabs = scene.footer
+	tabs.add_child(ui.mk_btn("Fur care", Color.WHITE if bathing else ui.BLUE, func(): open(ui, pet), 18, Vector2(126, 44)))
+	tabs.add_child(ui.mk_btn("Bath time", ui.BLUE if bathing else Color.WHITE, func(): open(ui, pet, true), 18, Vector2(126, 44)))
+	var hint = scene.label
+	var status = ui.mk_lbl("", 17)
+	scene.actions.add_child(status)
+	var row = scene.actions
 	var action = ui.mk_btn("", ui.GREEN, pad.advance, 21, Vector2(154, 50))
 	row.add_child(action)
 	row.add_child(ui.mk_btn("Tricks", Color.WHITE, func(): PetPlay.tricks(ui, pet), 17))

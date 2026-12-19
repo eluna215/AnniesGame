@@ -15,6 +15,14 @@ func run(arg: String) -> void:
 # Only the local screenshot runner exposes a read-only view of these interactions.
 func _report_shot(args: Array) -> void:
 	var result = args[0]
+	var practice = main.ui.modal.find_child("PianoPractice", true, false)
+	if practice != null and practice.is_visible_in_tree():
+		result.note = practice.turn
+	var aisle = main.ui.modal.find_child("GroceryAisle", true, false)
+	if aisle != null:
+		result.items = aisle.get_parent().items.size()
+		result.market = aisle.get_parent().step
+	result.room = main.ui._screen
 	result.school = G.modal and _find_btn(main.ui.modal, "Music Class") != null
 	result.petCare = G.modal and _find_btn(main.ui.modal, "Groom pet") != null
 	result.bird = main.scene == "home" and is_equal_approx(main.home._curtain_slide, 1.0)
@@ -68,6 +76,26 @@ func _shot(name: String) -> void:
 	match name:
 		"title":
 			pass
+		"welcome_ball":
+			main._offer_mall_intro()
+		"piano_practice":
+			main.start_city()
+			var practice = preload("res://scripts/ui/piano_practice.gd").new()
+			practice.setup(main.ui, "piano_twinkle", main.ui.Games.make("piano_twinkle"), 0, true)
+			wait = 3.6
+		"recent_map":
+			main.start_city()
+			main.ui._recent_places.assign(["hilltop_estate", "garden_house"])
+			G.save.cityLevel = 5
+			main.ui.map_screen()
+		"mimi_slice":
+			main.start_city()
+			main._visit = G.NEIGHBORS.mimi
+			main._visit_place = "house1"
+			main.go("home")
+			G.save.extra_props.cake = {"carrier": G.save.active, "frosting": "Berry", "toppings": ["Stars"], "marks": [["Stars", 0, 0]]}
+			main.home._deliver_cake()
+			wait = 1.4
 		"city":
 			main.start_city()
 			main.city.px = 620.0
@@ -142,6 +170,11 @@ func _shot(name: String) -> void:
 			main.ui.close()
 			main.go("home")
 			load("res://scripts/ui/pet_play.gd").tricks(main.ui, G.my_pet())
+		"house_walk":
+			main.ui.close()
+			G.save.home.type = "hilltop_estate"
+			main.go("home")
+			load("res://scripts/ui/home_rooms.gd").open(main.ui, "kitchen")
 		"home_backyard":
 			main.ui.close()
 			main.go("home")

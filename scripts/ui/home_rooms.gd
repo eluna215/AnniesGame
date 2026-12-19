@@ -6,26 +6,40 @@ const RoomArt = preload("res://scripts/draw/home_room_art.gd")
 const PortableProp = preload("res://scripts/world/portable_prop.gd")
 
 
-static func open(ui, selected := "") -> void:
+static func open(ui, selected := "", entry := 0) -> void:
 	var play: Dictionary = G.save.home_play
-	if HomePlay.ROOMS.has(selected) and selected != play.room:
-		play.room = selected
+	var id: String = play.room if selected == "" else selected
+	if not HomePlay.route(G.save.home.type).has(id):
+		id = "living"
+	if play.room != id:
+		play.room = id
 		G.save_game()
-	var id: String = play.room
-	var body = ui.open(HomePlay.ROOMS[id], true, Vector2(460, 410), "home_rooms")
-	var tabs = ui.flow()
-	body.add_child(tabs)
-	for key in HomePlay.ROOMS:
-		tabs.add_child(ui.mk_btn(HomePlay.ROOMS[key], ui.BLUE if id == key else Color.WHITE, func(): open(ui, key), 16))
 	var motion := {"action": "", "progress": 0.0, "tween": null}
-	var pic = ui.mk_pic(RoomArt.SIZE, func(ci): RoomArt.draw(ci, id, play, motion))
-	body.add_child(pic)
-	var status = ui.mk_lbl("", 16, ui.INK, 420.0)
-	status.hide()
-	body.add_child(status)
-	var controls = ui.flow()
-	body.add_child(controls)
+	var walk := preload("res://scripts/ui/house_walk.gd").new()
+	walk.setup(ui, id, motion, func(destination, side): open(ui, destination, side), entry)
+	var pic := walk.inside
+	var status := walk.scene.label
+	var controls := walk.scene.actions
 	var room: Dictionary = play.rooms[id]
+	walk.scene.footer.add_child(ui.mk_btn("Decorate", ui.YELLOW, walk.decorate, 16))
+	walk.use = func(item):
+		match item:
+			"light", "curtains":
+				room[item] = not room[item]
+				G.save_game()
+				open(ui)
+			"fridge": ui.main.open_kitchen()
+			"sofa": _animate(pic, motion, "cushion", 0.75)
+			"chime":
+				if motion.action != "course" or motion.progress >= 1.0:
+					Snd.sfx("good")
+					_animate(pic, motion, "chime", 1.1)
+			"toybox": _toys(ui)
+			"desk": ui.book_list()
+			"bed":
+				ui.close()
+				ui.main.sleep()
+			"fishtank": Snd.sfx("pop")
 	_toggle(ui, controls, room, "light", "Lights on", "Lights off")
 	_toggle(ui, controls, room, "decor", "Add decoration", "Remove decoration")
 	controls.add_child(ui.mk_btn("Change colors", Color.WHITE, func():
@@ -46,8 +60,7 @@ static func open(ui, selected := "") -> void:
 				Snd.sfx("good")
 				if motion.action != "course" or motion.progress >= 1.0:
 					_animate(pic, motion, "chime", 1.1), 16))
-			_course(ui, body, pic, status, play, motion)
-	body.add_child(ui.mk_btn("Done", Color.WHITE, ui.close, 17))
+			_course(ui, controls, pic, status, play, motion)
 
 
 static func _toggle(ui, parent: Control, data: Dictionary, key: String, off: String, on: String) -> void:
@@ -91,7 +104,7 @@ static func _course(ui, body: Control, pic: Control, status: Label, play: Dictio
 			play.course[i] = (play.course[i] + 1) % HomePlay.OBSTACLES.size()
 			button.text = _obstacle_label(play, i)
 			motion.action = ""
-			status.hide()
+			status.text = "Set out hoops, tunnels or ramps."
 			pic.queue_redraw()
 			G.save_game()
 			refresh.call())
@@ -119,10 +132,16 @@ static func _run_course(pic: Control, status: Label, motion: Dictionary) -> void
 
 
 static func _party(ui, play: Dictionary) -> void:
-	var body = ui.open("Fort and party", true, Vector2(460, 410), "home_party")
-	body.add_child(ui.mk_pic(RoomArt.SIZE, func(ci): RoomArt.draw(ci, "living", play, {"action": "", "progress": 0.0})))
-	var fort = ui.flow()
-	body.add_child(fort)
+	var scene := preload("res://scripts/ui/play_floor.gd").new()
+	var pic = ui.mk_pic(RoomArt.SIZE, func(ci): RoomArt.draw(ci, "living", play, {"action": "", "progress": 0.0}))
+	pic.mouse_filter = Control.MOUSE_FILTER_STOP
+	scene.mount(ui, "Fort and party", "home_party", pic, RoomArt.SIZE, "Tap the cushions, blanket or cake to set up.")
+	var fort = scene.actions
+	var body = scene.footer
+	pic.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			var i := (0 if e.position.y > 92 else 1) if e.position.x < 248 else (3 if play.table else 2)
+			fort.get_child(i).pressed.emit())
 	_party_toggle(ui, fort, play, "fort_cushions", "Place cushions", "Put cushions away")
 	_party_toggle(ui, fort, play, "fort_blanket", "Hang blanket", "Fold blanket")
 	fort.add_child(ui.mk_btn("Clear table" if play.table else "Set table", ui.BLUE, func():
@@ -137,8 +156,7 @@ static func _party(ui, play: Dictionary) -> void:
 		_party(ui, play), 16)
 	candles.disabled = not play.table
 	fort.add_child(candles)
-	var guests = ui.flow()
-	body.add_child(guests)
+	var guests = fort
 	for i in G.save.chars.size():
 		var label: String = G.save.chars[i].name
 		var invited: bool = i in play.guests
@@ -149,7 +167,7 @@ static func _party(ui, play: Dictionary) -> void:
 				play.guests.append(i)
 			G.save_game()
 			_party(ui, play), 16))
-	body.add_child(ui.mk_btn("Back to rooms", Color.WHITE, func(): open(ui, "living"), 17))
+	scene.footer.add_child(ui.mk_btn("Back to rooms", Color.WHITE, func(): open(ui, "living"), 17))
 
 
 static func _party_toggle(ui, parent: Control, play: Dictionary, key: String, off: String, on: String) -> void:
@@ -160,8 +178,20 @@ static func _party_toggle(ui, parent: Control, play: Dictionary, key: String, of
 
 
 static func _toys(ui) -> void:
-	var body = ui.open("Toy shelf", true, Vector2(430, 320), "home_toys")
-	body.add_child(ui.mk_lbl("Put a toy out in the living room. Pick it up there and take it anywhere on the street.", 16, ui.INK, 410.0))
+	var scene := preload("res://scripts/ui/play_floor.gd").new()
+	var pic = ui.mk_pic(RoomArt.SIZE, func(ci):
+		RoomArt.draw(ci, "living", G.save.home_play, {"action": "", "progress": 0.0})
+		var i := 0
+		for toy in PortableProp.EXTRA_NAMES:
+			PortableProp.draw_item(ci, toy, Vector2(92 + i * 116, 122), "")
+			i += 1)
+	pic.mouse_filter = Control.MOUSE_FILTER_STOP
+	scene.mount(ui, "Toy shelf", "home_toys", pic, RoomArt.SIZE, "Tap a toy to put it in the living room.")
+	var body = scene.actions
+	pic.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			var option = body.get_child(clampi(roundi((e.position.x - 92) / 116), 0, 2))
+			if not option.disabled: option.pressed.emit())
 	for id in PortableProp.EXTRA_NAMES:
 		var name: String = PortableProp.EXTRA_NAMES[id]
 		var available: bool = G.portable_item(id).is_empty()
@@ -178,4 +208,4 @@ static func _toys(ui) -> void:
 				body.add_child(ui.mk_btn("Hand to %s" % G.save.chars[i].name, ui.GREEN, func():
 					G.hand_over_prop(held, i)
 					_toys(ui), 16))
-	body.add_child(ui.mk_btn("Back to rooms", Color.WHITE, func(): open(ui, "living"), 17))
+	scene.footer.add_child(ui.mk_btn("Back to rooms", Color.WHITE, func(): open(ui, "living"), 17))

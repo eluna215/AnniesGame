@@ -17,6 +17,9 @@ var _reach := 0.0
 var _delighted := false
 var _reaction: Tween
 var _landing := 0.0
+var landing_surface := ""
+var ear_settle := 0.0
+var _turn := 0.0
 var _air := 0.0
 var _settle := 0.0
 var _last_phase := 0.0
@@ -125,6 +128,13 @@ func place_player(ground: Vector2, dt: float) -> void:
 
 func pose(w: float, f: float) -> void:
 	if playable:
+		# A short glance anticipates the change of pose without delaying movement.
+		if f != face and w != 0 and not G.reduced_motion():
+			_turn = 0.055
+		elif _turn > 0.0:
+			_turn = maxf(0.0, _turn - _frame_time)
+			if _turn == 0.0:
+				queue_redraw()
 		if w != 0:
 			_last_phase = asin(sin(w))
 			_settle = 0.12
@@ -146,20 +156,30 @@ func refresh() -> void:
 func _draw() -> void:
 	if data.is_empty():
 		return
-	var base = Transform2D(Vector2(size * face, 0), Vector2(0, size), Vector2.ZERO)
+	var base = Transform2D(Vector2(size * (-face if _turn > 0 else face), 0), Vector2(0, size), Vector2.ZERO)
 	match kind:
 		"char":
 			if _landing > 0.0:
 				var phase := 1.0 - _landing / 0.21
 				for side in [-1, 1]:
-					Art.ell(self, side * (24 + 23 * phase), -5.0 - sin(phase * PI) * 9.0, 8 * phase, 3, Color(1, 0.95, 0.77, 0.75 * (1.0 - phase)))
+					var x: float = side * (24 + 23 * phase)
+					var up := sin(phase * PI)
+					if landing_surface == "water":
+						Art.ell(self, x, -5 - up * 18, 3, 5, Color(0.65, 0.94, 1, 1.0 - phase))
+						Art.ell(self, x + 9 * side, -3 - up * 9, 2, 3, Color(0.85, 1, 1, 1.0 - phase))
+					elif landing_surface == "leaves":
+						draw_set_transform(Vector2(x, -6 - up * 14), side * phase * PI)
+						Art.ell(self, 0, 0, 7, 3.2, Color(0.34, 0.68, 0.34, 1.0 - phase))
+						draw_set_transform(Vector2.ZERO)
+					else:
+						Art.ell(self, x, -5.0 - up * 9.0, 8 * phase, 3, Color(1, 0.95, 0.77, 0.75 * (1.0 - phase)))
 			var look := data
 			if _delighted:
 				look = data.duplicate()
 				look.eyes = "sparkle"
 				look.mouth = "smile"
-			Art.draw_char(self, look, base, {"walk": walk, "jump": _air, "reach": _reach, "hat": hat, "seated": seated, "shadow": not playable})
+			Art.draw_char(self, look, base, {"walk": walk, "glance": -6.0 if _turn > 0 else 0.0, "jump": _air, "reach": _reach, "hat": hat, "seated": seated, "shadow": not playable})
 		"pet":
-			Art.draw_pet(self, data, base, {"walk": walk, "asleep": asleep})
+			Art.draw_pet(self, data, base, {"walk": walk, "asleep": asleep, "ears": ear_settle})
 		"car":
 			Art.draw_car(self, data, base)

@@ -37,6 +37,22 @@ static func _draw_story(ci: CanvasItem, neighbor: String, info: Dictionary, prog
 	var host: Dictionary = G.NEIGHBORS[neighbor]
 	Art.rr(ci, 0, 0, 420, 176, 16, Color(host.wall))
 	Art.rr(ci, 0, 125, 420, 51, 10, Color(host.floor))
+	if progress == 0:
+		var pieces := {"Toy box": "toybox", "Bookshelf": "bookshelf", "Piano": "piano", "Fish tank": "fishtank",
+			"Couch": "sofa", "Plant": "plant", "Bed": "bed", "TV": "tv", "Beanbag": "beanbag", "Fridge": "fridge"}
+		for i in info.spots.size():
+			var x: int = 70 + 140 * i
+			var spot: String = info.spots[i]
+			if spot == "Window":
+				Art.rr(ci, x - 45, 41, 90, 76, 8, Color.WHITE)
+				Art.rr(ci, x - 40, 46, 80, 66, 6, Color("#8bd3f3"))
+				Art.line(ci, x, 46, x, 112, Color.WHITE, 5)
+				Art.line(ci, x - 40, 79, x + 40, 79, Color.WHITE, 5)
+			else:
+				Art.draw_furn(ci, pieces[spot], Art.xf(x, 132, 0.72))
+				ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+			Art.txt(ci, spot, x, 149, 14, Art.DARK)
+		return
 	Art.draw_char(ci, host.char, Art.xf(96, 158, 0.72))
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	Art.rr(ci, 211, 54, 153, 75, 18, Color("#fff7ee"))

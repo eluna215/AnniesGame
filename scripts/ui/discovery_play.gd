@@ -35,6 +35,11 @@ static func bloomy(ui, id: String) -> void:
 	var state := {"fed": false}
 	var panel := TownPanel.new(ui, info.name, "bloomy", func(ci):
 		Art.rr(ci, 0, 0, 420, 176, 17, Color("#e5f5e6"))
+		for i in 3:
+			var x := 84 + i * 126
+			Art.rr(ci, x - 40, 4, 80, 32, 9, Color("#fff5cd"))
+			Art.txt(ci, Data.FOODS[i], x, 20, 15, Art.DARK)
+			Art.txt(ci, Data.HABITATS[i], x, 159, 13, Art.DARK)
 		if saved.habitats.has(id):
 			Art.ell(ci, 210, 144, 110, 23, Color(info.color).darkened(0.15))
 		var x := 210.0
@@ -48,6 +53,9 @@ static func bloomy(ui, id: String) -> void:
 		if state.fed:
 			Art.txt(ci, "♥", 278, 49, 27, Color("#bc628b")),
 		"%s is curious about the snacks you brought." % info.name)
+	panel.interact = func(start: Vector2, _at: Vector2):
+		var i := clampi(roundi((start.x - 84) / 126), 0, 2)
+		panel.trigger("Offer " + Data.FOODS[i].to_lower() if start.y < 80 else "Build " + Data.HABITATS[i].to_lower())
 	for food in Data.FOODS:
 		panel.action("Offer %s" % food.to_lower(), func():
 			state.fed = food == info.food

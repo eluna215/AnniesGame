@@ -38,7 +38,44 @@ static func recipe(raw) -> Dictionary:
 	for topping in raw.toppings:
 		if topping is String and topping in ["Stars", "Berries"] and topping not in toppings:
 			toppings.append(topping)
-	return {} if toppings.is_empty() else {"frosting": raw.frosting, "toppings": toppings}
+	if toppings.is_empty():
+		return {}
+	var result := {"frosting": raw.frosting, "toppings": toppings}
+	var marks := []
+	if raw.get("marks") is Array:
+		for item in raw.marks.slice(0, 24):
+			if item is Array and item.size() == 3 and item[0] is String and (item[0] in toppings or item[0] == "Cream") \
+					and item[1] is int and item[2] is int and item[1] in range(-39, 40) and item[2] in range(-11, 12):
+				marks.append([item[0], item[1], item[2]])
+	if not marks.is_empty():
+		result.marks = marks
+	return result
+
+
+## Coordinates are local to the top of the cake, so the same decorations fit
+## the counter, the carried cake, Mimi's wall and the scrapbook.
+static func draw_toppings(ci: CanvasItem, origin: Vector2, scale: float, cake: Dictionary) -> void:
+	var decorations: Array = cake.get("marks", [])
+	if decorations.is_empty() and cake.has("toppings"):
+		# Cakes made before direct decoration kept only the topping names.
+		decorations = []
+		if "Berries" in cake.toppings:
+			decorations.append_array([["Berries", -26, -4], ["Berries", 0, -4], ["Berries", 26, -4]])
+		if "Stars" in cake.toppings:
+			decorations.append_array([["Stars", -13, 5], ["Stars", 13, 5]])
+	for item in decorations:
+		var at := origin + Vector2(item[1], item[2]) * scale
+		match item[0]:
+			"Cream":
+				Art.circ(ci, at.x, at.y, 4.3 * scale, Color("#ffefbd"))
+				Art.circ(ci, at.x - scale, at.y - scale, 3.4 * scale, Color.WHITE)
+			"Berries":
+				Art.circ(ci, at.x, at.y, 5.3 * scale, Color("#c5355f"))
+				Art.ell(ci, at.x + 2 * scale, at.y - 5 * scale, 3.4 * scale, 1.9 * scale, Color("#448356"))
+				Art.circ(ci, at.x - 1.5 * scale, at.y - scale, 1.4 * scale, Color("#ff9fa6"))
+			"Stars":
+				Art.star(ci, at.x, at.y, 6.7 * scale, Color("#c87d23"))
+				Art.star(ci, at.x, at.y - scale, 5.6 * scale, Color("#ffe058"))
 
 
 static func draw_cake(ci: CanvasItem, at: Vector2, cake: Dictionary) -> void:
@@ -50,6 +87,9 @@ static func draw_cake(ci: CanvasItem, at: Vector2, cake: Dictionary) -> void:
 	Art.rr(ci, x - 19, y + 3, 38, 3, 1, icing)
 	Art.rr(ci, x - 20, y - 10, 40, 10, 4, icing)
 	Art.ell(ci, x, y - 10, 20, 5, icing.lightened(0.16))
+	if not cake.get("marks", []).is_empty():
+		draw_toppings(ci, Vector2(x, y - 10), 0.43, cake)
+		return
 	if "Berries" in cake.toppings:
 		for offset in [-12, 0, 12]:
 			Art.circ(ci, x + offset, y - 12, 3, Color("#bd3559"))

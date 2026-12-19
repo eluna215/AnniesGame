@@ -273,6 +273,13 @@ func _process(dt: float) -> void:
 	easter_eggs.tick(dt, px, can_use_eggs)
 	player.visible = not title_mode and not G.save.adventures.driving
 	player.seated = easter_eggs.sitting
+	if player.jump_height > 0.0:
+		var park: float = G.place("park").x
+		player.landing_surface = ""
+		if absf(px - G.place("beach").x) < 205.0 or absf(px - park - 85.0) < 55.0:
+			player.landing_surface = "water"
+		elif absf(px - park) < 225.0 or absf(px - G.place("fern_trail").x) < 240.0:
+			player.landing_surface = "leaves"
 	player.place_player(Vector2(px, G.GY - 16 if player.seated else G.GY + 32 - hop), dt)
 	player.pose(walk, face)
 

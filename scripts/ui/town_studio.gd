@@ -30,8 +30,6 @@ static func collage(ui) -> void:
 					_stamp(panel, board, i, state.stamp)
 					panel.pic.accept_event()
 					break)
-	for i in board.size():
-		panel.action("Square %d" % (i + 1), func(): _stamp(panel, board, i, state.stamp))
 	panel.exit("Music studio", func(): music(ui))
 	panel.exit()
 
@@ -133,7 +131,23 @@ static func _draw_music(ci: CanvasItem, list: Array, state: Dictionary) -> void:
 	for i in 3:
 		var x := 55.0 + i * 125.0
 		var color: Color = MARK_COLORS[i + 1]
-		Art.rr(ci, x, 25, 75, 78, 15, color.lightened(0.33) if state.last == i else color)
-		Art.txt(ci, TownPlay.NOTES[i], x + 37, 66, 15, Art.DARK)
+		var shade := color.lightened(0.33) if state.last == i else color
+		var y := 6 if state.last == i else 0
+		Art.ell(ci, x + 37, 101, 42, 8, Color("#c3d8dc"))
+		if i == 0:
+			Art.rr(ci, x, 45 + y, 76, 50, 10, shade)
+			for j in 3:
+				Art.line(ci, x + 5 + j * 22, 54 + y, x + 16 + j * 22, 86 + y, Color.WHITE, 3)
+				Art.line(ci, x + 16 + j * 22, 86 + y, x + 27 + j * 22, 54 + y, Color.WHITE, 3)
+			Art.ell(ci, x + 38, 45 + y, 40, 13, Art.DARK)
+			Art.ell(ci, x + 38, 43 + y, 36, 10, Color("#ffedc5"))
+		else:
+			for h in [44, 81]:
+				Art.rr(ci, x - 7, h, 88, 8, 4, Color("#a66c52"))
+			for k in 3:
+				Art.rr(ci, x + k * 26, 23 + k * 5 + y, 22, 80 - k * 10, 7, shade.darkened(0.09 * k))
+				for h in [46, 82]:
+					Art.circ(ci, x + k * 26 + 11, h + y, 3, Art.DARK)
+		Art.txt(ci, TownPlay.NOTES[i], x + 37, 120, 14, Art.DARK)
 	for i in list.size():
 		Art.circ(ci, 43 + i * 30, 140, 9, MARK_COLORS[list[i] + 1])

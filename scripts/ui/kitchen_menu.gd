@@ -5,9 +5,16 @@ const Room = preload("res://scripts/world/kitchen_room.gd")
 
 
 static func open(ui) -> void:
-	var body = ui.open("🍳 Home kitchen", true, Vector2.ZERO, "kitchen")
+	var from_hall: bool = ui._screen == "room_kitchen"
 	var room = Room.new()
-	body.add_child(room)
+	var floor_scene := preload("res://scripts/ui/play_floor.gd").new()
+	floor_scene.mount(ui, "Home kitchen", "kitchen", room, Vector2(680, 326), "Drag ingredients to the counter, pan or plate.", false)
+	if from_hall:
+		floor_scene.footer.add_child(ui.mk_btn("Done", Color.WHITE, func():
+			preload("res://scripts/ui/home_rooms.gd").open(ui, "kitchen"), 17))
+	else:
+		floor_scene.footer.add_child(ui.mk_btn("✖", ui.RED, ui.close, 18, Vector2(54, 52)))
+	var body = floor_scene.actions
 	var actions = ui.hbox(8)
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(actions)

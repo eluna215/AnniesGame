@@ -9,8 +9,8 @@ func run(_arg: String) -> void:
 	legacy.erase("town_play")
 	legacy.cityLevel = 3
 	var dance := G.place("dance")
-	var daycare := G.place("daycare")
-	var added_width: float = daycare.x + daycare.w * 0.5 - (dance.x + dance.w * 0.5)
+	var last := G.place("mansion")
+	var added_width: float = last.x + last.w * 0.5 - (dance.x + dance.w * 0.5)
 	var farm := G.place("farm")
 	legacy.portable_prop = {"scene": "city", "carrier": -1, "x": farm.x - added_width}
 	var file := FileAccess.open(G.save_path, FileAccess.WRITE)
@@ -18,6 +18,11 @@ func run(_arg: String) -> void:
 	file.close()
 	G.load_game()
 	_check("an older save keeps a street prop by the same venue after Downtown expands", G.save.portable_prop.x == farm.x)
+	var before_lots := G.save.duplicate(true)
+	before_lots.erase("town_lots")
+	before_lots.portable_prop.x -= last.x + last.w * 0.5 - (G.place("daycare").x + G.place("daycare").w * 0.5)
+	_check("existing Downtown saves move dropped toys once when the new lots arrive",
+		G.use_save(before_lots) and G.save.portable_prop.x == farm.x and G.use_save(G.save) and G.save.portable_prop.x == farm.x)
 	G.no_save = false
 	main.ui.close()
 	main.go("city")
@@ -36,6 +41,12 @@ func run(_arg: String) -> void:
 
 
 func _shops() -> void:
+	await _click("More")
+	await _click("High Scores")
+	_check("More reaches school scores", main.ui._screen == "scores_school")
+	await _click("Back")
+	_check("scores return to the shortcuts", main.ui._screen == "more" and _find_btn(main.ui.modal, "How to play") != null)
+	main.ui.close()
 	main.ui.map_screen()
 	await _wait(0.12)
 	var mapped := true
@@ -56,13 +67,15 @@ func _shops() -> void:
 	G.save.play_mode = previous_mode
 	main.ui.map_screen()
 	await _wait(0.15)
+	await _click("Bakery row")
+	_check("the Bakery shortcut highlights its map location", main.ui._map_focus == "bakery")
 	await _click("Walk here")
 	await _click("Bakery")
 	await _wait(0.55)
 	_check("Walk here gives the outside option", not G.modal and main.scene == "city" and absf(main.city.px - G.place("bakery").x) < 5.0)
 	main.ui.map_screen()
 	await _wait(0.15)
-	await _click("Bakery")
+	await _click("Back to Bakery")
 	await _wait(0.65)
 	var bakery: Dictionary = G.place("bakery")
 	_check("new town interiors appear on the map and Bakery travel moves to its door", mapped and absf(main.city.px - bakery.x) < 5.0)
@@ -87,11 +100,33 @@ func _shops() -> void:
 	await _click("Vanilla frosting")
 	await _click("Add berries")
 	await _click("Undo")
-	await _click("Add stars")
+	var board := main.ui.modal.find_child("CakeBoard", true, false) as Control
+	if board == null:
+		_check("decorating counter opens", false)
+		return
+	var origin := board.get_global_transform_with_canvas()
+	await _click_at(origin * Vector2(45, 70))
+	await _click_at(origin * Vector2(210, 68))
+	await _click_at(origin * Vector2(376, 120))
+	await _click_at(origin * Vector2(162, 68))
 	await _click("Put in display")
+	G.save.portable_prop.carrier = G.save.active
+	await _click("Take to Mimi")
+	_check("full hands never overwrite a toy or create a cake", G.portable_item("cake").is_empty() and _has_label("Put down your toy"))
+	G.save.portable_prop.carrier = -1
 	await _click("Take to Mimi")
 	G.load_game()
 	_check("a carried cake keeps its flavor and the chosen topping after reload", G.carried_prop(G.save.active) == "cake" and G.portable_item("cake").get("toppings") == ["Stars"])
+	_check("custom cream and a star keep the chosen coordinates", G.portable_item("cake").get("marks", []) == [["Cream", 0, 0], ["Stars", -24, 0]])
+	var saved_cake_game := G.save.duplicate(true)
+	var dropped := G.toggle_portable_prop("home", 220, 1, Vector2(20, 800), "cake")
+	G.save.homes.cottage = true
+	G.select_home("cottage")
+	G.save.active = 1
+	await _open_place("bakery", 0.35)
+	await _click("Pick up earlier cake")
+	_check("another character can recover a dropped cake from another house", dropped and G.carried_prop(1) == "cake" and G.portable_item("cake").get("marks") == saved_cake_game.extra_props.cake.get("marks"))
+	G.use_save(saved_cake_game)
 	var held: Dictionary = G.portable_item("cake").duplicate(true)
 	await _open_place("bakery")
 	await _click("Berry frosting")
@@ -101,22 +136,30 @@ func _shops() -> void:
 	_check("another cake cannot replace the one already being carried", G.portable_item("cake") == held and G.modal)
 	await _open_place("house1", 0.65)
 	await _click("Give cake")
+	await _wait(1.4)
+	_check("Mimi shares the slice and Snowball comes closer", main.home._share_time >= 1.0 and absf(main.home.pet_x - main.home.px) < 125)
 	G.load_game()
+	_check("Mimi keeps the original decorations", G.save.mimi_cake.get("marks", []) == held.get("marks", []))
 	_check("Mimi keeps one recipe and returns the player's hands free", G.portable_item("cake").is_empty() and G.save.mimi_cake.get("frosting") == "Vanilla" and G.save.mimi_cake.get("toppings") == ["Stars"])
 	main.ui.scrapbook()
 	await _wait(0.2)
 	await _click("Mimi’s cake")
 	_check("the scrapbook keeps Mimi's thank you note", _has_label("Thank you for the vanilla cake"))
 	await _open_place("grocery")
-	await _click("Take cart")
-	await _click("Add apple")
-	await _click("Push cart")
-	await _click("Add milk")
-	await _click("Go to checkout")
-	await _click("Weigh produce")
+	var aisle = main.ui.modal.find_child("GroceryAisle", true, false)
+	if not aisle:
+		_check("Grocery enters the aisle", false)
+		return
+	var market: Transform2D = aisle.get_global_transform_with_canvas()
+	await _drag_in_market(market, Vector2(67, 140), Vector2(234, 330))
+	await _drag_in_market(market, Vector2(234, 340), Vector2(412, 340))
+	await _wait(0.29)
+	_check("dragging the cart keeps the apple", aisle.get_parent().cart == 412 and aisle.get_parent().items == [0])
+	await _click_at(market * Vector2(263, 148))
+	await _click_at(market * Vector2(685, 170))
 	var weighed := _has_label("180 g of produce")
-	await _click("Scan items")
-	await _click("Bag groceries")
+	await _click_at(market * Vector2(785, 170))
+	await _click_at(market * Vector2(890, 170))
 	_check("grocery cart carries items across aisles and checks out with a scale, scanner, and bag", weighed and _has_label("Groceries packed!"))
 	var current: Dictionary = G.me().duplicate(true)
 	await _open_place("salon")
@@ -138,7 +181,7 @@ func _park_and_farm() -> void:
 	await _open_place("park")
 	var old_park := _find_btn(main.ui.modal, "Scavenger hunt") != null
 	await _click("Playground")
-	await _click("Swing")
+	await _click_at(main.ui.modal.find_child("Activity", true, false).get_global_transform_with_canvas() * Vector2(93, 101))
 	var played := _has_label("on the swings")
 	await _click("Slide")
 	played = played and _has_label("Down the slide")
@@ -176,13 +219,13 @@ func _studio_and_daycare() -> void:
 		for pressed in [true, false]:
 			var tap := InputEventScreenTouch.new()
 			tap.pressed = pressed
-			tap.position = board.get_global_rect().position + Vector2(114, 50)
+			tap.position = board.get_global_transform_with_canvas() * Vector2(114, 50)
 			get_viewport().push_input(tap, true)
 			await get_tree().process_frame
 	_check("a touch tap places a stamp directly on the collage board", G.save.town_play.collage[0] == 3)
 	await _click("Music studio")
 	await _click("Record")
-	await _click("Drum")
+	await _click_at(main.ui.modal.find_child("Activity", true, false).get_global_transform_with_canvas() * Vector2(92, 66))
 	await _click("High note")
 	await _click("Finish recording")
 	await _click("Play loop")
@@ -232,7 +275,7 @@ func _studio_and_daycare() -> void:
 	get_viewport().push_input(start, true)
 	var drag := InputEventScreenDrag.new()
 	drag.index = 1
-	drag.position = start.position - Vector2(20, 55)
+	drag.position = room.get_global_transform_with_canvas() * Vector2(656, 229)
 	get_viewport().push_input(drag, true)
 	var end: InputEventScreenTouch = start.duplicate()
 	end.pressed = false
@@ -244,12 +287,12 @@ func _studio_and_daycare() -> void:
 	G.load_game()
 	await _open_place("daycare")
 	room = main.ui.modal.find_child("DaycarePlayroom", true, false)
-	_check("blocks and toys keep their positions after reloading", room != null and room.positions[0].x == 226 and room.positions[7].x == 656)
+	_check("blocks and toys keep their positions after reloading", room != null and is_equal_approx(room.positions[0].x, 226) and is_equal_approx(room.positions[7].x, 656))
 	await _wait(0.2)
 	await _click("Tidy up")
 	_check("tidying clears the saved layout and puts toys back", G.save.town_play.daycare.is_empty() and room.positions[0].x == 170)
 	await _click("Undo tidy")
-	_check("undo tidy restores the saved tower and toy positions", room.positions[0].x == 226 and room.positions[7].x == 656 and G.save.town_play.daycare.size() == 8)
+	_check("undo tidy restores the saved tower and toy positions", is_equal_approx(room.positions[0].x, 226) and is_equal_approx(room.positions[7].x, 656) and G.save.town_play.daycare.size() == 8)
 
 
 func _neighbors() -> void:
@@ -267,6 +310,19 @@ func _neighbors() -> void:
 		await _click("Give %s" % searches[place][1])
 		await _click("Back to visit")
 		_check("the %s story returns to its neighbor visit" % place, main.scene == "home" and not G.modal and main.home.place_id == place)
+
+
+func _drag_in_market(transform: Transform2D, start: Vector2, end: Vector2) -> void:
+	var press := InputEventScreenTouch.new()
+	press.position = transform * start
+	press.pressed = true
+	var drag := InputEventScreenDrag.new()
+	drag.position = transform * end
+	var release := InputEventScreenTouch.new()
+	release.position = drag.position
+	for event in [press, drag, release]:
+		get_viewport().push_input(event, true)
+		await get_tree().process_frame
 
 
 func _open_place(id: String, delay := 0.1) -> void:

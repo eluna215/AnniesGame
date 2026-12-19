@@ -46,7 +46,7 @@ var clock_btn: Button
 var sound_btn: Button
 var needs_pic: Control
 var goals_btn: Button
-var friends_btn: Button
+var more_btn: Button
 var _friends_online := false
 var code_edit: LineEdit
 var prof_new := true    # profile screen: making a new profile, or opening an old one
@@ -307,8 +307,9 @@ func _build_hud() -> void:
 	goals_btn.add_child(goal_icon)
 	top.add_child(goals_btn)
 	top.add_child(mk_btn("🗺️ Map", YELLOW, map_screen, 20, Vector2(104, 46)))
-	friends_btn = mk_btn("👫", Color.WHITE, friends_screen, 20, Vector2(48, 46))
-	top.add_child(friends_btn)
+	more_btn = mk_btn("More", Color.WHITE, _more_menu, 18, Vector2(76, 46))
+	more_btn.tooltip_text = "Help, friends and scores"
+	top.add_child(more_btn)
 	Prof.changed.connect(_prof_changed)
 	Party.changed.connect(_party_changed)
 	Net.changed.connect(func():
@@ -318,7 +319,6 @@ func _build_hud() -> void:
 	var character_btn = mk_btn("👤", Color.WHITE, main.character_menu, 20, Vector2(48, 46))
 	character_btn.tooltip_text = "Character tray"
 	top.add_child(character_btn)
-	top.add_child(mk_btn("❓", Color.WHITE, help, 20, Vector2(48, 46)))
 	sound_btn = mk_btn("🔊", Color.WHITE, _toggle_sound, 20, Vector2(48, 46))
 	top.add_child(sound_btn)
 	for control in top.get_children():
@@ -468,7 +468,12 @@ const MAP_ROW := 100.0
 var _walk_map := false
 var _map_focus := ""
 var _map_scroll: ScrollContainer
-var _recent_place := ""
+var _recent_places: Array[String] = []
+const DOWNTOWN_SECTIONS := [
+	["School row", "school", Color("#bee9ae")],
+	["Mall row", "mall", Color("#bdebe3")],
+	["Bakery row", "bakery", Color("#ffdfcc")],
+]
 
 
 func _map_columns() -> int:
@@ -491,40 +496,25 @@ func _map_spots() -> Dictionary:
 func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 	var colors := ["#bee9ae", "#dce9ff", "#ffe5a8", "#a5d8b2", "#ded2fc"]
 	var width := MAP_W / _map_columns()
+	var section := 0
 	for b in G.places:
+		if b.id == "cafe":
+			section = 1
+		elif b.id == "dance":
+			section = 2
 		var p: Vector2 = spots[b.id]
 		var locked := G.place_locked(b)
 		var tint := Color("#e2e7ea") if locked else Color(colors[b.lvl - 1])
+		if b.lvl == 1:
+			tint = DOWNTOWN_SECTIONS[section][2]
 		Art.rr(ci, p.x - width * 0.5 + 3, p.y - 40, width - 6, 94, 16, tint)
 		if b.id == _map_focus:
 			ci.draw_rect(Rect2(p.x - width * 0.5 + 5, p.y - 38, width - 10, 90), Color("#00816d"), false, 4)
-		var col = Color(b.color)
-		if locked:
-			# Leave headroom for the district sign and keep each landmark recognizable.
-			var scale_factor := 0.66
-			var offset := p * (1.0 - scale_factor) + Vector2(0, 6)
-			ci.draw_set_transform(offset, 0, Vector2.ONE * scale_factor)
-			col = Color("#adb1b5")
 		if b.id == here and not locked:
 			Art.circ(ci, p.x, p.y - 4, 36, Color("#ffd93d"))
 			Art.circ(ci, p.x, p.y - 4, 32, Color("#fff6cf"))
-		if b.roof == "none":
-			Art.ell(ci, p.x, p.y + 6, 30, 16, col.lightened(0.15))
-		else:
-			Art.rr(ci, p.x - 23, p.y - 14, 46, 32, 6, col)
-			var rc = col.darkened(0.28)
-			if b.roof == "tri":
-				Art.polyf(ci, [p.x - 29, p.y - 12, p.x, p.y - 36, p.x + 29, p.y - 12], rc)
-			elif b.roof == "awning":
-				for k in 4:
-					Art.rr(ci, p.x - 26 + k * 13.0, p.y - 20, 13.5, 10, 2, rc if k % 2 == 0 else Color.WHITE)
-			else:
-				Art.rr(ci, p.x - 27, p.y - 22, 54, 10, 4, rc)
-			Art.rr(ci, p.x - 6, p.y + 4, 12, 14, 4, col.darkened(0.4))
-		if not locked:
-			_map_landmark(ci, p, b)
+		Art.miniature(ci, b, p + Vector2(0, 20), Vector2(width - 14, 57))
 		if locked:
-			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 			var lock_y := p.y + 5.0
 			Art.rr(ci, p.x - 4, lock_y - 9, 8, 11, 3, Color("#555b65"))
 			Art.rr(ci, p.x - 2, lock_y - 7, 4, 5, 1, Color("#dfe1e3"))
@@ -537,38 +527,9 @@ func _draw_map(ci: CanvasItem, spots: Dictionary, here: String) -> void:
 		Art.txt(ci, nm, p.x, p.y + 37, size, INK)
 		if b.has("property") and G.owns_home(b.property):
 			Art.star(ci, p.x + 37, p.y - 17, 9, Color("#286954"))
-
-
-func _map_landmark(ci: CanvasItem, p: Vector2, place: Dictionary) -> void:
-	var x := p.x
-	var y := p.y
-	if place.roof != "none":
-		for side in [-1, 1]:
-			Art.rr(ci, x + 15 * side - 4, y + 2, 8, 9, 2, Color("#fff0bd"))
-	match place.id:
-		"school":
-			Art.rr(ci, x - 10, y - 30, 20, 24, 3, Color("#fff2d8"))
-			Art.polyf(ci, [x - 13, y - 27, x, y - 38, x + 13, y - 27], Color("#994757"))
-			Art.circ(ci, x, y - 18, 6, Color("#e9a12a"))
-			Art.rr(ci, x - 8, y - 15, 16, 3, 1, Color("#cd8030"))
-			Art.circ(ci, x, y - 10, 2, Color("#80413a"))
-		"library":
-			for side in [-1, 1]:
-				var edge: float = x + side * 23
-				Art.polyf(ci, [x, y - 9, edge, y - 16, edge, y - 3, x, y + 3], Color("#fff0d6"))
-				Art.line(ci, x, y + 3, edge, y - 3, Color("#655480"), 3)
-		"bakery":
-			for k in 5:
-				Art.circ(ci, x - 20 + k * 10, y - 12, 5, Color("#fff2e1"))
-			Art.ell(ci, x, y - 21, 23, 4, Color("#fff2e1"))
-			for offset in [-12, 0, 12]:
-				Art.circ(ci, x + offset, y - 26, 4, Color("#c94867"))
-		_:
-			if place.roof == "none":
-				Art.txt(ci, place.icon, x, y + 2, 24, Color.WHITE)
-			else:
-				Art.circ(ci, x, y - 8, 12, Color("#fffdf1"))
-				Art.txt(ci, place.icon, x, y - 8, 18, Color.WHITE)
+		elif b.has("property"):
+			Art.rr(ci, p.x - width * 0.5 + 6, p.y - 38, 54, 19, 7, Color("#ffe182"))
+			Art.txt(ci, "For sale", p.x - width * 0.5 + 33, p.y - 28, 12, INK)
 
 
 func map_screen(focus := "", walk := false) -> void:
@@ -577,10 +538,16 @@ func map_screen(focus := "", walk := false) -> void:
 	_walk_map = walk
 	_map_focus = focus
 	var remaining := _unfound_door_clues().size()
-	var clues: Button
+	var shortcuts := hbox(8)
+	for id in _recent_places:
+		var recent := G.place(id)
+		if recent.is_empty() or G.place_locked(recent):
+			continue
+		var shortcut := mk_btn("Back to " + recent.get("map_name", recent.name), Color.WHITE, _map_tap.bind(recent), 16)
+		shortcuts.add_child(shortcut)
 	if remaining > 0:
-		clues = mk_btn("Door clues  %d" % remaining, YELLOW, _map_door_clues, 17)
-	var v = open("Walk to a place" if walk else "🗺️ Town Map", true, Vector2.ZERO, "map", clues)
+		shortcuts.add_child(mk_btn("Door clues  %d" % remaining, YELLOW, _map_door_clues, 17))
+	var v = open("Walk to a place" if walk else "🗺️ Town Map", true, Vector2.ZERO, "map", shortcuts)
 	var here = _here_id()
 	var spots = _map_spots()
 	var scroll := ScrollContainer.new()
@@ -640,6 +607,12 @@ func map_screen(focus := "", walk := false) -> void:
 			Snd.sfx("tap")
 			_map_tap(b))
 		holder.add_child(mb)
+	var landmarks := hbox(8)
+	landmarks.position = Vector2(165, 0)
+	holder.add_child(landmarks)
+	for section in DOWNTOWN_SECTIONS:
+		var target: String = section[1]
+		landmarks.add_child(mk_btn(section[0], section[2], func(): map_screen(target, walk), 16, Vector2(150, 44)))
 	if initial > 0:
 		_restore_scroll(scroll, initial)
 	var links = hbox(7)
@@ -656,9 +629,6 @@ func map_screen(focus := "", walk := false) -> void:
 	links.add_child(mk_btn("My Homes", YELLOW, my_homes, 16))
 	links.add_child(mk_btn("Weather play", Color.WHITE, func(): load("res://scripts/ui/discovery_play.gd").weather(self), 16))
 	links.add_child(mk_btn("Outings", BLUE, func(): load("res://scripts/ui/adventures.gd").index(self), 16))
-	if _recent_place != "" and not G.place_locked(G.place(_recent_place)):
-		var recent = G.place(_recent_place)
-		links.add_child(mk_btn("Recent", Color.WHITE, func(): map_screen(recent.id, walk), 16))
 
 
 # A postcard tour in Relaxed play uses the actual street art without moving
@@ -743,11 +713,22 @@ func _map_tap(b: Dictionary) -> void:
 		_map_scroll.scroll_vertical = int(_map_spots()[G.places.filter(func(p): return p.lvl == G.save.cityLevel + 1)[0].id].y - 88)
 		return
 	close()
-	_recent_place = b.id
+	_recent_places.erase(b.id)
+	_recent_places.push_front(b.id)
+	if _recent_places.size() > 2:
+		_recent_places.pop_back()
 	main.travel(b, not _walk_map)
 
 
 # ================================================= help, needs and goals
+
+func _more_menu() -> void:
+	var v = open("More", true, Vector2.ZERO, "more")
+	v.add_child(mk_btn("How to play", BLUE, help, 21, Vector2(300, 58)))
+	v.add_child(mk_btn("High Scores", YELLOW, high_scores.bind("school", _more_menu), 21, Vector2(300, 58)))
+	if G.online_allowed():
+		v.add_child(mk_btn("Friends", GREEN, friends_screen, 21, Vector2(300, 58)))
+
 
 func help() -> void:
 	var v = open("👋 How to play", true, Vector2(640, 392), "help")
@@ -960,7 +941,7 @@ func friends_screen() -> void:
 		gh.add_child(mk_btn("Save", Color.WHITE, func(): Net.set_server(se.text), 15, Vector2(70, 36)))
 		return
 	if Net.hosting:
-		v.add_child(mk_lbl("Your %s code. Friends tap 👫 and type it in:" % ("online" if Net.mode == "net" else "Wi-Fi"), 18, Color("#8a8aa0")))
+		v.add_child(mk_lbl("Your %s code. Choose More, then Friends to enter it." % ("online" if Net.mode == "net" else "Wi-Fi"), 18, Color("#8a8aa0")))
 		var cut = 3 if Net.mode == "net" else Net.code.length() - 2
 		var cl = mk_lbl(Net.code.substr(0, cut) + " " + Net.code.substr(cut), 54, BLUE)
 		v.add_child(cl)
@@ -1071,11 +1052,10 @@ func refresh() -> void:
 	var left = G.goals_left()
 	goals_btn.text = "    %s  ›" % left
 	goals_btn.accessibility_name = "Daily Goals. %d remaining." % left
-	friends_btn.text = "👫 %d" % (Net.friends.size() + 1) if Net.online else "👫"
-	friends_btn.visible = G.online_allowed()
+	more_btn.text = "More · %d" % (Net.friends.size() + 1) if Net.online else "More"
 	if _friends_online != Net.online:
 		_friends_online = Net.online
-		_style_btn(friends_btn, GREEN if _friends_online else Color.WHITE)
+		_style_btn(more_btn, GREEN if _friends_online else Color.WHITE)
 
 
 ## list = [[label, callable], ...]. The key stops it rebuilding every frame.
@@ -1154,7 +1134,30 @@ func fade(cb: Callable) -> void:
 # ============================================================ menu frame
 
 ## Opens a menu panel and returns the box to put things in.
-func open(title: String, closable := true, scroll := Vector2.ZERO, key := "", header_action: Button = null) -> VBoxContainer:
+## The street remains paused underneath. The location owns input, sound and
+## transitions until it is replaced or the player walks back outside.
+func enter_location(key: String, room: Control, notice: Label) -> void:
+	var arriving := key != _screen
+	for child in modal.get_children():
+		child.hide()
+		child.queue_free()
+	for toast in toasts.get_children():
+		if toast.visible and toast.has_meta("ambient"):
+			_hint = toast.get_meta("ambient")
+		toast.hide()
+	_screen = key
+	_scroll = null
+	_notice = notice
+	G.modal = true
+	G.move = 0
+	modal.show()
+	_update_mall_hint()
+	modal.add_child(room)
+	room.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Snd.location(room, key, arriving)
+
+
+func open(title: String, closable := true, scroll := Vector2.ZERO, key := "", header_action: Control = null) -> VBoxContainer:
 	var keep := 0
 	var was_open := modal.visible
 	var same_screen := key != "" and key == _screen and was_open
@@ -1267,7 +1270,7 @@ func confirm(text: String, yes: String, cb: Callable, cancel := Callable()) -> v
 # ================================================================= title
 
 func title_screen() -> void:
-	_recent_place = ""
+	_recent_places.clear()
 	_hint = ""
 	var v = open("", false, Vector2.ZERO, "title")
 	var bloom := mk_pic(Vector2(104, 82), _draw_title_flower)
@@ -1305,11 +1308,68 @@ func title_screen() -> void:
 
 
 func mall_tutorial_choice(play_tutorial: Callable, skip_tutorial: Callable) -> void:
-	var v = open("Play the mall tutorial?", false, Vector2.ZERO, "tutorial_choice")
+	var v = open("Welcome to Bloomville!", false, Vector2.ZERO, "tutorial_choice")
+	var play := {"time": 0.0, "busy": false, "right": false}
+	var welcome := mk_pic(Vector2(410, 154), func(ci): _draw_welcome(ci, play))
+	welcome.mouse_filter = Control.MOUSE_FILTER_STOP
+	welcome.name = "WelcomeBall"
+	v.add_child(welcome)
+	welcome.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			_nudge_ball(welcome, play)
+			welcome.accept_event())
+	if not reduced_motion():
+		welcome.create_tween().tween_callback(_nudge_ball.bind(welcome, play, true)).set_delay(0.42)
+	v.add_child(mk_lbl("Meet Snowball! Tap to roll the ball.", 18))
 	var row := hbox(10)
 	v.add_child(row)
 	row.add_child(mk_btn("Play tutorial", GREEN, play_tutorial, 22, Vector2(182, 58)))
 	row.add_child(mk_btn("Skip to town", Color.WHITE, skip_tutorial, 22, Vector2(182, 58)))
+
+
+func _nudge_ball(pic: Control, play: Dictionary, intro := false) -> void:
+	if play.busy or (intro and play.right):
+		return
+	if not intro:
+		Snd.sfx("pop")
+	if reduced_motion():
+		play.right = not play.right
+		pic.queue_redraw()
+		return
+	play.busy = true
+	var motion := pic.create_tween()
+	motion.tween_method(func(t: float):
+		play.time = t
+		pic.queue_redraw(), 0.0, 1.0, 1.15)
+	motion.tween_callback(func():
+		play.right = not play.right
+		play.busy = false
+		play.time = 0.0
+		pic.queue_redraw())
+
+
+func _draw_welcome(ci: CanvasItem, play: Dictionary) -> void:
+	Art.rr(ci, 0, 0, 410, 154, 22, Color("#c5edff"))
+	Art.rr(ci, 0, 102, 410, 52, 20, Color("#b4e9a1"))
+	Art.tree(ci, 62, 110, 0.46)
+	Art.tree(ci, 344, 110, 0.53)
+	Art.rr(ci, 158, 45, 94, 64, 6, Color("#ffcd82"))
+	Art.polyf(ci, [145, 51, 205, 10, 265, 51], Color("#bd617a"))
+	Art.rr(ci, 191, 67, 28, 42, 6, Color("#97596b"))
+	for x in [167, 224]:
+		Art.rr(ci, x, 63, 18, 21, 4, Color.WHITE)
+		Art.rr(ci, x + 3, 66, 12, 15, 2, Color("#87cede"))
+	var t: float = play.time
+	var roll := smoothstep(0.14, 0.85, t)
+	var chase := smoothstep(0.24, 1.0, t)
+	var direction := -1.0 if play.right else 1.0
+	var ball_x := 205.0 + direction * lerpf(-85.0, 85.0, roll)
+	var cat_x := 205.0 + direction * (lerpf(-125.0, 125.0, chase) + 7.0 * sin(PI * minf(1.0, t / 0.25)))
+	var bounce := absf(sin(roll * PI * 3.0)) * (1.0 - roll) * 23.0
+	Art.ell(ci, ball_x, 137, 16, 4, Color(0.15, 0.3, 0.22, 0.18))
+	Art.circ(ci, ball_x, 122 - bounce, 16, Color("#ea5b7f"))
+	Art.star(ci, ball_x, 122 - bounce, 8, Color("#ffec92"))
+	Art.draw_pet(ci, G.NEIGHBORS.mimi.pet, Art.xf(cat_x, 135, 0.8, direction if chase < 0.86 else -direction), {"walk": chase * TAU * 3.0})
 
 
 func _draw_title_flower(ci: CanvasItem) -> void:
@@ -1590,7 +1650,7 @@ func _cr_finish() -> void:
 # ================================================================ places
 
 func place_menu(b: Dictionary) -> void:
-	var v = open("%s %s" % [b.icon, b.name])
+	var v = preload("res://scripts/ui/venue.gd").new().build(self, b, b.name, "venue_" + b.id, G.me())
 	if b.id == "dance" and not G.is_night():
 		v.add_child(mk_lbl("The Dance Floor opens at 8 PM.\nCome back at night for the party! 🌙", 20, INK, 420.0))
 		return
@@ -1815,7 +1875,7 @@ func music_class() -> void:
 			_music_song.bind(id), 20, Vector2(460, 54)))
 
 
-func _music_song(id: String) -> void:
+func _music_song(id: String, easy_override = null) -> void:
 	var song = Games.make(id)
 	var v := open(song.title, true, Vector2.ZERO, "piano_song")
 	v.add_child(mk_lbl(song.how, 18, INK, 460.0))
@@ -1825,7 +1885,7 @@ func _music_song(id: String) -> void:
 	var easy := mk_btn("Easy mode · Wait for the right key", Color.WHITE, Callable(), 18, Vector2(0, 46))
 	easy.toggle_mode = true
 	easy.toggled.connect(func(on: bool): _style_btn(easy, GREEN if on else Color.WHITE))
-	easy.button_pressed = G.save.get("piano_wait", true) == true
+	easy.button_pressed = G.save.get("piano_wait", true) == true if easy_override == null else easy_override
 	v.add_child(easy)
 	var phrase := hbox(8)
 	v.add_child(phrase)
@@ -1851,7 +1911,10 @@ func _music_song(id: String) -> void:
 	next.pressed.connect(func():
 		var start := 0 if part.start < 0 or part.start + 4 >= song.melody.size() else int(part.start) + 4
 		set_section.call(start))
-	phrase.visible = not listen.disabled
+	phrase.add_child(mk_btn("Practice", YELLOW, func():
+		preview.stop()
+		var practice = preload("res://scripts/ui/piano_practice.gd").new()
+		practice.setup(self, id, song, maxi(0, part.start), easy.button_pressed), 17))
 	preview.finished.connect(func(): listen.text = "Listen")
 	listen.pressed.connect(func():
 		if preview.playing:
@@ -1862,19 +1925,23 @@ func _music_song(id: String) -> void:
 			Snd.play_piano_preview(preview, notes, song.beat)
 			if preview.playing:
 				listen.text = "Stop preview")
-	row.add_child(mk_btn("Play this song", GREEN, func():
-		G.save["piano_wait"] = easy.button_pressed
-		G.save_game()
-		main.start_game(id + G.PIANO_EASY_SUFFIX if easy.button_pressed else id), 22, Vector2(200, 56)))
+	row.add_child(mk_btn("Play this song", GREEN, func(): _play_song(id, easy.button_pressed), 22, Vector2(200, 56)))
 	if listen.disabled:
 		v.add_child(mk_lbl("Turn on instruments and audio to listen.", 16))
 	v.add_child(mk_btn("Back to songs", Color.WHITE, music_class))
 
 
+func _play_song(id: String, easy: bool) -> void:
+	G.save["piano_wait"] = easy
+	G.save_game()
+	main.start_game(id + G.PIANO_EASY_SUFFIX if easy else id)
+
+
 # ------------------------------------------------- art class and the scrapbook
 
 func art_menu() -> void:
-	var v = open("🎨 Art Class")
+	var back := mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17)
+	var v = open("🎨 Art Class", true, Vector2.ZERO, "art_class", back)
 	v.add_child(mk_lbl("What would you like to make today?", 18, Color("#8a8aa0")))
 	var cols = [GREEN, YELLOW, BLUE]
 	for i in G.ART.size():
@@ -1951,7 +2018,7 @@ func scrapbook(i := -1) -> void:
 			var card := open("A note from Mimi")
 			var cake: Dictionary = G.save.mimi_cake.duplicate(true)
 			card.add_child(mk_pic(Vector2(420, 176), func(ci):
-				cake.stage = 0
+				cake.stage = 1
 				preload("res://scripts/ui/town_shops.gd")._draw_bakery(ci, cake)))
 			card.add_child(mk_lbl("Thank you for the %s cake!" % cake.frosting.to_lower(), 21))
 			card.add_child(mk_btn("Scrapbook", BLUE, func(): scrapbook(i))), 17))
@@ -2097,19 +2164,16 @@ func arcade() -> void:
 		var a = G.ARCADE[i]
 		var gid: String = a[1]
 		gg.add_child(mk_btn(a[0] + ("  👫" if a[2] != "" else ""), cols[(i + i / 2) % 4], func(): game_intro(gid), 20, Vector2(250, 54)))
-	v.add_child(mk_lbl("👫 = you can also play it with friends, from the 👫 button", 15, Color("#8a8aa0"), 500.0))
+	v.add_child(mk_lbl("👫 Play these together from More > Friends", 15, Color("#8a8aa0"), 500.0))
 
 
 func game_intro(gid: String) -> void:
 	var g = Games.make(gid)
-	var v = open(g.title)
-	var pic: Control
+	var venue = preload("res://scripts/ui/venue.gd").new()
+	venue.width = 352.0
+	var v = venue.build(self, {"id": "intro", "color": "#cbe6fa"}, g.title, "intro_" + gid, G.in_uniform(gid))
 	if g.pet:
-		pic = mk_pic(Vector2(180, 130), func(ci): Art.draw_pet(ci, G.my_pet(), Art.xf(80, 118, 1.5)))
-	else:
-		pic = mk_pic(Vector2(180, 190), func(ci): Art.draw_char(ci, G.in_uniform(gid), Art.xf(90, 184, 0.9)))
-	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(pic)
+		v.add_child(mk_pic(Vector2(180, 130), func(ci): Art.draw_pet(ci, G.my_pet(), Art.xf(90, 118, 1.5))))
 	v.add_child(mk_lbl(g.how, 18 if g.how.length() > 150 else 20, INK, 470.0))
 	# some games ask how hard they should be
 	if G.LEVELED.has(gid):
@@ -2190,15 +2254,31 @@ func clothes_shop(tab := "") -> void:
 	if tab != "":
 		_shop_tab = tab
 	var slot = _shop_tab
-	var v = open("👕 Clothes Shop", true, Vector2(690, 330), "clothes" + slot)
+	var v = open("👕 Clothes Shop", true, Vector2.ZERO, "clothes" + slot)
 	var me = G.me()
 	var top = hbox(12)
 	v.add_child(top)
 	top.add_child(mk_lbl("Shopping for %s" % me.name, 18))
 	top.add_child(mk_btn("✏️ Change my look", PURPLE, func(): creator(G.save.active, close), 17, Vector2(0, 40)))
 	_tabs(v, [["hat", "🎩 Hats"], ["glasses", "👓 Glasses"], ["top", "👕 Tops"], ["acc", "🎒 Extras"]], slot, clothes_shop)
+	var fitting = hbox(12)
+	v.add_child(fitting)
+	var outfit: Dictionary = me.duplicate()
+	var preview = mk_pic(Vector2(178, 254), func(ci):
+		Art.rr(ci, 0, 0, 178, 254, 24, Color("#cee9ea"))
+		Art.rr(ci, 9, 9, 160, 236, 20, Color("#e9faf7"))
+		Art.ell(ci, 89, 206, 64, 12, Color("#bddbdb"))
+		Art.txt(ci, "Tap a style to try", 89, 229, 16, INK)
+		Art.draw_char(ci, outfit, Art.xf(89, 207, 0.95)))
+	preview.name = "FittingMirror"
+	fitting.add_child(preview)
+	var rack := ScrollContainer.new()
+	rack.custom_minimum_size = Vector2(500, 254)
+	rack.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	fitting.add_child(rack)
+	_scroll = rack
 	var f = flow()
-	v.add_child(f)
+	rack.add_child(f)
 	for id in G.WEAR[slot]:
 		var price: int = G.WEAR[slot][id]
 		if price == 0:
@@ -2209,7 +2289,17 @@ func clothes_shop(tab := "") -> void:
 		if slot == "top" or slot == "acc":
 			pic = mk_pic(Vector2(120, 104), func(ci): Art.draw_char(ci, cc, Art.xf(54, 100, 0.6)))
 		else:
-			pic = mk_pic(Vector2(120, 104), func(ci): Art.draw_char(ci, cc, Art.xf(60, 156, 0.78)))
+			pic = mk_pic(Vector2(120, 104), func(ci): Art.draw_char(ci, cc, Art.xf(60, 150, 0.69)))
+		var try_on := Button.new()
+		try_on.flat = true
+		try_on.name = "Try_" + id
+		try_on.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		try_on.accessibility_name = "Try " + G.wear_name(id)
+		try_on.pressed.connect(func():
+			outfit[slot] = id
+			preview.queue_redraw()
+			Snd.sfx("tap"))
+		pic.add_child(try_on)
 		var b: Button
 		if not G.owns(slot, id):
 			b = mk_btn("🪙 %d" % price, YELLOW, func():
@@ -2272,7 +2362,7 @@ func home_store(tab: String) -> void:
 			f.add_child(card(pic, d.name, [b], 150.0))
 	else:
 		for id in G.HOMES:
-			if (G.home_address(id) != "home") == (tab == "larger_homes"):
+			if (G.place(G.home_address(id)).lvl > 1) == (tab == "larger_homes"):
 				f.add_child(_house_card(id, home_store.bind(tab)))
 
 
@@ -2312,29 +2402,21 @@ func _house_card(id: String, refresh_list: Callable) -> PanelContainer:
 				refresh_list.call(), 16)
 	var size := mk_lbl("%.1fx apartment space" % (d.room / float(G.HOMES.apartment.room)), 15)
 	var district := mk_lbl(_house_district(id), 15)
-	return card(mk_pic(Vector2(190, 130), func(ci): _home_icon(ci, d)), d.name, [district, size, b], 206.0)
+	return card(mk_pic(Vector2(190, 130), func(ci): _home_icon(ci, id)), d.name, [district, size, b], 206.0)
 
 
 func _house_district(id: String) -> String:
 	return G.DISTRICTS[G.place(G.home_address(id)).lvl].name
 
 
-func _home_icon(ci: CanvasItem, d: Dictionary) -> void:
-	var s := minf(0.42, minf(164.0 / float(d.w), (92.0 if d.roof == "tri" else 110.0) / float(d.h)))
-	var w = d.w * s
-	var h = d.h * s
-	var x = 95.0 - w * 0.5
-	var y = 124.0 - h
-	var col = Color(d.color)
-	if d.roof == "tri":
-		Art.polyf(ci, [x - 8, y + 8, 95, y - 30, x + w + 8, y + 8], col.darkened(0.28))
-	Art.rr(ci, x, y, w, h, 8, col)
-	if d.roof == "flat":
-		Art.rr(ci, x - 5, y - 7, w + 10, 13, 5, col.darkened(0.2))
-	var n = max(2, int(w / 36.0))
-	for k in n:
-		Art.rr(ci, x + (k + 0.5) * w / n - 9, y + 14, 18, 20, 4, Color("#9ad8ff"))
-	Art.rr(ci, 95 - 12, 124 - 32, 24, 32, 5, col.darkened(0.38))
+func _home_icon(ci: CanvasItem, id: String) -> void:
+	Art.rr(ci, 0, 0, 190, 128, 14, Color("#bae7f4"))
+	Art.circ(ci, 163, 20, 13, Color("#ffedab"))
+	Art.rr(ci, 0, 97, 190, 32, 10, Color("#96cd91"))
+	for x in [18, 172]:
+		Art.tree(ci, x, 108, 0.33)
+	Art.polyf(ci, [84, 109, 106, 109, 120, 129, 70, 129], Color("#ffe3ba"))
+	Art.miniature(ci, G.place(G.home_address(id)), Vector2(95, 112), Vector2(168, 107))
 
 
 # ============================================================== pet shop

@@ -292,6 +292,9 @@ func _prof_test() -> void:
 		main.ui._prof_key(ch)
 	_check("profile: the keypad types the name and 4 numbers", main.ui.prof_name.text == nm and main.ui.prof_pin.text == "1234")
 	main.ui._prof_go()
+	main.ui.refresh()
+	_check("profile: refreshing the HUD during signup leaves the uploaded progress intact",
+		G.save.has("goals") and Prof._try.get("save", "") == Prof._pack())
 	await _prof_wait()
 	_check("profile: made a new profile (%s)" % nm, Prof.who == nm and main.ui._screen == "title")
 	_check("profile: a new profile shows its confirmed sync time", Prof.sync_status().begins_with("Synced · "))

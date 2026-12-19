@@ -71,17 +71,24 @@ func _check_pet_play(old_pet: Dictionary) -> void:
 func _check_rooms() -> void:
 	await _wait(0.1)
 	var home = main.home
-	await _click_at(home.world.get_global_transform_with_canvas() * home._rooms_button().get_center())
-	await _click("Bedroom")
+	home.px = home.room_w() - 250
+	await _wait(0.1)
+	await _click_at(home.world.get_global_transform_with_canvas() * home._hall_door().get_center())
+	await _wait(1.6)
+	_check("walk through the hall door into the lounge", main.ui._screen == "room_living")
+	await _walk_through(1)
+	await _walk_through(1)
+	_check("walk past the kitchen into the bedroom", main.ui._screen == "room_bedroom")
 	await _click("Lights off")
 	await _click("Close curtains")
 	await _click("Change colors")
-	await _click("Bathroom")
+	await _walk_through(1)
 	await _click("Remove decoration")
 	_check("bedroom and bathroom keep separate furniture settings", G.save.home_play.rooms.bedroom.theme == 1
 		and not G.save.home_play.rooms.bedroom.light and not G.save.home_play.rooms.bedroom.curtains
 		and not G.save.home_play.rooms.bathroom.decor and G.save.home_play.rooms.bathroom.light)
-	await _click("Living room")
+	for i in 3:
+		await _walk_through(-1)
 	await _click("Toss cushion")
 	await _click("Fort and party")
 	await _click("Place cushions")
@@ -92,7 +99,8 @@ func _check_rooms() -> void:
 	_check("players can build a fort and throw a birthday party with a saved character", G.save.home_play.fort_blanket
 		and G.save.home_play.fort_cushions and G.save.home_play.table and not G.save.home_play.candles and G.save.home_play.guests == [1])
 	await _click("Back to rooms")
-	await _click("Backyard")
+	for i in 4:
+		await _walk_through(1)
 	await _click("Ring chime")
 	await _click("1 · Empty")
 	await _click("2 · Empty")
@@ -116,7 +124,6 @@ func _check_portable_props() -> void:
 	G.remember_character_place(1, "home")
 	main.home._open_rooms()
 	await _wait(0.1)
-	await _click("Living room")
 	await _click("Toy shelf")
 	await _click("Put out Picnic basket")
 	await _click("Put out Toy train")
@@ -150,3 +157,11 @@ func _check_portable_props() -> void:
 		and G.portable_item("basket").scene == "city" and G.portable_item("teddy").scene == "home")
 	G.remove_character(0)
 	_check("deleting another character keeps the party invitation with Max", G.save.home_play.guests == [0] and G.me().name == "Max")
+
+func _walk_through(side: int) -> void:
+	var hall := main.ui.modal.find_child("HouseWalk", true, false) as Control
+	if hall == null:
+		_check("house has a walkable floor", false)
+		return
+	await _click_at(hall.get_global_transform_with_canvas() * Vector2(38 if side < 0 else 534, 131))
+	await _wait(1.6)

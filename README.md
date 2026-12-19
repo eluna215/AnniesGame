@@ -10,7 +10,9 @@ A side-scrolling city life game for kids, made with Godot 4.7.
 Controls: tap/click anywhere to walk there, or hold the ◀ ▶ buttons (arrow keys also work).
 Tap a building to walk to it and go in. Tap people to talk. Tap **Map** at the top to travel fast.
 
-At home, tap **Groom pet** to brush or bathe your pet, **Fetch** to throw a ball, or the bowl to feed it. Walk up to the teddy and tap it to carry it between home and the street. The character button lets you move a saved character to either place.
+At home, open **Pet care** to groom your pet or play fetch. Tap the bowl to feed it. Walk up to the teddy and tap it to carry it between home and the street. The character button lets you move a saved character to either place.
+
+Walk right to the **Hall** door or tap its arch. Follow the doorways from the play lounge to the kitchen and tap the fridge to cook. Keep going for bedrooms, a bathroom and the backyard. Use the stairs in larger houses, or tap **Lift** above the stairs in the Hilltop Estate. Tap **Decorate** to move furniture in a room. Each home keeps its own layout and kitchen.
 
 Open **Grown-up settings** from the title screen or Help to choose relaxed play, adjust music and sound effects, reduce motion, or turn off online access for the device.
 
@@ -32,11 +34,15 @@ To build the offline web app on Windows, install Node.js and Godot’s matching 
 - Five districts. Start Downtown, then open Uptown (1,000 coins), Seaside (2,500), Greenwood (3,200) and Hilltop (4,600). The map shows how many coins you still need and takes you to the next ribbon cutting.
 - Four neighbor houses you can visit (Mimi, Otto, Juno, Leo). Say hi once a day for a gift
 - Tap an unlocked place on the Town Map to enter it. Choose **Walk here** first to arrive outside. Look for clues on the street, or use **Peek inside** in Relaxed play for a postcard tour of the next district.
-- Bake a cake, add toppings, put it on display and choose **Take to Mimi**. Visit Mimi’s House and tap **Give cake**. Her thank-you note appears in the scrapbook.
+- After creating a character, tap Snowball’s ball before choosing the tutorial or **Skip to town**. The map has shortcuts to the School, Mall and Bakery areas, plus the two most recent map destinations.
+- Pick a frosting in the Bakery. Tap the piping bag and drag across the cake for cream. Choose a berry or star and tap the cake to place it. Use **Undo** to remove your last stroke or topping, then **Put in display** and **Take to Mimi**. Visit Mimi’s House and tap **Give cake**. Her thank-you note appears in the scrapbook.
 - Make a picture at School, keep it and choose **Hang here** in the scrapbook at home. Each house has its own frame. Taking a picture out of the book clears any frames using that page.
 - At Daycare, stack the purple bridge on blocks and tap the train. **Undo tidy** brings back the previous layout until you move a toy or leave.
-- Music Class offers four-note previews and an Easy mode that waits for the right key. Grown-ups can adjust instruments separately from music and sound effects.
-- Tap the clipboard for Daily Goals, map suggestions and High Scores. Tap **?** for help.
+- In Grocery, drag the cart or tap the floor to move it. Tap or drag food into the basket. Tap the cart to put the last item back. Weigh fruit and vegetables, scan the groceries, then tap the bag. This is pretend shopping and costs no coins.
+- Try a playground swing, drag seeds down to a plot, tap plants to water them, or play the instruments in the Music Studio. Try swiping up for a high five in pet tricks.
+- Tap a picture in the Clothes Shop to see the outfit in the mirror. Buying, wearing or removing an item changes the saved outfit.
+- In Music Class, choose a song and tap **Practice** to copy up to four notes. Pick **Next 4 notes** to practice another phrase. Easy mode waits for the right key in the full song. Grown-ups can adjust instruments separately from music and sound effects.
+- Tap the clipboard for Daily Goals, map suggestions and High Scores. Open **More** for help, scores and Friends when online play is enabled.
 - Library (memory pairs, what comes next, and twelve short books to read), ice cream stand (stack the scoops), farm (pick ripe veggies) and beach (fishing)
 - Seven kinds of pet (hamster, bunny, kitten, puppy, fox, panda, unicorn) with 10 accessories, spots, treats, and pet furniture for the home
 - School asks how hard class should be, then offers Numbers, Letters and Shapes at that level:
@@ -73,13 +79,13 @@ To build the offline web app on Windows, install Node.js and Godot’s matching 
   - Bowling, soccer, air hockey and racing can also be played with friends (see "Games to play together")
 - Needs: the character gets hungry, sleepy and bored. Eat, sleep at home, and play to fix them. A happy character earns a 25% job bonus; a worn-out one walks slowly
 - Night life: a dance floor that lights up after 8 PM with two mini games (copy the moves, or tap in time to falling notes at Easy, Medium or Hard), townsfolk who dance, and friendly ghosts floating behind the rooftops
-- Three kinds of home and a decorate mode
+- Five homes with separate addresses. Downtown has the Apartment, Cottage and Mansion. Find the Garden House in Greenwood and the Estate in Hilltop. Look for **For sale** on the map or a star if you already own the property.
 - The game saves by itself
 - Profiles: a name and a 4-digit secret number that keep a player's game on the family's server PC, so it can be opened from any device
 
 ## Play together
 
-Tap the 👫 button. One player taps **Start a game** and reads out the code; the others type it in and tap **Join**.
+Tap **More**, then **Friends**. One player taps **Start a game** and reads out the code. The others enter it and tap **Join**.
 
 - **Same Wi-Fi game** works with no setup. The code is the host's local address plus two secret letters, so a wrong code is turned away.
 - **Online game** works over the internet through a small server you run yourself (below). It gives a 7-character code.
@@ -89,7 +95,7 @@ Tap the 👫 button. One player taps **Start a game** and reads out the code; th
 
 ### Games to play together
 
-These only appear on the 👫 screen once a friend has joined. One player taps a game, the friends get a "wants to play" prompt, and the game starts for everyone who taps **Play!**
+These only appear under **More > Friends** once a friend has joined. One player taps a game, the friends get a "wants to play" prompt, and the game starts for everyone who taps **Play!**
 
 - **Tic Tac Toe** and **Four in a Row**: two players take turns.
 - **Rock Paper Scissors**: two players, first to win 2 rounds.
@@ -108,8 +114,8 @@ The server is this same game started without a window. On port 24843 it serves t
 1. Double-click `export_web.bat` once (and again whenever the game changes). It builds the browser version into `build/web`. It needs Godot's export templates.
 2. Double-click `start_online_server.bat` and leave its window open. A second, minimized window is the game server itself. (If Godot is not in your Downloads folder, edit the path inside both files.)
 3. The window shows the secure link to your PC. With Tailscale installed and signed in, it is a fixed link ending in `.ts.net` (see "A link that stays the same"). Without Tailscale it falls back to a Cloudflare quick tunnel (`server/cloudflared.exe`, a free download from github.com/cloudflare/cloudflared) and shows a link ending in `trycloudflare.com` that is new on every start.
-4. **iPads and tablets:** open the link in Safari and tap Play. Tap 👫, then **Start an online game** and share the code, or type a friend's code on the keypad and tap **Join**. Nothing else needs setting up.
-5. **The desktop game:** tap 👫 and type an address into **Grown-ups: online server**, then **Save**. On the server PC use `127.0.0.1`; anywhere else paste the link. A blue **Online game** button appears.
+4. **iPads and tablets:** open the link in Safari and tap Play. Tap **More > Friends**, then **Start an online game** and share the code, or type a friend's code on the keypad and tap **Join**. Nothing else needs setting up.
+5. **The desktop game:** tap **More > Friends** and type an address into **Grown-ups: online server**, then **Save**. On the server PC use `127.0.0.1`; anywhere else paste the link. A blue **Online game** button appears.
 
 Good to know:
 

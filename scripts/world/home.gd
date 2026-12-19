@@ -40,6 +40,11 @@ var _pinwheel_tween: Tween
 var _curtain_open := false
 var _curtain_slide := 0.0
 var _bird_hop := 0.0
+var _bird_right := false
+var _share_time := -1.0
+var _share_start := 0.0
+var _share_goal := 0.0
+var _ear_time := 0.0
 var _lamp_on := false
 var _toy_held := false
 var _roll: Tween
@@ -118,7 +123,7 @@ func _ready() -> void:
 func room_w() -> float:
 	if visit != null:
 		return float(visit.room)
-	return float(G.HOMES[G.save.home.type].room)
+	return float(G.HOMES[G.save.home.type].room) + 120.0
 
 
 ## The room being shown: the player's own home, or a neighbor's when visiting.
@@ -138,6 +143,10 @@ func enter(neighbor = null, from_place := "home") -> void:
 	leaving = false
 	face = 1.0
 	host_say_t = 0.0
+	_share_time = -1.0
+	_ear_time = 0.0
+	pet.ear_settle = 0.0
+	_bird_right = false
 	_lamp_on = false
 	for tween in [_curtain_tween, _bird_tween, _chime_tween, _pinwheel_tween]:
 		if tween != null:
@@ -158,7 +167,7 @@ func enter(neighbor = null, from_place := "home") -> void:
 		for it in visit.items:
 			vitems.append({"id": it[0], "x": float(it[1])})
 		host.data = visit.char
-		host.face = -1.0
+		host.pose(0.0, -1.0)
 		host_x = room_w() - 230.0
 		host.position = Vector2(host_x, FY + 30)
 		host.refresh()
@@ -200,7 +209,7 @@ func _actions() -> void:
 		main.ui.set_actions("visit_cake" if _has_delivery() else "visit", actions)
 		return
 	var home_actions := [
-		["🍳 Kitchen", func(): main.open_kitchen()],
+		["Toy shelf", func(): HomeRooms._toys(main.ui)],
 		["🔨 Decorate", func(): set_edit(true)],
 		["📒 Scrapbook", func(): main.ui.scrapbook()],
 		["🛏️ Sleep", func(): main.sleep()],
@@ -258,10 +267,48 @@ func _deliver_cake() -> void:
 		return
 	_actions()
 	room.queue_redraw()
-	host.offer_gift()
-	host_say = "Thank you! I love %s cake!" % cake.frosting.to_lower()
-	host_say_t = 3.5
+	_share_start = host_x
+	_share_goal = px + (154.0 if px < room_w() * 0.5 else -154.0)
+	_share_time = 1.1 if main.ui.reduced_motion() else 0.0
+	host_say = "A slice for you!"
+	host_say_t = 3.2
 	Snd.sfx("good")
+
+
+func _share_slice(dt: float) -> void:
+	var still: bool = main.ui.reduced_motion()
+	var before := _share_time
+	_share_time += dt
+	var approach := 1.0 if still else smoothstep(0.0, 0.95, _share_time)
+	host_x = lerpf(_share_start, _share_goal, approach)
+	host.position.x = host_x
+	host.pose(approach * TAU * 2.0 if approach < 1.0 else 0.0, -1 if px < host_x else 1)
+	if before < 0.84 and _share_time >= 0.84:
+		host.offer_gift()
+		player.receive_gift()
+	if _share_time >= 3.2:
+		_share_time = -1.0
+		heart_t = 0.75
+		pet_target = pet_x
+		pet_wait = 1.0
+
+
+func _draw_slice(ci: CanvasItem) -> void:
+	if _share_time < 0.82:
+		return
+	var side := -1.0 if px < host_x else 1.0
+	var pass_t := 1.0 if main.ui.reduced_motion() else smoothstep(0.85, 1.60, _share_time)
+	var x := lerpf(host_x + side * 42, px - side * 42, pass_t)
+	var y := FY - 51.0 - 28.0 * sin(PI * pass_t)
+	var icing := Color("#fff2d3") if G.save.mimi_cake.frosting == "Vanilla" else Color("#eb76a2")
+	Art.ell(ci, x, y + 12, 28, 6, Color("#e4f7ff"))
+	Art.rr(ci, x - 18, y - 8, 36, 19, 3, Color("#c57b49"))
+	Art.rr(ci, x - 18, y, 36, 4, 1, icing)
+	Art.rr(ci, x - 19, y - 11, 38, 7, 3, icing)
+	if "Stars" in G.save.mimi_cake.toppings:
+		Art.star(ci, x, y - 13, 7, Color("#ffd14c"))
+	else:
+		Art.circ(ci, x, y - 14, 6, Color("#cc3966"))
 
 
 func talk_host() -> void:
@@ -325,7 +372,7 @@ func toggle_item(id: String) -> void:
 			_changed()
 			return
 	var hw = G.FURN[id].w * 0.5
-	items.append({"id": id, "x": clamp(cam + vw * 0.5, 150.0 + hw, room_w() - 20.0 - hw)})
+	items.append({"id": id, "x": clamp(cam + vw * 0.5, 150.0 + hw, room_w() - 140.0 - hw)})
 	_changed()
 
 
@@ -352,7 +399,7 @@ func _process(dt: float) -> void:
 		leaving = false
 	elif target != null and not G.modal:
 		var dx = target - px
-		if abs(dx) < 6.0:
+		if abs(dx) < 6.0 and not (target == rw - 50.0 and px < target):
 			target = null
 			if leaving:
 				leaving = false
@@ -365,6 +412,9 @@ func _process(dt: float) -> void:
 		var step = 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt
 		var destination = target if target != null else px + dir * step
 		px = clampf(move_toward(px, destination, step), 70.0, rw - 50.0)
+		if dir > 0 and px >= rw - 50 and _open_rooms():
+			px = rw - 120
+			return
 		face = dir
 		if previous_x != px and player.jump_height == 0:
 			Snd.footstep(true)
@@ -382,13 +432,26 @@ func _process(dt: float) -> void:
 	player.place_player(Vector2(px, FY + 36), dt)
 	player.pose(walk, face)
 
+	if _share_time >= 0.0 and not G.modal:
+		_share_slice(dt)
+	if _ear_time > 0.0:
+		_ear_time = maxf(0, _ear_time - dt)
+		var phase := 1.0 - _ear_time / 0.28
+		pet.ear_settle = 0.0 if _ear_time == 0.0 else sin(phase * TAU) * 6.0 * (1.0 - phase)
+		pet.refresh()
 	var using_bowl: bool = _can_use_bowl() and (G.save.pet_bowl_full or G.save.pet_water_full)
 	if not using_bowl:
 		pet_meal_t = 0.0
 	if pet.visible:
 		pet.position = Vector2(pet_x, FY + 26)
 		var in_bed := false
-		if fetch.active():
+		if _share_time >= 0.0:
+			var spot := (px + _share_goal) * 0.5
+			if main.ui.reduced_motion():
+				pet_x = spot
+			if _walk_pet_to(spot, dt):
+				pet.pose(0, signf(px - pet_x) if absf(px - pet_x) > 1 else 1.0)
+		elif fetch.active():
 			_update_fetch(dt)
 		elif _pet_is_resting():
 			var bed_x := _pet_bed_x()
@@ -492,7 +555,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and drag != null:
 		var m = world.make_input_local(e).position
 		var hw = G.FURN[drag.id].w * 0.5
-		drag.x = clamp(m.x, 150.0 + hw, room_w() - 20.0 - hw)
+		drag.x = clamp(m.x, 150.0 + hw, room_w() - 140.0 - hw)
 		room.queue_redraw()
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E and visit == null and not edit:
 		_handle_prop()
@@ -516,7 +579,9 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func tap(wx: float, y: float) -> void:
 	var point := Vector2(wx, y)
-	if _rooms_button().has_point(point) and _open_rooms():
+	if visit == null and not edit and not fetch.active() and _hall_door().has_point(point):
+		target = room_w() - 50
+		leaving = false
 		return
 	if fetch.active():
 		if _cancel_fetch_rect().has_point(point):
@@ -576,6 +641,8 @@ func _tap_plaything(point: Vector2) -> bool:
 		return true
 	if CURTAIN_RECT.has_point(point):
 		if _curtain_open and _curtain_slide > 0.85 and point.distance_squared_to(BIRD_POS) <= 30.0 * 30.0:
+			_bird_right = point.x > BIRD_POS.x
+			_curtain.queue_redraw()
 			_chirp_bird()
 		else:
 			_toggle_curtain()
@@ -644,7 +711,10 @@ func _stop_toy() -> void:
 	_toy_held = false
 	_chase_time = 0.0
 	_pounce_elapsed = -1.0
+	_ear_time = 0.0
 	if pet != null:
+		pet.ear_settle = 0.0
+		pet.refresh()
 		pet.scale = Vector2.ONE
 
 
@@ -684,6 +754,7 @@ func _update_pounce(dt: float) -> void:
 
 
 func _finish_pounce() -> void:
+	_ear_time = 0.0 if main.ui.reduced_motion() else 0.28
 	_pounce_elapsed = -1.0
 	pet.scale = Vector2.ONE
 	pet_target = pet_x
@@ -770,20 +841,25 @@ func _draw_curtain(ci: CanvasItem) -> void:
 		Art.polyf(ci, [253, 204, 345, 204, 515, FY + 10, 341, FY + 10], light)
 		Art.ell(ci, 428, FY + 10, 87, 12, light)
 		Art.ell(ci, BIRD_POS.x, 210, 21 - _bird_hop * 0.4, 3, Color(0.35, 0.27, 0.24, 0.18))
+		var flip := Transform2D.IDENTITY
+		if _bird_right:
+			flip = Transform2D(Vector2.LEFT, Vector2.DOWN, Vector2(bird.x * 2.0, 0.0))
+		ci.draw_set_transform_matrix(flip)
 		Art.line(ci, bird.x - 6, bird.y + 10, bird.x - 7, bird.y + 16, Color("#a95637"), 2)
 		Art.line(ci, bird.x + 2, bird.y + 10, bird.x + 3, bird.y + 16, Color("#a95637"), 2)
 		Art.polyf(ci, [bird.x + 9, bird.y + 1, bird.x + 28, bird.y - 8 - _bird_hop * 0.22, bird.x + 19, bird.y + 9], Color("#a84b39"))
 		Art.ell(ci, bird.x, bird.y + 3, 17, 12, Color("#ce6948"))
 		Art.ell(ci, bird.x - 5, bird.y + 7, 10, 7, Color("#ffe4ae"))
-		ci.draw_set_transform(bird + Vector2(5, 1), -_bird_hop * 0.065)
+		ci.draw_set_transform_matrix(flip * Transform2D(-_bird_hop * 0.065, bird + Vector2(5, 1)))
 		Art.ell(ci, 2, 0, 10, 5, Color("#a84b39"))
 		Art.ell(ci, 0, -2, 6, 2, Color("#f3ad75"))
-		ci.draw_set_transform(Vector2.ZERO)
+		ci.draw_set_transform_matrix(flip)
 		Art.circ(ci, bird.x - 10, bird.y - 6, 11, Color("#ce6948"))
 		Art.polyf(ci, [bird.x - 19, bird.y - 7, bird.x - 28, bird.y - 3, bird.x - 18, bird.y], Color("#ffc454"))
 		Art.circ(ci, bird.x - 13, bird.y - 9, 2.5, Color("#452c35"))
 		Art.circ(ci, bird.x - 13.5, bird.y - 10, 0.85, Color.WHITE)
 		Art.ell(ci, bird.x - 12, bird.y - 4, 3.2, 1.8, Color("#f8a181"))
+		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	var width := lerpf(63.0, 19.0, _curtain_slide)
 	Art.rr(ci, 226, 87, 148, 9, 4, Color("#8d584f"))
 	Art.line(ci, 231, 89, 369, 89, Color("#bb8b71"), 1.4)
@@ -914,6 +990,19 @@ func _draw_room(ci: CanvasItem) -> void:
 	if visit == null and not edit:
 		Art.line(ci, PINWHEEL_POS.x, PINWHEEL_POS.y, PINWHEEL_POS.x, 217, Color("#a46b50"), 5)
 
+	if visit == null and not edit:
+		var x: float = rw - 62
+		Art.dome(ci, x, FY - 156, 58, Color("#915b49"))
+		Art.rr(ci, x - 58, FY - 157, 116, 157, 2, Color("#915b49"))
+		Art.dome(ci, x, FY - 156, 48, Color("#fee6b1"))
+		Art.rr(ci, x - 48, FY - 157, 96, 157, 2, Color("#d29779"))
+		Art.rr(ci, x - 48, FY - 126, 96, 89, 1, Color("#ffe4b4"))
+		for i in 3:
+			Art.rr(ci, x - 48, FY - 38 + i * 13, 96, 4, 1, Color("#ad7155"))
+		Art.txt(ci, "Hall", x - 13, FY - 167, 20, Art.DARK)
+		Art.polyf(ci, [x + 14, FY - 171, x + 23, FY - 171, x + 23, FY - 178,
+			x + 34, FY - 167, x + 23, FY - 156, x + 23, FY - 163, x + 14, FY - 163], Art.DARK)
+
 	# the door back to town
 	Art.dome(ci, 90, FY - 150, 50, Color("#8d6748"))
 	Art.rr(ci, 40, FY - 152, 100, 152, 4, Color("#8d6748"))
@@ -961,10 +1050,6 @@ func _draw_over(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(cam, -position.y / scale.y, vw, get_viewport_rect().size.y / scale.y), Color(0.13, 0.11, 0.3, 0.17))
 	if resting and pet.asleep:
 		Art.txt(ci, "Zzz", pet_x + 33.0, FY - 72.0, 18, Color("#554989"))
-	if visit == null and not edit and not G.modal and not fetch.active():
-		var rooms := _rooms_button()
-		Art.button(ci, {"x": rooms.position.x, "y": rooms.position.y, "w": rooms.size.x, "h": rooms.size.y},
-			Color("#fff5d6"), "Rooms", 16)
 	var bed_x := _pet_bed_x()
 	if bed_x >= 0.0 and pet.visible and not edit and not G.modal and not fetch.active():
 		var bed := _pet_bed_button(bed_x)
@@ -997,6 +1082,8 @@ func _draw_over(ci: CanvasItem) -> void:
 	if fetch.active() and not G.modal:
 		_draw_fetch(ci)
 	if visit != null:
+		if _share_time >= 0.0:
+			_draw_slice(ci)
 		if host_say_t > 0.0:
 			Art.bubble(ci, host_x, FY - 126.0, host_say)
 		else:
@@ -1158,8 +1245,8 @@ func _tap_pet_bed(point: Vector2) -> bool:
 	return true
 
 
-func _rooms_button() -> Rect2:
-	return Rect2(66.0, FY - 244.0, 108.0, 44.0)
+func _hall_door() -> Rect2:
+	return Rect2(room_w() - 120, FY - 212, 120, 162)
 
 
 func _open_rooms() -> bool:
@@ -1167,7 +1254,7 @@ func _open_rooms() -> bool:
 		return false
 	target = null
 	leaving = false
-	HomeRooms.open(main.ui)
+	HomeRooms.open(main.ui, "living")
 	return true
 
 

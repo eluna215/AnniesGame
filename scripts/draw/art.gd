@@ -307,7 +307,10 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 	var legc = botc if long_legs else skin
 	for i in [-1, 1]:
 		var lx = i * 12 + i * sw * 0.9
-		var lift := 0.0 if seated else maxf(0.0, i * stride) * 7.0 + jump * (10 if i == 1 else 5)
+		# Hold the forward shoe briefly while the other foot passes it.
+		if not seated and jump == 0.0 and i * stride > 0.0:
+			lx += 2.0 * i * sin(absf(stride) * PI)
+		var lift := 0.0 if seated else maxf(0.0, i * stride) * maxf(0.0, cos(float(ph))) * 12.0 + jump * (10 if i == 1 else 5)
 		rr(ci, lx - 8, -22 if seated else -34 - lift * 0.4, 16, 18 if seated else 30 - lift * 0.6, 6, legc)
 		if long_legs and c.bottom == "jeans":
 			rr(ci, lx - 8, -17 - lift, 16, 6, 2, botc.lightened(0.45))
@@ -370,7 +373,8 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 
 	# arms
 	for i in [-1, 1]:
-		ci.draw_set_transform_matrix(b2 * Transform2D(-i * (0.12 + stride * 0.30 + jump * 0.69 + reach * 1.6), Vector2(i * 28, -76)))
+		var arm_reach := 0.0 if i < 0 and o.get("push", false) else reach
+		ci.draw_set_transform_matrix(b2 * Transform2D(-i * (0.12 + stride * 0.30 + jump * 0.69 + arm_reach * 1.6), Vector2(i * 28, -76)))
 		rr(ci, -7, 0, 14, 38, 7, skin)
 		rr(ci, -8, -2, 16, 32 if c.top == "hoodie" else 18, 7, topc)
 	ci.draw_set_transform_matrix(b2)
@@ -500,7 +504,7 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 	var fx = 6.0
 	var ey = hy + 4
 	for i in [-1, 1]:
-		var ex = fx + i * 15
+		var ex = fx + i * 15 + o.get("glance", 0.0)
 		match c.eyes:
 			"big":
 				circ(ci, ex, ey, 8.5, Color.WHITE)
@@ -838,6 +842,9 @@ static func draw_pet(ci: CanvasItem, p: Dictionary, base: Transform2D, o: Dictio
 
 	var hx = 20.0
 	var hy = -50.0
+	var ears: float = o.get("ears", 0.0)
+	if ears != 0:
+		ci.draw_set_transform_matrix(base * Transform2D(0.0, Vector2(0, hop + ears)))
 	match t:
 		"cat":
 			for i in [-1, 1]:
@@ -864,6 +871,8 @@ static func draw_pet(ci: CanvasItem, p: Dictionary, base: Transform2D, o: Dictio
 				circ(ci, hx - 19 + k * 1.5, hy - 14 + k * 10, 8.5, Color(mc[k]))
 			for i in [-1, 1]:
 				polyf(ci, [hx + i * 19, hy - 8, hx + i * 17, hy - 30, hx + i * 6, hy - 17], col)
+	if ears != 0:
+		ci.draw_set_transform_matrix(base * Transform2D(0.0, Vector2(0, hop)))
 	circ(ci, hx, hy, 21, col)
 	if t == "unicorn":
 		polyf(ci, [hx - 5.5, hy - 17, hx + 5.5, hy - 17, hx, hy - 48], Color("#ffd23f"))
@@ -873,8 +882,8 @@ static func draw_pet(ci: CanvasItem, p: Dictionary, base: Transform2D, o: Dictio
 		ell(ci, hx - 8.5, hy - 3, 6.5, 8, Color("#33333d"))
 		ell(ci, hx + 8.5, hy - 3, 6.5, 8, Color("#33333d"))
 	if t == "dog":
-		ell(ci, hx - 20, hy + 2, 8, 16, dark)
-		ell(ci, hx + 20, hy + 2, 8, 16, dark)
+		ell(ci, hx - 20, hy + 2 + ears, 8, 16, dark)
+		ell(ci, hx + 20, hy + 2 + ears, 8, 16, dark)
 	if t == "hamster":
 		circ(ci, hx - 13, hy + 8, 7, light)
 		circ(ci, hx + 13, hy + 8, 7, light)
@@ -1322,10 +1331,20 @@ static func sign_board(ci: CanvasItem, x: float, y: float, label: String, size :
 	txt(ci, label, x, y, size, Color("#444455"))
 
 
-static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
+static func miniature(ci: CanvasItem, place: Dictionary, base: Vector2, bounds: Vector2) -> void:
+	var b := place.duplicate()
+	b.x = 0.0
+	var d := G.place_dims(b)
+	var factor := minf(bounds.x / (d.w + 44.0), bounds.y / (maxf(d.h, 160) + (78 if d.roof == "tri" else 60)))
+	ci.draw_set_transform(base - Vector2(0, G.GY * factor), 0, Vector2.ONE * factor)
+	draw_place(ci, b, false, false)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool, show_sign := true) -> void:
 	var gy = G.GY
 	if b.id in ["fern_trail", "kite_meadow", "star_lookout"]:
-		_draw_new_landmark(ci, b, locked)
+		_draw_new_landmark(ci, b, locked, show_sign)
 		return
 	if b.id == "park":
 		ell(ci, b.x, gy + 6, b.w * 0.5, 30, Color("#7fd18b"))
@@ -1342,7 +1361,8 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 		rr(ci, b.x + 80, gy - 70, 10, 40, 4, Color("#c9d3e0"))
 		circ(ci, b.x + 85, gy - 76, 9, Color("#8ed8ff"))
 		rr(ci, b.x - 4, gy - 120, 8, 120, 3, Color("#8d6748"))
-		sign_board(ci, b.x, gy - 130, "🌳 Park")
+		if show_sign:
+			sign_board(ci, b.x, gy - 130, "🌳 Park")
 		return
 	if b.id == "beach":
 		# the sea, then sand in front of it
@@ -1367,7 +1387,8 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 		line(ci, b.x + 47, gy - 34, b.x + 47, gy - 62, Color("#8d6748"), 2)
 		polyf(ci, [b.x + 47, gy - 62, b.x + 62, gy - 56, b.x + 47, gy - 50], Color("#4d96ff"))
 		rr(ci, b.x - 4, gy - 128, 8, 128, 3, Color("#8d6748"))
-		sign_board(ci, b.x, gy - 138, "🔒 Beach" if locked else "🏖️ Beach")
+		if show_sign:
+			sign_board(ci, b.x, gy - 138, "🔒 Beach" if locked else "🏖️ Beach")
 		return
 	if b.id == "dance":
 		var steel = Color("#55607a")
@@ -1387,7 +1408,8 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 		rr(ci, b.x - 168, gy - 22, 336, 30, 8, Color("#4a4a6a"))
 		for k in 8:
 			rr(ci, b.x - 160 + k * 40, gy - 18, 36, 20, 4, Color("#7a7a9a") if k % 2 == 0 else Color("#63637f"))
-		sign_board(ci, b.x, gy - 232, "💃 Dance Floor")
+		if show_sign:
+			sign_board(ci, b.x, gy - 232, "💃 Dance Floor")
 		return
 	if b.id == "track":
 		# grandstand
@@ -1410,7 +1432,8 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 		for k in 3:
 			rr(ci, b.x + 150, gy - 34 - k * 16, 44, 16, 8, DARK)
 			rr(ci, b.x + 162, gy - 30 - k * 16, 20, 7, 3, Color("#6a6a8a"))
-		sign_board(ci, b.x + 108, gy - 212, "🏁 Race Track")
+		if show_sign:
+			sign_board(ci, b.x + 108, gy - 212, "🏁 Race Track")
 		return
 	var d = G.place_dims(b)
 	var x = b.x - d.w * 0.5
@@ -1468,6 +1491,8 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	batch.oval(b.x + 21, gy - 49, 4.5, 4.5, Color("#ffda83"))
 	batch.rounded(b.x - 45, gy, 90, 7, 3, ivory)
 	_draw_facade(ci, batch)
+	if b.id in ["post", "grocery", "studio", "cafe"]:
+		shop_emblem(ci, b.id, Vector2(b.x, y - 43), 1.3)
 	if b.id == "school":
 		rr(ci, b.x - 32, y - 62, 64, 58, 6, ivory)
 		polyf(ci, [b.x - 45, y - 59, b.x, y - 88, b.x + 45, y - 59], trim)
@@ -1487,10 +1512,42 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 		rr(ci, b.x - 71, gy - 132, 142, 22, 8, Color("#fff0de"))
 		for j in [-1, 0, 1]:
 			circ(ci, b.x + 33 * j, gy - 133, 8, Color("#ce4867"))
-	sign_board(ci, b.x, y - (16 if d.roof == "tri" else 1), ("🔒 " if locked else b.icon + " ") + b.name)
+	if show_sign:
+		sign_board(ci, b.x, y - (16 if d.roof == "tri" else 1), ("🔒 " if locked else b.icon + " ") + b.name)
 
 
-static func _draw_new_landmark(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
+## A shared roof sign and map icon let players recognize a shop from either view.
+static func shop_emblem(ci: CanvasItem, id: String, p: Vector2, s: float) -> void:
+	var x := p.x
+	var y := p.y
+	match id:
+		"post":
+			rr(ci, x - 20*s, y - 12*s, 40*s, 26*s, 4*s, Color("#2c6491"))
+			rr(ci, x - 17*s, y - 9*s, 34*s, 20*s, 2*s, Color("#fff6e0"))
+			for side in [-1, 1]:
+				line(ci, x + 16*s*side, y - 8*s, x, y + 3*s, Color("#d64e68"), 2*s)
+			heart(ci, x, y + 2*s, 0.45*s, Color("#d64e68"))
+		"grocery":
+			ell(ci, x + 6*s, y - 13*s, 8*s, 4*s, Color("#397950"))
+			for side in [-1, 1]:
+				ell(ci, x + 5*s*side, y + 2*s, 11*s, 14*s, Color("#d84558"))
+			ell(ci, x - 8*s, y - 3*s, 3*s, 4*s, Color("#ffb39e"))
+		"studio":
+			ell(ci, x, y, 21*s, 15*s, Color("#fff0c7"))
+			for i in 4:
+				var at := p + Vector2.from_angle(PI + i * 1.04) * 12*s
+				circ(ci, at.x, at.y + 3*s, 4*s, Color(["#e34370", "#eca830", "#459c72", "#427abd"][i]))
+			line(ci, x - 3*s, y + 12*s, x + 20*s, y - 11*s, Color("#6b4663"), 4*s)
+		"cafe":
+			ell(ci, x, y - 5*s, 19*s, 11*s, Color("#e5a653"))
+			for i in [-1, 0, 1]:
+				ell(ci, x + i * 7*s, y - 10*s, 2*s, s, Color("#fff4cf"))
+			rr(ci, x - 19*s, y - 2*s, 38*s, 15*s, 6*s, Color("#e5a653"))
+			rr(ci, x - 21*s, y - 2*s, 42*s, 7*s, 3*s, Color("#803c32"))
+			rr(ci, x - 21*s, y - 5*s, 42*s, 4*s, 2*s, Color("#41985b"))
+
+
+static func _draw_new_landmark(ci: CanvasItem, b: Dictionary, locked: bool, show_sign := true) -> void:
 	var x: float = b.x
 	var y := G.GY
 	var base := Color("#b9bfcc") if locked else Color(b.color)
@@ -1522,7 +1579,8 @@ static func _draw_new_landmark(ci: CanvasItem, b: Dictionary, locked: bool) -> v
 			line(ci, x - 31, y - 104, x + 52, y - 155, Color("#6566a0"), 24)
 			circ(ci, x + 52, y - 155, 12, Color("#a4d9f1"))
 	rr(ci, x - 4, y - 139, 8, 140, 3, Color("#8d6748"))
-	sign_board(ci, x, y - 151, ("🔒 " if locked else b.icon + " ") + b.name)
+	if show_sign:
+		sign_board(ci, x, y - 151, ("🔒 " if locked else b.icon + " ") + b.name)
 
 
 static func _window_glass(batch: Facade, w: Dictionary, glass: Color) -> void:

@@ -100,8 +100,8 @@ const STAR_LIMIT := 999_999_999
 
 const HOMES := {
 	"apartment": {"name": "Apartment", "price": 0, "room": 900, "w": 230, "h": 260, "color": "#ffb86b", "roof": "flat"},
-	"cottage": {"name": "Cottage", "price": 400, "room": 1300, "w": 270, "h": 200, "color": "#ffe08a", "roof": "tri"},
-	"mansion": {"name": "Mansion", "price": 1200, "room": 1900, "w": 370, "h": 260, "color": "#f3d9ff", "roof": "tri"},
+	"cottage": {"name": "Cottage", "price": 400, "room": 1300, "w": 270, "h": 200, "color": "#ffe08a", "roof": "tri", "place": "cottage"},
+	"mansion": {"name": "Mansion", "price": 1200, "room": 1900, "w": 370, "h": 260, "color": "#f3d9ff", "roof": "tri", "place": "mansion"},
 	"garden_house": {"name": "Garden House", "price": 2200, "room": 2450, "w": 440, "h": 245, "color": "#a5d8b2", "roof": "tri", "place": "garden_house"},
 	"hilltop_estate": {"name": "Hilltop Estate", "price": 3800, "room": 3200, "w": 550, "h": 285, "color": "#d0c5ef", "roof": "tri", "place": "hilltop_estate"},
 }
@@ -339,6 +339,8 @@ var places := [
 	{"id": "salon", "name": "Salon", "icon": "✂️", "w": 270, "h": 206, "color": "#cab6eb", "roof": "flat", "lvl": 1},
 	{"id": "studio", "name": "Art and Music Studio", "map_name": "Studio", "icon": "🎨", "w": 355, "h": 224, "color": "#90cbd8", "roof": "flat", "lvl": 1},
 	{"id": "daycare", "name": "Daycare", "icon": "🧸", "w": 290, "h": 208, "color": "#f5d593", "roof": "tri", "lvl": 1},
+	{"id": "cottage", "name": "Cottage", "icon": "🏡", "w": 270, "h": 200, "color": "#ffe08a", "roof": "tri", "lvl": 1, "property": "cottage"},
+	{"id": "mansion", "name": "Mansion", "icon": "🏡", "w": 370, "h": 260, "color": "#f3d9ff", "roof": "tri", "lvl": 1, "property": "mansion"},
 	{"id": "hospital", "name": "Hospital", "icon": "🏥", "w": 340, "h": 260, "color": "#f4f7fb", "roof": "flat", "lvl": 2},
 	{"id": "dentist", "name": "Dentist", "icon": "🦷", "w": 250, "h": 200, "color": "#a8ecf0", "roof": "tri", "lvl": 2},
 	{"id": "house3", "name": "Juno's House", "icon": "🏡", "w": 250, "h": 200, "color": "#d6c2ff", "roof": "tri", "lvl": 2, "house": "juno"},
@@ -729,6 +731,7 @@ func new_save() -> Dictionary:
 		"extra_props": {}, "mimi_cake": {}, "piano_wait": true, "framed_art": {},
 		"home_play": HomePlay.fresh(),
 		"town_play": TownPlay.fresh(),
+		"town_lots": true,
 		"discovery": Discovery.fresh(),
 		"adventures": AdventureData.fresh(),
 		"needs": {"food": 80.0, "sleep": 80.0, "fun": 80.0},
@@ -862,8 +865,9 @@ func _prepare_save(data) -> Dictionary:
 				data.framed_art[address] = index
 	if not data.get("piano_wait") is bool:
 		data.piano_wait = true
-	if legacy_street:
-		_shift_legacy_street_positions(data)
+	if legacy_street or data.get("town_lots") != true:
+		_shift_legacy_street_positions(data, "dance" if legacy_street else "daycare")
+	data.town_lots = true
 	data.pet_water_full = data.get("pet_water_full", false) if data.get("pet_water_full") is bool else false
 	data.pet_bowl_full = data.get("pet_bowl_full", false) if data.get("pet_bowl_full") is bool else false
 	data.play_mode = "relaxed" if data.get("play_mode") is String and data.play_mode == "relaxed" else "challenge"
@@ -1222,12 +1226,12 @@ func _reward_active_pet(pet: Dictionary, gain: int) -> bool:
 		happy = 50
 	pet["happy"] = mini(100, clampi(int(happy), 0, 100) + gain)
 	return true
-func _shift_legacy_street_positions(prepared: Dictionary) -> void:
-	# The new shops are between the Dance Floor and the old Uptown gate.
-	var dance := place("dance")
-	var daycare := place("daycare")
-	var old_end: float = dance.x + dance.w * 0.5
-	var added_width: float = daycare.x + daycare.w * 0.5 - old_end
+func _shift_legacy_street_positions(prepared: Dictionary, last_shop: String) -> void:
+	# Only move objects beyond the previous end of Downtown, once per save.
+	var previous := place(last_shop)
+	var current := place("mansion")
+	var old_end: float = previous.x + previous.w * 0.5
+	var added_width: float = current.x + current.w * 0.5 - old_end
 	var props: Array = [prepared.portable_prop] + prepared.extra_props.values()
 	for prop in props:
 		if prop.scene == "city" and prop.x > old_end:

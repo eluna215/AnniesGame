@@ -34,12 +34,10 @@ func open(ui) -> void:
 	clip_contents = true
 	_ui = ui
 	_tidy_button = ui.mk_btn("Tidy up", Color("#e8e3f3"), _tidy, 16)
-	var body: VBoxContainer = ui.open("Daycare", true, Vector2.ZERO, "town_daycare", _tidy_button)
-	body.add_child(ui.mk_lbl("Stack the blocks. Lift the purple bridge, then tap the train!", 18))
-	body.add_child(self)
-	var back: Button = ui.mk_btn("Back to street", Color.WHITE, ui.close, 16)
-	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	body.add_child(back)
+	var floor_scene := preload("res://scripts/ui/play_floor.gd").new()
+	floor_scene.mount(ui, "Daycare", "town_daycare", self, ROOM, "Stack the blocks. Lift the bridge, then tap the train!")
+	floor_scene.footer.add_child(_tidy_button)
+	floor_scene.footer.add_child(ui.mk_btn("Back to street", Color.WHITE, ui.close, 16))
 	_reset_positions()
 	var layout: Array = G.save.town_play.daycare
 	if layout.size() == TOYS.size():
@@ -227,8 +225,6 @@ func _draw() -> void:
 		Art.ell(self, x + 99, 72, 23, 7, Color("#ebfaff"))
 		Art.rr(self, x + 69, 24, 6, 68, 2, Color("#fffaf1"))
 		Art.rr(self, x - 6, 92, 156, 9, 4, Color("#c69371"))
-	Art.draw_char(self, G.me(), Art.xf(61, FLOOR_Y, 0.74))
-	draw_set_transform_matrix(Transform2D.IDENTITY)
 	for i in TOYS.size():
 		if i != _held and not (i == 5 and _ride != null):
 			_draw_toy(i, positions[i], false)

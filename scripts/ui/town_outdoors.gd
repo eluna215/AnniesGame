@@ -10,7 +10,7 @@ const PLOT_STATUS := ["Empty", "Seed planted", "Sprout", "Ready to harvest"]
 
 static func playground(ui) -> void:
 	var state := {"activity": "", "motion": 0.0, "holes": 0, "tween": null}
-	var panel := TownPanel.new(ui, "Playground", "town_playground", func(ci): _draw_playground(ci, state), "Pick something to play with.")
+	var panel := TownPanel.new(ui, "Playground", "town_playground", func(ci): _draw_playground(ci, state), "Tap the swing, slide or sand. Tap the tree for bubbles.")
 	panel.action("Swing", func(): _play(panel, state, "swing", "Up you go on the swings!"), ui.BLUE)
 	panel.action("Slide", func(): _play(panel, state, "slide", "Whee! Down the slide."), ui.BLUE)
 	panel.action("Dig in sand", func():
@@ -59,10 +59,15 @@ static func _draw_playground(ci: CanvasItem, state: Dictionary) -> void:
 		var at := Vector2(164, 148)
 		match state.activity:
 			"swing": at = Vector2(swing_x, 117)
-			"slide": at = Vector2(210, 69).lerp(Vector2(272, 134), state.motion)
+			"slide":
+				var progress := float(state.motion)
+				if progress < 0.4:
+					at = Vector2(184, 139).lerp(Vector2(210, 79), progress * 2.5)
+				else:
+					at = Vector2(210, 79).lerp(Vector2(272, 144), ease((progress - 0.4) / 0.6, 1.8))
 			"dig": at = Vector2(324, 145)
 			"bubbles": at = Vector2(156, 145)
-		Art.draw_char(ci, character, Art.xf(at.x, at.y, 0.43))
+		Art.draw_char(ci, character, Art.xf(at.x, at.y, 0.43), {"seated": state.activity in ["swing", "slide"], "reach": 0.8 if state.activity == "swing" else 0.0})
 		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if state.activity == "bubbles":
 		for i in 6:
@@ -74,13 +79,22 @@ static func greenhouse(ui) -> void:
 	garden(ui, 0, "The Greenhouse has its own plots. Choose one and plant a seed.", true)
 
 
-static func garden(ui, selected := 0, hint := "Choose a plot and plant a seed.", indoors := false) -> void:
+static func garden(ui, selected := 0, hint := "Tap a plot. Drag a seed down, then tap to water.", indoors := false) -> void:
 	var garden_state := {"garden": G.save.town_play.greenhouse if indoors else G.save.town_play.garden,
 		"harvested": G.save.town_play.greenhouse_harvested if indoors else G.save.town_play.harvested}
 	var plot: Dictionary = garden_state.garden[selected]
 	var title := "Greenhouse" if indoors else "Farm Garden"
 	var panel := TownPanel.new(ui, title, "town_greenhouse" if indoors else "town_garden",
 		func(ci): _draw_garden(ci, garden_state, selected, indoors), hint)
+	panel.interact = func(start: Vector2, at: Vector2):
+		var plot_index := clampi(roundi((at.x - 83) / 127), 0, 2)
+		if plot_index != selected:
+			panel.trigger("Plot %d" % (plot_index + 1))
+		elif plot.stage == 0:
+			var seed := clampi(roundi((start.x - 82) / 127), 0, 2)
+			panel.trigger("Plant " + TownPlay.CROPS[seed].to_lower())
+		else:
+			panel.trigger("Harvest" if plot.stage == 3 else "Water")
 	for i in garden_state.garden.size():
 		panel.action("Plot %d" % (i + 1), func(): garden(ui, i, PLOT_STATUS[garden_state.garden[i].stage], indoors), ui.BLUE if i == selected else Color.WHITE)
 	if plot.stage == 0:

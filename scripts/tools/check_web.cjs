@@ -61,8 +61,8 @@ async function check() {
       if (/SCRIPT ERROR|ERROR:|FLOW FAIL|WebGL.*fail/i.test(msg.text())) errors.push(msg.text());
     });
     for (const [width, height, scenes] of [
-      [1180, 820, ["map", "gate", "town_bakery", "town_daycare", "game_art_paint"]],
-      [820, 1180, ["map", "night", "home", "game_art_dots"]],
+      [1180, 820, ["map", "gate", "town_bakery", "town_grocery", "house_walk", "town_daycare", "game_art_paint"]],
+      [820, 1180, ["map", "night", "town_grocery", "home", "game_art_dots"]],
     ]) {
       await page.setViewportSize({width, height});
       const capture = async name => {
@@ -81,6 +81,24 @@ async function check() {
         ]);
         assert.equal(await page.locator("#timing").isVisible(), scene === "home");
         await capture(scene);
+        if (scene === "town_grocery") {
+          const grab = (x, y) => page.touchscreen.tap(Math.round(x * width / 960),
+            Math.round(height / 2 + (y - 198) * width / 960));
+          await grab(67, 147);
+          await expectShot(page, "items", 1);
+          await grab(263, 147);
+          await expectShot(page, "items", 2);
+          for (const [i, x] of [685, 785, 889].entries()) {
+            await grab(x, 170);
+            await expectShot(page, "market", i + 1);
+          }
+          await capture("packed");
+        }
+        if (scene === "house_walk") {
+          await page.touchscreen.tap(1102, 511);
+          await expectShot(page, "room", "room_bedroom");
+          await capture("upstairs");
+        }
         if (scene === "map" && width === 1180) {
           await page.touchscreen.tap(494, 217);
           await expectShot(page, "school");

@@ -126,6 +126,9 @@ func blocks_play() -> bool:
 
 ## Makes a new profile that starts with the game as it is on this device right now.
 func create(n: String, p: String) -> void:
+	# The HUD also requests today's goals on its first refresh. Include them
+	# in the first upload even if the server replies after that refresh.
+	G.ensure_goals()
 	_send("new", {"name": n, "pin": p, "save": _pack()})
 
 

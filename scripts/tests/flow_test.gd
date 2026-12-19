@@ -330,6 +330,12 @@ func _flow() -> void:
 	main.mall.open_spot(main.mall.SPOTS[1])
 	await _wait(0.2)
 	c0 = G.save.coins
+	var fitting = main.ui.modal.find_child("Try_flower", true, false)
+	var previous_hat = G.me().hat
+	if fitting != null:
+		await _click_at(fitting.get_global_rect().get_center())
+	_check("trying an item in the mirror leaves coins and the worn outfit alone",
+		fitting != null and G.me().hat == previous_hat and G.save.coins == c0)
 	await _click("🪙 30")
 	_check("bought and wore the flower clip", G.me().hat == "flower" and G.save.coins == c0 - 30)
 	await _click("Take off")
@@ -786,6 +792,8 @@ func _living_room() -> void:
 	await _click_at(home.world.to_global(home.BIRD_POS))
 	await _wait(0.09)
 	_check("the bird hops when tapped and the curtains stay open", home._bird_hop > 0.0 and home._curtain_open)
+	await _click_at(home.world.to_global(home.BIRD_POS + Vector2(21, 0)))
+	_check("the bird turns toward a tap on its right", home._bird_right)
 	await _click_at(home.world.to_global(home.CURTAIN_RECT.position + Vector2(15, 60)))
 	await _wait(0.43)
 	_check("the curtain edge closes the window again", not home._curtain_open and is_zero_approx(home._curtain_slide))
@@ -822,6 +830,10 @@ func _living_room() -> void:
 	_check("the pet pounces forward and leaves the floor after the drag", saw_pounce and saw_leap)
 	_check("the pet keeps its crouch pose during the pounce", saw_crouch)
 	_check("the pet catches up after the ball is released", not home._toy_held and home._chase_time == 0.0 and absf(home._toy.position.x - home.pet_x) < 44.0)
+	await _wait(0.07)
+	_check("pet ears follow through after the catch", absf(home.pet.ear_settle) > 0.1)
+	await _wait(0.3)
+	_check("the pet settles back into its neutral pose", home.pet.ear_settle == 0.0)
 	G.save.home.items.erase(lamp)
 
 
@@ -967,6 +979,9 @@ func _flow_art() -> void:
 		G.save["schoolLevel"] = "easy"
 	main.ui.place_menu(G.place("school"))
 	await _wait(0.1)
+	await _click("Art Class")
+	await _click("Back to School")
+	_check("Art Class can return directly to School", _find_btn(main.ui.modal, "Music Class") != null)
 	await _click("Art Class")
 	_check("school has an art class: paint, trace and dot to dot", _find_btn(main.ui.modal, "Paint") != null and _find_btn(main.ui.modal, "Trace") != null and _find_btn(main.ui.modal, "Dot to dot") != null)
 	await _click("Paint")
@@ -1695,39 +1710,40 @@ func _flow_kitchen() -> void:
 	var coins = G.save.coins
 	main.go("home")
 	await _wait(0.1)
-	await _click("Kitchen")
+	main.open_kitchen()
+	await _wait(0.15)
 	var room = main.ui.modal.find_child("KitchenRoom", true, false)
 	_check("the player's home opens the free kitchen", room != null and main.scene == "home")
 	if room == null:
 		return
-	var origin: Vector2 = room.get_global_rect().position
-	await _click_at(origin + Vector2(80, 42))
-	await _click_at(origin + Vector2(48, 120))
-	await _click_at(origin + Vector2(430, 205))
-	await _click_at(origin + Vector2(144, 120))
-	await _click_at(origin + Vector2(430, 205))
+	var origin: Transform2D = room.get_global_transform_with_canvas()
+	await _click_at(origin * Vector2(80, 42))
+	await _click_at(origin * Vector2(48, 120))
+	await _click_at(origin * Vector2(430, 205))
+	await _click_at(origin * Vector2(144, 120))
+	await _click_at(origin * Vector2(430, 205))
 	_check("tap-to-move blends milk and strawberry", G.save.kitchen.blender == ["smoothie"])
 	await _click("Undo")
 	_check("undo restores the ingredients before the recipe", G.save.kitchen.blender == ["milk"])
-	await _click_at(origin + Vector2(206, 42))
-	await _click_at(origin + Vector2(48, 120))
-	await _click_at(origin + Vector2(309, 205))
-	await _click_at(origin + Vector2(144, 120))
-	await _click_at(origin + Vector2(309, 205))
+	await _click_at(origin * Vector2(206, 42))
+	await _click_at(origin * Vector2(48, 120))
+	await _click_at(origin * Vector2(309, 205))
+	await _click_at(origin * Vector2(144, 120))
+	await _click_at(origin * Vector2(309, 205))
 	_check("bread and cheese make a sandwich on the plate", G.save.kitchen.plate == ["sandwich"])
-	await _drag_at(origin + Vector2(242, 120), origin + Vector2(534, 205))
+	await _drag_at(origin * Vector2(242, 120), origin * Vector2(534, 205))
 	_check("dragging batter into the oven makes cake", G.save.kitchen.oven == ["cake"])
-	await _drag_at(origin + Vector2(534, 248), origin + Vector2(20, 350))
+	await _drag_at(origin * Vector2(534, 248), origin * Vector2(20, 350))
 	_check("dropping outside the worktop preserves the prop", G.save.kitchen.oven == ["cake"])
-	await _touch_kitchen(origin + Vector2(80, 42))
-	await _touch_kitchen(origin + Vector2(242, 120))
-	await _touch_kitchen(origin + Vector2(629, 147))
+	await _touch_kitchen(origin * Vector2(80, 42))
+	await _touch_kitchen(origin * Vector2(242, 120))
+	await _touch_kitchen(origin * Vector2(629, 147))
 	_check("touch controls can share a lemon for a silly face", room.reaction == "tongue")
-	await _click_at(origin + Vector2(519, 249))
-	await _click_at(origin + Vector2(629, 147))
+	await _click_at(origin * Vector2(519, 249))
+	await _click_at(origin * Vector2(629, 147))
 	_check("sharing cake makes the character smile", room.reaction == "grin" and G.save.kitchen.oven.is_empty())
-	await _click_at(origin + Vector2(144, 120))
-	await _click_at(origin + Vector2(309, 205))
+	await _click_at(origin * Vector2(144, 120))
+	await _click_at(origin * Vector2(309, 205))
 	_check("invalid combinations keep both props intact", G.save.kitchen.plate == ["sandwich", "strawberry"])
 	await _click("Reset kitchen")
 	await _click("Cancel")
@@ -1749,7 +1765,8 @@ func _flow_kitchen() -> void:
 	G.save_path = old_path
 	main.go("home")
 	await _wait(0.1)
-	await _click("Kitchen")
+	main.open_kitchen()
+	await _wait(0.15)
 	room = main.ui.modal.find_child("KitchenRoom", true, false)
 	_check("kitchen props survive changing scenes, saving, and reopening", room != null and room.kitchen == saved and saved.plate.size() == 2)
 	await _click("✖")
@@ -1903,8 +1920,8 @@ func _flow_pet_brushing() -> void:
 	_check("the home Groom pet button opens the saved active pet's panel", main.ui._screen == "pet_grooming"
 		and pad != null and pad.pet.name == "Biscuit")
 	if pad != null:
-		var at: Vector2 = pad.get_global_rect().position
-		await _drag_at(at + Vector2(150, 120), at + Vector2(285, 120))
+		var at: Transform2D = pad.get_global_transform_with_canvas()
+		await _drag_at(at * Vector2(150, 120), at * Vector2(285, 120))
 		await _click("Brush")
 		_check("a swipe and a button tap each count one stroke without an early reward", pad.strokes == 2 and G.my_pet().happy == 82)
 		await _click("Brush")
@@ -1963,8 +1980,8 @@ func _flow_pet_bathing() -> void:
 	_check("Bath time opens for the saved active pet alongside brushing", pad != null and pad.pet.name == "Peach")
 	if pad != null:
 		await _click("Wet fur")
-		var origin: Vector2 = pad.get_global_rect().position
-		await _drag_at(origin + Vector2(145, 118), origin + Vector2(284, 118))
+		var origin: Transform2D = pad.get_global_transform_with_canvas()
+		await _drag_at(origin * Vector2(145, 118), origin * Vector2(284, 118))
 		_check("wetting and soaping advance through the bath without an early reward", pad.step == 2
 			and G.my_pet().happy == 61 and not G.pet_groomed_today(G.my_pet(), "bath"))
 		await _click("Rinse")
@@ -2251,6 +2268,11 @@ func _flow_mall_intro() -> void:
 	await _wait(0.25)
 	await _click("Done")
 	_check("creating a first character offers the tutorial", main.scene == "title" and main.ui._screen == "tutorial_choice")
+	var greeting := main.ui.modal.find_child("WelcomeBall", true, false) as Control
+	_check("Snowball appears before any travel instructions", greeting != null)
+	if greeting != null:
+		await _click_at(greeting.get_global_rect().get_center())
+		_check("rolling the welcome ball leaves both choices available", _find_btn(main.ui.modal, "Skip to town") != null and _find_btn(main.ui.modal, "Play tutorial") != null)
 	await _click("Play tutorial")
 	_check("choosing the tutorial starts it in the mall", main.scene == "mall" and not G.modal
 		and main.ui.mall_hint.visible and "Tap the floor" in main.ui.mall_hint_text.text)
@@ -2324,7 +2346,23 @@ func _flow_piano() -> void:
 	_check("a piano phrase previews just four notes", preview.playing and preview.stream.get_length() < 4.0)
 	await _click("Next 4 notes")
 	_check("choosing a new phrase stops the previous one", not preview.playing and _find_btn(main.ui.modal, "Notes 5") != null)
-	await _click("Reset")
+	await _click("Practice")
+	var practice = main.ui.modal.find_child("PianoPractice", true, false)
+	if practice == null:
+		_check("four-note practice opens", false)
+		return
+	_check("practice demonstrates the selected phrase first", practice.turn == -1 and practice.notes == G.PIANO.piano_twinkle.melody.slice(4, 8))
+	await _wait(4.1)
+	_check("the keyboard waits for the player", practice.turn == 0)
+	var first: int = practice.notes[0][0]
+	await _click(practice.song.NOTES[(first + 1) % 13])
+	_check("practice waits through a wrong note", practice.turn == 0)
+	for entry in practice.notes:
+		await _click(practice.song.NOTES[entry[0]])
+	_check("copying the phrase earns no full-song score", practice.turn == 4 and not G.save.game_scores.has("piano_twinkle"))
+	await _click("Show again")
+	_check("replaying the practice resets its progress", practice.turn == -1)
+	await _click("Back to song")
 	await _click("Listen")
 	await _click("Back to songs")
 	_check("returning to the song list ends the preview", not is_instance_valid(preview))
@@ -2379,6 +2417,16 @@ func _flow_piano() -> void:
 	main.ui._scroll.ensure_control_visible(last_song)
 	await get_tree().process_frame
 	await _click("Sharps and Flats")
+	G.save.instruments = false
+	await _click("Practice")
+	practice = main.ui.modal.find_child("PianoPractice", true, false)
+	await _wait(4.1)
+	_check("muted practice still shows the target", practice != null and practice.turn == 0 and not G.audio_enabled("instruments"))
+	if practice != null:
+		for entry in practice.notes:
+			await _click(practice.song.NOTES[entry[0]])
+		_check("the raised F sharp key works during practice", practice.turn == practice.notes.size())
+	G.save.instruments = true
 	await _click("Play this song")
 	if main.mini.gid != "piano_sharps":
 		_check("Music Class starts Sharps and Flats", false)
@@ -2566,10 +2614,39 @@ func _flow_multiple_homes() -> void:
 	main.visit_home("cottage")
 	await _wait(0.45)
 	_check("returning to the Cottage restores its own décor and kitchen", G.save.home.wall == "#ffd1dc"
-		and G.save.kitchen.plate == ["sandwich"] and main.home.place_id == "home"
+		and G.save.kitchen.plate == ["sandwich"] and main.home.place_id == "cottage"
 		and G.portable_item("teddy").get("home_id") == "cottage")
 	main.visit_home("hilltop_estate")
 	await _wait(0.45)
+	main.home._open_rooms()
+	await _wait(0.12)
+	var hall = main.ui.modal.find_child("HouseWalk", true, false)
+	if hall:
+		await _click_at(hall.get_global_transform_with_canvas() * Vector2(534, 131))
+		await _wait(1.3)
+		hall = main.ui.modal.find_child("HouseWalk", true, false)
+		_check("the estate adds four rooms and an upper story", hall.route.size() == 9 and hall._level(1) == 1)
+		await _click_at(hall.get_global_transform_with_canvas() * Vector2(535, 74))
+		_check("the upper door offers a lift", hall.lift)
+		await _wait(1.7)
+		_check("the lift reaches the bedroom", main.ui._screen == "room_bedroom")
+		await _click("Decorate")
+		hall = main.ui.modal.find_child("HouseWalk", true, false)
+		var transform: Transform2D = hall.get_global_transform_with_canvas()
+		await _drag_at(transform * Vector2(301, 140), transform * Vector2(222, 140))
+		await _click("Finish decorating")
+		_check("the bedroom bed can be dragged independently of the cottage",
+			G.save.home_play.rooms.bedroom.layout.get("bed", 0) == 146)
+		await _click_at(hall.get_global_transform_with_canvas() * Vector2(38, 139))
+		await _wait(1.7)
+		_check("stairs lead down into the kitchen", main.ui._screen == "room_kitchen")
+		hall = main.ui.modal.find_child("HouseWalk", true, false)
+		await _click_at(hall.get_global_transform_with_canvas() * Vector2(301, 108))
+		await _wait(0.1)
+		_check("opening the fridge starts cooking", main.ui._screen == "kitchen")
+		await _click("Done")
+		_check("finishing a recipe returns to the kitchen doorway", main.ui._screen == "room_kitchen")
+	main.ui.close()
 	main.leave_home()
 	await _wait(0.45)
 	_check("leaving the Estate returns to its Hilltop address", main.scene == "city"
@@ -2580,6 +2657,8 @@ func _flow_multiple_homes() -> void:
 	var saved := G.save_game(false)
 	G.load_game()
 	G.no_save = true
+	_check("moved furniture stays upstairs after a save and reload",
+		G.save.home_play.rooms.bedroom.layout.get("bed", 0) == 146)
 	_check("all purchased properties and separate layouts survive reload", saved and G.owns_home("apartment")
 		and G.owns_home("cottage") and G.owns_home("hilltop_estate") and G.select_home("garden_house")
 		and G.save.home.wall == "#d8f5c8" and G.save.kitchen.plate == ["strawberry"])

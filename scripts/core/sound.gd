@@ -231,6 +231,50 @@ func _wav(data: PackedByteArray) -> AudioStreamWAV:
 	return stream
 
 
+## Short, quiet environmental calls. Lifetime follows the room, including
+## cancellation of delayed notes when the player leaves mid-phrase.
+func location(room: Control, key: String, arriving: bool) -> void:
+	var notes: Array
+	var interval := 0.0
+	match key:
+		"town_music", "piano_practice": return
+		"venue_school": notes = [659, 523, 659, 784]
+		"venue_library", "room_study": notes = [392, 494]
+		"venue_hospital", "venue_dentist": notes = [784, 784, 1046]
+		"venue_bank", "venue_post", "venue_jobs": notes = [880, 1046, 1319]
+		"venue_police", "venue_fire", "venue_track": notes = [294, 440, 349]
+		"venue_cafe", "venue_icecream": notes = [523, 587, 659, 784]
+		"town_grocery": notes = [784, 1046]
+		"town_bakery", "kitchen": notes = [659, 880, 1319]
+		"town_daycare", "home_toys": notes = [392, 523, 659, 523]
+		"town_salon": notes = [988, 1175, 1480]
+		"venue_park", "venue_farm", "venue_fern_trail", "town_garden", "town_greenhouse", "town_playground", "kite_meadow", "outing_camp", "room_yard":
+			notes = [1318, 1760, 1568]
+			interval = 13.0
+		"outing_train", "outing_garage": notes = [196, 294, 392]
+		"venue_beach", "pet_grooming", "outing_sea", "room_bathroom":
+			notes = [294, 494, 740]
+			interval = 11.0
+		"star_lookout", "outing_portal", "outing_space", "room_attic":
+			notes = [1046, 784, 1318, 1568]
+			interval = 16.0
+		_: notes = [523, 659 if key.hash() % 2 else 784]
+	var call_sound := func():
+		if not room.is_visible_in_tree() or not G.audio_enabled("effects"):
+			return
+		var phrase := room.create_tween()
+		for note in notes:
+			phrase.tween_callback(tone.bind(float(note), 0.16, "sine", 0.08))
+			phrase.tween_interval(0.105)
+	if arriving:
+		call_sound.call()
+	if interval > 0:
+		var timer := Timer.new()
+		room.add_child(timer)
+		timer.timeout.connect(call_sound)
+		timer.start(interval)
+
+
 func update_music(scene: String, district: int, activity: String) -> void:
 	_district = district
 	var arcade = scene == "mini" and G.is_arcade(activity)

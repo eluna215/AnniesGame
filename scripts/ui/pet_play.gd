@@ -8,22 +8,30 @@ const OUTFIT_SLOTS := 3
 
 
 static func tricks(ui, pet: Dictionary) -> void:
-	var body = ui.open("Tricks with %s" % pet.name, true, Vector2(430, 360), "pet_tricks")
+	var scene := preload("res://scripts/ui/play_floor.gd").new()
 	var practice = pet.get("trick_practice", {})
 	if typeof(practice) != TYPE_DICTIONARY:
 		practice = {}
 	var state := {"trick": "", "time": 0.0, "tween": null}
 	var pic = ui.mk_pic(Vector2(410, 120), func(ci): _draw_trick(ci, pet, state))
-	body.add_child(pic)
-	var status = ui.mk_lbl("Choose a trick to practice. Three tries teach the trick.", 16, ui.INK, 410.0)
-	body.add_child(status)
-	var choices = ui.flow()
-	body.add_child(choices)
+	pic.mouse_filter = Control.MOUSE_FILTER_STOP
+	scene.mount(ui, "Tricks with %s" % pet.name, "pet_tricks", pic, Vector2(410, 120), "Tap to sit. Swipe up for a high five or sideways to spin.")
+	var status = scene.label
+	var choices = scene.actions
+	var drag := {"from": Vector2.ZERO}
+	pic.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				drag.from = event.position
+			elif not event.canceled:
+				var delta: Vector2 = event.position - drag.from
+				var index := 2 if delta.y < -28 else (1 if absf(delta.x) > 30 else 0)
+				choices.get_child(index).pressed.emit())
 	for trick in TRICKS:
 		var action = ui.mk_btn(trick, ui.BLUE, func(): _practice(pet, practice, trick, state, pic, status), 17)
 		choices.add_child(action)
-	var favorite = ui.flow()
-	body.add_child(favorite)
+	var favorite = ui.hbox(8)
+	scene.actions.add_child(favorite)
 	for trick in TRICKS:
 		var button = ui.mk_btn("Favorite: %s" % trick, Color.WHITE, func():
 			if is_same(pet, G.my_pet()) and _practice_count(practice, trick) == PRACTICE_TARGET:
@@ -33,11 +41,12 @@ static func tricks(ui, pet: Dictionary) -> void:
 		favorite.add_child(button)
 		var refresh = func(): button.disabled = _practice_count(practice, trick) < PRACTICE_TARGET
 		for action in choices.get_children():
-			action.pressed.connect(refresh)
+			if action is Button:
+				action.pressed.connect(refresh)
 		refresh.call()
 	if pet.get("favorite_trick", "") in TRICKS:
 		status.text = "Favorite trick: %s" % pet.favorite_trick
-	body.add_child(ui.mk_btn("Done", Color.WHITE, ui.close, 17))
+	scene.footer.add_child(ui.mk_btn("Done", Color.WHITE, ui.close, 17))
 
 
 static func _practice(pet: Dictionary, practice: Dictionary, trick: String, state: Dictionary, pic: Control, status: Label) -> void:

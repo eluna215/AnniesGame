@@ -27,6 +27,9 @@ var _sun_and_moon: Node2D
 var far: Node2D
 var world: Node2D
 var bld: Node2D
+var _facades: Dictionary[String, Array] = {}
+var _facade_cam := -INF
+var _facade_width := 0.0
 var bug: Node2D
 var acts: Node2D
 var lights: Node2D
@@ -127,7 +130,9 @@ func _ready() -> void:
 	world.add_child(lights)
 	for place in G.places:
 		if place.roof != "none":
-			_canvas(lights, _draw_building_lights.bind(place))
+			var windows := _canvas(lights, _draw_building_lights.bind(place))
+			windows.hide()
+			_facades[place.id].append(windows)
 	for i in range(0, G.lamps.size(), 2):
 		_canvas(lights, _draw_lamp_light.bind(G.lamps[i]))
 	_discoveries = _canvas(world, _draw_discoveries)
@@ -427,6 +432,7 @@ func _process(dt: float) -> void:
 	if disco.visible:
 		disco.modulate = Color(1, 1, 1, clamp(night * 1.4, 0.0, 1.0))
 		disco.queue_redraw()
+	_update_facades()
 	world.position.x = -cam
 	far.position.x = -cam * 0.25
 	_update_sky(1.0 - sky_dark)
@@ -714,7 +720,9 @@ func _make_bld() -> void:
 	var locked_material := ShaderMaterial.new()
 	locked_material.shader = locked_shader
 	for place in G.places:
-		_canvas(buildings, _draw_bld.bind(place, locked_material))
+		var front := _canvas(buildings, _draw_bld.bind(place, locked_material))
+		front.hide()
+		_facades[place.id] = [front]
 	var street := Node2D.new()
 	bld.add_child(street)
 	for k in _chunks():
@@ -723,6 +731,24 @@ func _make_bld() -> void:
 	bug = _canvas(bld, func(ci): Art.caterpillar(ci, 0.0, 0.0, 0.0, 0.3))
 	bld.move_child(bug, 1)
 	bug.hide()
+
+
+## Hidden canvases skip mesh construction when entering town or switching to night.
+## Prepare each front and its lights together before they reach the screen. Keep
+## them a little longer on the way out so a turn doesn't rebuild the same front.
+func _update_facades() -> void:
+	if absf(cam - _facade_cam) < 100.0 and vw == _facade_width:
+		return
+	_facade_cam = cam
+	_facade_width = vw
+	for place in G.places:
+		var layers: Array = _facades[place.id]
+		var shown: bool = layers[0].visible
+		var margin := maxf(240.0, place.w * 0.5 + 60.0) + (460.0 if shown else 240.0)
+		var nearby := _in_view(place.x, margin)
+		if shown != nearby:
+			for layer in layers:
+				layer.visible = nearby
 
 
 func _redraw_bld() -> void:

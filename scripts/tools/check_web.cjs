@@ -61,7 +61,7 @@ async function check() {
       if (/SCRIPT ERROR|ERROR:|FLOW FAIL|WebGL.*fail/i.test(msg.text())) errors.push(msg.text());
     });
     for (const [width, height, scenes] of [
-      [1180, 820, ["map", "town_bakery", "town_daycare", "game_art_paint"]],
+      [1180, 820, ["map", "gate", "town_bakery", "town_daycare", "game_art_paint"]],
       [820, 1180, ["map", "night", "home", "game_art_dots"]],
     ]) {
       await page.setViewportSize({width, height});

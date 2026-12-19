@@ -160,7 +160,7 @@ static func _draw_rounded_mask(ci: CanvasItem, rect: Rect2, radius: float, col: 
 	var texture: ImageTexture = _rounded_masks.get(key)
 	var margin := ceili(key * 0.25 + 1.0)
 	if texture == null:
-		texture = _make_rounded_mask(key * 0.25, margin)
+		texture = ImageTexture.create_from_image(_make_rounded_mask(key * 0.25, margin))
 		_rounded_masks[key] = texture
 	var corner := Vector2(margin, margin)
 	RenderingServer.canvas_item_add_nine_patch(ci.get_canvas_item(), rect.grow(1.0),
@@ -168,7 +168,7 @@ static func _draw_rounded_mask(ci: CanvasItem, rect: Rect2, radius: float, col: 
 		RenderingServer.NINE_PATCH_STRETCH, RenderingServer.NINE_PATCH_STRETCH, true, col)
 
 
-static func _make_rounded_mask(radius: float, margin: int) -> ImageTexture:
+static func _make_rounded_mask(radius: float, margin: int) -> Image:
 	var side := margin * 2 + 2
 	var center := side * 0.5
 	var flat_extent := center - 1.0 - radius
@@ -181,7 +181,7 @@ static func _make_rounded_mask(radius: float, margin: int) -> ImageTexture:
 			var dy := absf(y + 0.5 - center) - flat_extent
 			var distance := Vector2(maxf(dx, 0.0), maxf(dy, 0.0)).length() + minf(maxf(dx, dy), 0.0) - radius
 			pixels[(y * side + x) * 4 + 3] = roundi(255.0 * clampf(0.5 - distance, 0.0, 1.0))
-	return ImageTexture.create_from_image(Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, pixels))
+	return Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, pixels)
 
 
 static func circ(ci: CanvasItem, x: float, y: float, r: float, col: Color) -> void:
@@ -194,14 +194,14 @@ static func ell(ci: CanvasItem, x: float, y: float, rx: float, ry: float, col: C
 	var side := clampi(nearest_po2(ceili(2.0 * maxf(rx, ry))), 16, 256)
 	var texture: ImageTexture = _disks.get(side)
 	if texture == null:
-		texture = _make_disk(side)
+		texture = ImageTexture.create_from_image(_make_disk(side))
 		_disks[side] = texture
 	var half_size := Vector2(rx, ry) * (float(side) / (side - 2.0))
 	ci.draw_texture_rect(texture, Rect2(Vector2(x, y) - half_size, half_size * 2.0), false, col)
 
 
 ## A disk close to the size of the drawing keeps the coverage ramp about a pixel wide.
-static func _make_disk(side: int) -> ImageTexture:
+static func _make_disk(side: int) -> Image:
 	var center := (side - 1) * 0.5
 	var pixels = PackedByteArray()
 	pixels.resize(side * side * 4)
@@ -210,7 +210,7 @@ static func _make_disk(side: int) -> ImageTexture:
 		for x in side:
 			var distance := Vector2(x - center, y - center).length()
 			pixels[(y * side + x) * 4 + 3] = roundi(255.0 * clampf(center - distance, 0.0, 1.0))
-	return ImageTexture.create_from_image(Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, pixels))
+	return Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, pixels)
 
 
 ## An opaque fill bar can change width without caching a new outline each frame.
@@ -1207,6 +1207,89 @@ static func draw_furn(ci: CanvasItem, id: String, base: Transform2D, lamp_on := 
 
 # ------------------------------------------------------------- buildings
 
+## Keep a facade in one retained canvas command. The roof, windows and door share
+## the original masks, in 32px tiles. Text and moving decorations stay independent.
+class Facade:
+	const RADII := [2, 3, 4, 5, 6, 10, 12]
+	const TILE := 32
+	const SIZE := Vector2(TILE * 8, TILE) # one disk and seven corner masks
+	const WHITE := Vector2(8, 8) / SIZE # opaque center of the disk in tile zero
+	var vertices := PackedVector2Array()
+	var colors := PackedColorArray()
+	var uv := PackedVector2Array()
+	var indices := PackedInt32Array()
+
+	func _quad(i: int, stride: int) -> void:
+		indices.append(i)
+		indices.append(i + 1)
+		indices.append(i + stride)
+		indices.append(i + stride)
+		indices.append(i + 1)
+		indices.append(i + stride + 1)
+
+	func _rect(box: Rect2, col: Color, region: Rect2) -> void:
+		_quad(vertices.size(), 2)
+		for y in [0.0, 1.0]:
+			for x in [0.0, 1.0]:
+				var offset := Vector2(x, y)
+				vertices.append(box.position + box.size * offset)
+				colors.append(col)
+				uv.append(region.position + region.size * offset)
+
+	func rect(box: Rect2, col: Color) -> void:
+		_rect(box, col, Rect2(WHITE, Vector2.ZERO))
+
+	func oval(x: float, y: float, rx: float, ry: float, col: Color) -> void:
+		var half_size := Vector2(rx, ry) * (16.0 / 14.0)
+		_rect(Rect2(Vector2(x, y) - half_size, half_size * 2.0), col, Rect2(Vector2.ZERO, Vector2(16, 16) / SIZE))
+
+	# Index the nine patches into a shared four-by-four grid, keeping the
+	# one-pixel antialiased border and stretching only the flat middle.
+	func rounded(x: float, y: float, w: float, h: float, r: int, col: Color) -> void:
+		var tile := RADII.find(r) + 1
+		assert(tile > 0 and w >= 2 * r and h >= 2 * r)
+		var xs := [x - 1, x + r, x + w - r, x + w + 1]
+		var ys := [y - 1, y + r, y + h - r, y + h + 1]
+		var texels := [0, r + 1, r + 3, 2 * r + 4]
+		for row in 4:
+			for column in 4:
+				if row < 3 and column < 3:
+					_quad(vertices.size(), 4)
+				vertices.append(Vector2(xs[column], ys[row]))
+				colors.append(col)
+				uv.append(Vector2(tile * TILE + texels[column], texels[row]) / SIZE)
+
+	# Roof triangles, awning stripes and window reflections are convex.
+	func polygon(coords: Array, col: Color) -> void:
+		var start := vertices.size()
+		for i in range(0, coords.size(), 2):
+			if i >= 4:
+				indices.append_array(PackedInt32Array([start, vertices.size() - 1, vertices.size()]))
+			vertices.append(Vector2(coords[i], coords[i + 1]))
+			colors.append(col)
+			uv.append(WHITE)
+
+
+static var _facade_texture: ImageTexture
+
+
+static func _draw_facade(ci: CanvasItem, batch: Facade) -> void:
+	if batch.indices.is_empty():
+		return
+	if _facade_texture == null:
+		assert((Facade.RADII.size() + 1) * Facade.TILE <= Facade.SIZE.x)
+		var atlas := Image.create(int(Facade.SIZE.x), int(Facade.SIZE.y), false, Image.FORMAT_RGBA8)
+		var disk := _make_disk(16)
+		atlas.blit_rect(disk, Rect2i(Vector2i.ZERO, disk.get_size()), Vector2i.ZERO)
+		for i in Facade.RADII.size():
+			var r: int = Facade.RADII[i]
+			var mask := _make_rounded_mask(r, r + 1)
+			atlas.blit_rect(mask, Rect2i(Vector2i.ZERO, mask.get_size()), Vector2i((i + 1) * Facade.TILE, 0))
+		_facade_texture = ImageTexture.create_from_image(atlas)
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), batch.indices, batch.vertices,
+		batch.colors, batch.uv, PackedInt32Array(), PackedFloat32Array(), _facade_texture.get_rid())
+
+
 static func place_windows(b: Dictionary) -> Array:
 	var d = G.place_dims(b)
 	var out = []
@@ -1335,54 +1418,56 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool) -> void:
 	var col = Color("#b9bfcc") if locked else Color(d.color)
 	var trim = col.lerp(Color("#514050"), 0.56)
 	var ivory = Color("#fff2d8")
-	rr(ci, x, y, d.w, d.h + 9, 5, col)
+	var batch := Facade.new()
+	batch.rounded(x, y, d.w, d.h + 9, 5, col)
 	var residential = b.id == "home" or b.has("house") or b.has("property")
 	if residential:
 		for board_y in range(22, int(d.h) - 14, 19):
-			ci.draw_rect(Rect2(x + 8, y + board_y, d.w - 16, 2), col.darkened(0.08))
+			batch.rect(Rect2(x + 8, y + board_y, d.w - 16, 2), col.darkened(0.08))
 	for side_x in [x + 4, x + d.w - 15]:
-		ci.draw_rect(Rect2(side_x, y + 8, 11, d.h - 8), col.lightened(0.22))
-	ci.draw_rect(Rect2(x, gy - 14, d.w, 18), col.darkened(0.21))
+		batch.rect(Rect2(side_x, y + 8, 11, d.h - 8), col.lightened(0.22))
+	batch.rect(Rect2(x, gy - 14, d.w, 18), col.darkened(0.21))
 	if d.roof == "tri":
-		rr(ci, x + 41, y - 54, 24, 62, 2, trim)
-		rr(ci, x + 37, y - 58, 32, 8, 2, trim.lightened(0.22))
-		polyf(ci, [x - 13, y + 14, b.x, y - 67, x + d.w + 13, y + 14], ivory)
-		polyf(ci, [x - 18, y + 7, b.x, y - 76, x + d.w + 18, y + 7], trim)
-		polyf(ci, [b.x - 76, y + 7, b.x, y - 41, b.x + 76, y + 7], col.lightened(0.24))
+		batch.rounded(x + 41, y - 54, 24, 62, 2, trim)
+		batch.rounded(x + 37, y - 58, 32, 8, 2, trim.lightened(0.22))
+		batch.polygon([x - 13, y + 14, b.x, y - 67, x + d.w + 13, y + 14], ivory)
+		batch.polygon([x - 18, y + 7, b.x, y - 76, x + d.w + 18, y + 7], trim)
+		batch.polygon([b.x - 76, y + 7, b.x, y - 41, b.x + 76, y + 7], col.lightened(0.24))
 	elif d.h >= 230:
-		ci.draw_rect(Rect2(x, y + 108, d.w, 6), col.lightened(0.32))
+		batch.rect(Rect2(x, y + 108, d.w, 6), col.lightened(0.32))
 	if d.roof == "flat":
-		rr(ci, x - 10, y - 16, d.w + 20, 30, 10, col.darkened(0.2))
-		rr(ci, x - 13, y - 19, d.w + 26, 8, 3, trim)
-		ci.draw_rect(Rect2(x - 5, y + 7, d.w + 10, 5), ivory)
+		batch.rounded(x - 10, y - 16, d.w + 20, 30, 10, col.darkened(0.2))
+		batch.rounded(x - 13, y - 19, d.w + 26, 8, 3, trim)
+		batch.rect(Rect2(x - 5, y + 7, d.w + 10, 5), ivory)
 	elif d.roof == "awning":
 		var n = int((d.w + 20) / 28.0)
 		var sw = (d.w + 20) / float(n)
 		for k in n:
 			var stripe = ivory if k % 2 == 0 else trim
 			var sx = x - 10 + k * sw
-			polyf(ci, [sx + 6, y - 23, sx + sw + 6, y - 23, sx + sw, y + 5, sx, y + 5], stripe)
-			rr(ci, sx, y + 2, sw, 14, 6, stripe.darkened(0.08))
+			batch.polygon([sx + 6, y - 23, sx + sw + 6, y - 23, sx + sw, y + 5, sx, y + 5], stripe)
+			batch.rounded(sx, y + 2, sw, 14, 6, stripe.darkened(0.08))
 	for w in place_windows(b):
-		rr(ci, w.x - 5, w.y - 5, w.w + 10, w.h + 10, 10, Color.WHITE)
-		_window_glass(ci, w, Color("#83c9dc"))
-		rr(ci, w.x - 8, w.y + w.h + 4, w.w + 16, 7, 3, col.darkened(0.2))
+		batch.rounded(w.x - 5, w.y - 5, w.w + 10, w.h + 10, 10, Color.WHITE)
+		_window_glass(batch, w, Color("#83c9dc"))
+		batch.rounded(w.x - 8, w.y + w.h + 4, w.w + 16, 7, 3, col.darkened(0.2))
 		if residential and d.roof == "tri":
 			for sprig in 5:
 				var stem_x = w.x + 4 + sprig * 10
 				var stem_y = w.y + w.h + 3 - (sprig % 2) * 3
-				ell(ci, stem_x, stem_y, 5, 4, Color("#638e70"))
+				batch.oval(stem_x, stem_y, 5, 4, Color("#638e70"))
 				if sprig % 2 == 1:
-					circ(ci, stem_x, stem_y - 3, 3.4, Color("#ffdf92"))
-			rr(ci, w.x - 4, w.y + w.h + 3, w.w + 8, 9, 2, Color("#a96d57"))
-	rr(ci, b.x - 38, gy - 104, 76, 106, 5, ivory)
-	rr(ci, b.x - 32, gy - 99, 64, 99, 3, trim)
-	rr(ci, b.x - 24, gy - 91, 48, 37, 3, Color("#aedee5"))
-	ci.draw_rect(Rect2(b.x - 2, gy - 91, 4, 37), trim)
-	rr(ci, b.x - 24, gy - 44, 48, 34, 3, trim.darkened(0.21))
-	rr(ci, b.x - 21, gy - 41, 42, 28, 2, trim.lightened(0.11))
-	circ(ci, b.x + 21, gy - 49, 4.5, Color("#ffda83"))
-	rr(ci, b.x - 45, gy, 90, 7, 3, ivory)
+					batch.oval(stem_x, stem_y - 3, 3.4, 3.4, Color("#ffdf92"))
+			batch.rounded(w.x - 4, w.y + w.h + 3, w.w + 8, 9, 2, Color("#a96d57"))
+	batch.rounded(b.x - 38, gy - 104, 76, 106, 5, ivory)
+	batch.rounded(b.x - 32, gy - 99, 64, 99, 3, trim)
+	batch.rounded(b.x - 24, gy - 91, 48, 37, 3, Color("#aedee5"))
+	batch.rect(Rect2(b.x - 2, gy - 91, 4, 37), trim)
+	batch.rounded(b.x - 24, gy - 44, 48, 34, 3, trim.darkened(0.21))
+	batch.rounded(b.x - 21, gy - 41, 42, 28, 2, trim.lightened(0.11))
+	batch.oval(b.x + 21, gy - 49, 4.5, 4.5, Color("#ffda83"))
+	batch.rounded(b.x - 45, gy, 90, 7, 3, ivory)
+	_draw_facade(ci, batch)
 	if b.id == "school":
 		rr(ci, b.x - 32, y - 62, 64, 58, 6, ivory)
 		polyf(ci, [b.x - 45, y - 59, b.x, y - 88, b.x + 45, y - 59], trim)
@@ -1440,17 +1525,19 @@ static func _draw_new_landmark(ci: CanvasItem, b: Dictionary, locked: bool) -> v
 	sign_board(ci, x, y - 151, ("🔒 " if locked else b.icon + " ") + b.name)
 
 
-static func _window_glass(ci: CanvasItem, w: Dictionary, glass: Color) -> void:
-	rr(ci, w.x, w.y, w.w, w.h, 4, glass)
-	polyf(ci, [w.x + 6, w.y + 5, w.x + 20, w.y + 5, w.x + 5, w.y + 24, w.x + 5, w.y + 8], glass.lightened(0.36))
-	ci.draw_rect(Rect2(w.x + w.w * 0.5 - 2, w.y, 4, w.h), Color("#fff2d8"))
-	ci.draw_rect(Rect2(w.x, w.y + 19, w.w, 4), Color("#fff2d8"))
+static func _window_glass(batch: Facade, w: Dictionary, glass: Color) -> void:
+	batch.rounded(w.x, w.y, w.w, w.h, 4, glass)
+	batch.polygon([w.x + 6, w.y + 5, w.x + 20, w.y + 5, w.x + 5, w.y + 24, w.x + 5, w.y + 8], glass.lightened(0.36))
+	batch.rect(Rect2(w.x + w.w * 0.5 - 2, w.y, 4, w.h), Color("#fff2d8"))
+	batch.rect(Rect2(w.x, w.y + 19, w.w, 4), Color("#fff2d8"))
 
 
 static func draw_place_lights(ci: CanvasItem, b: Dictionary) -> void:
 	if b.roof == "none":
 		return
+	var batch := Facade.new()
 	for w in place_windows(b):
 		if w.lit:
-			rr(ci, w.x - 8, w.y - 8, w.w + 16, w.h + 16, 12, Color(1, 0.9, 0.45, 0.25))
-			_window_glass(ci, w, Color("#ffce73"))
+			batch.rounded(w.x - 8, w.y - 8, w.w + 16, w.h + 16, 12, Color(1, 0.9, 0.45, 0.25))
+			_window_glass(batch, w, Color("#ffce73"))
+	_draw_facade(ci, batch)

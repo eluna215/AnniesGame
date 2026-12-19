@@ -7,12 +7,17 @@ extends "res://scripts/tests/test_base.gd"
 const SECONDS := 4.0
 
 
-func run(_a: String) -> void:
+func run(arg: String) -> void:
 	_demo_save()
 	# no waiting for the screen: each frame then takes exactly as long as its work
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	await _wait(1.0)
+	if arg == "--perf=street":
+		await _street()
+		print("FLOW DONE")
+		main.quit_game()
+		return
 	await _measure("title screen")
 	main.start_city()
 	await _wait(1.0)
@@ -35,6 +40,35 @@ func run(_a: String) -> void:
 	await _measure("a mini game")
 	print("FLOW DONE")
 	main.quit_game()
+
+
+## Compare the same facades across builds without traffic drifting through the shot.
+## The last leg restores the actors and normal scrolling for a moving sample.
+func _street() -> void:
+	main.start_city()
+	main.set_process(false)
+	var city = main.city
+	city.acts.hide()
+	for sample in [["house1", 12], ["bakery", 12], ["library", 22]]:
+		G.save.clock = sample[1] * 60.0
+		main.ui.refresh()
+		city.px = G.place(sample[0]).x
+		city.set_process(true)
+		await _wait(0.5)
+		city.set_process(false)
+		var label: String = sample[0] + (" night" if sample[1] == 22 else " day")
+		print("STREET view ", sample[0])
+		await _wait(0.7)
+		await _measure(label)
+	city.acts.show()
+	G.save.clock = 12.0 * 60.0
+	main.ui.refresh()
+	city.set_process(true)
+	await _wait(0.5)
+	G.move = 1
+	await _measure("Library walk")
+	G.move = 0
+	main.set_process(true)
 
 
 func _measure(what: String) -> void:

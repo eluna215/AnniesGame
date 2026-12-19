@@ -2489,6 +2489,35 @@ func _flow_scoreboard() -> void:
 	main.ui.close()
 
 
+func _check_street_visibility() -> void:
+	var city = main.city
+	var old_cam: float = city.cam
+	var old_width: float = city.vw
+	var covered := true
+	var paired := true
+	var distant_hidden := true
+	for width in [450.0, 960.0, 2048.0]:
+		city.vw = width
+		for left in range(0, int(G.world_w), 93):
+			city.cam = float(left)
+			city._update_facades()
+			for place in G.places:
+				var layers: Array = city._facades[place.id]
+				var shown: bool = layers[0].visible
+				if city._in_view(place.x, maxf(240.0, G.place_dims(place).w * 0.5 + 60.0)):
+					covered = covered and shown
+				if not city._in_view(place.x, 1000.0):
+					distant_hidden = distant_hidden and not shown
+				if place.roof != "none":
+					paired = paired and layers.size() == 2 and layers[1].visible == shown
+	_check("street fronts cover the camera at portrait, landscape and wide sizes", covered)
+	_check("night windows follow their buildings across district jumps", paired)
+	_check("distant street fronts stay hidden", distant_hidden)
+	city.cam = old_cam
+	city.vw = old_width
+	city._update_facades()
+
+
 func _flow_multiple_homes() -> void:
 	_demo_save()
 	var older := G.save.duplicate(true)
@@ -2516,6 +2545,7 @@ func _flow_multiple_homes() -> void:
 	_check("new districts extend the walkable street and map through Hilltop",
 		G.save.cityLevel == 5 and G.max_x() > G.place("hilltop_estate").x
 		and main.ui._map_spots().star_lookout.y > main.ui._map_spots().greenhouse.y)
+	_check_street_visibility()
 
 	main.open_place(G.place("garden_house"))
 	await _wait(0.1)

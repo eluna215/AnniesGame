@@ -4,6 +4,10 @@ extends Node2D
 const Art = preload("res://scripts/draw/art.gd")
 const Games = preload("res://scripts/minigames/games.gd")
 const PartyGames = preload("res://scripts/online/party_games.gd")
+const TaskPlayer = preload("res://scripts/minigames/task_player.gd")
+const CounterPlay = preload("res://scripts/minigames/counter_play.gd")
+var player: TaskPlayer
+
 const LOW_TIME_FRACTION := 0.22
 
 var main
@@ -36,11 +40,26 @@ func _ready() -> void:
 
 func begin(id: String) -> void:
 	gid = id
-	badge.visible = G.has_uniform(id)
+	player = null
+	match id:
+		"chef", "bank", "icecream": player = CounterPlay.new()
+		"mailsort", "coinsort", "healthy":
+			player = preload("res://scripts/minigames/delivery_play.gd").new()
+		"farm", "fish", "fire", "hunt", "mole", "cop", "hide", "pethide", "balloons":
+			player = preload("res://scripts/minigames/field_play.gd").new()
+		"math", "shapes", "pattern", "sums", "spell", "words", "teacher", "shelf", "mail", "pairs", "chick", "clue", "cavity", "ladder":
+			player = preload("res://scripts/minigames/study_play.gd").new()
+		"doctor", "dentist", "architect":
+			player = preload("res://scripts/minigames/workshop_play.gd").new()
+		"bowl", "hoops", "goal", "pool", "hockey":
+			player = preload("res://scripts/minigames/sports_play.gd").new()
+	badge.visible = player == null and G.has_uniform(id)
 	badge.queue_redraw()
 	game = PartyGames.make(id) if id.begins_with("p_") else Games.make(id)
 	_layout()
 	game.init()
+	if player != null:
+		player.setup(game, id)
 	start_time = game.time
 	low_time_cued = false
 	done = false
@@ -67,6 +86,8 @@ func _end_art_stroke() -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		_end_art_stroke()
+		if player != null:
+			player.cancel()
 
 
 func _layout() -> void:
@@ -84,6 +105,9 @@ func _layout() -> void:
 	badge.position = Vector2(14, _top() + 2)
 	if game != null:
 		game.vw = vw
+	if player != null and player.g == game:
+		player.cancel()
+		player.reset_position()
 	queue_redraw()
 
 
@@ -94,6 +118,8 @@ func _process(dt: float) -> void:
 	if not game.no_timer:
 		game.time -= dt * Games.CLOCK_SPEED
 	game.update(dt)
+	if player != null:
+		player.tick(dt)
 	for i in range(game.fx.size() - 1, -1, -1):
 		game.fx[i].t += dt
 		if game.fx[i].t >= 0.9:
@@ -110,24 +136,57 @@ func finish() -> void:
 	if done:
 		return
 	done = true
+	if player != null:
+		player.cancel()
 	if gid.begins_with("p_"):
 		Party.leave()   # tells the friends in the game that this player is out
 	var coins = int(min(game.max_pay, round(game.score * game.pay)))
 	main.game_finished(gid, game, coins)
 
 
+func _exit_round() -> void:
+	if gid.begins_with("p_") or game.art or game.score > 0:
+		finish()
+	else:
+		done = true
+		main.leave_game()
+
+
+func _handle_task(e: InputEvent) -> void:
+	if e.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	var finger := TaskPlayer.MOUSE
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		finger = e.index
+	elif not (e is InputEventMouseMotion or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)):
+		return
+	var at: Vector2 = make_input_local(e).position
+	if e is InputEventScreenDrag or e is InputEventMouseMotion:
+		player.motion(finger, at)
+	elif e.pressed:
+		if player.hand != TaskPlayer.NO_HAND:
+			return
+		if Art.hit(_quit_btn(), at.x, at.y):
+			_exit_round()
+		elif at.y > _top() + 62:
+			player.press(finger, at)
+	elif finger == player.hand:
+		if e.canceled:
+			player.cancel()
+		else:
+			player.release(finger, at)
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or game == null or done or G.modal:
 		return
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+	if player != null and not e is InputEventKey:
+		_handle_task(e)
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		var m = make_input_local(e).position
 		if e.pressed:
 			if Art.hit(_quit_btn(), m.x, m.y):
-				if gid.begins_with("p_") or game.art or game.score > 0:
-					finish()
-				else:
-					done = true
-					main.leave_game()
+				_exit_round()
 				return
 			pressed = true
 			game.down(m.x, m.y)
@@ -144,7 +203,10 @@ func _unhandled_input(e: InputEvent) -> void:
 func _draw() -> void:
 	if game == null:
 		return
-	game.draw(self)
+	if player != null:
+		player.draw(self)
+	else:
+		game.draw(self)
 	for f in game.fx:
 		var a = 1.0 - f.t / 0.9
 		var c: Color = f.c
@@ -153,6 +215,10 @@ func _draw() -> void:
 	# top bar
 	var ty = _top()
 	Art.rr(self, 12, ty + 10, vw - 24, 52, 22, Color(1, 1, 1, 0.94))
+	if player != null and player.tip != "" and ty <= -45:
+		var tip_width := Art.txt_w(player.tip, 19) + 42
+		Art.rr(self, vw*0.5-tip_width*0.5, ty+72, tip_width, 38, 19, Color("#fffaf0"))
+		Art.txt(self, player.tip, vw*0.5, ty+91, 19, Color("#30344f"))
 	var title_x = 96.0 if badge.visible else 34.0
 	Art.txt(self, game.title, title_x, ty + 36, 24, Color("#444455"), -1)
 	if not gid.begins_with("p_"):   # play-together games have winners, not a score

@@ -340,7 +340,7 @@ class Bowl extends Games.Game:
 
 	func _init() -> void:
 		title = "Bowling"
-		how = "The ball slides from side to side. Tap once to stop it, then tap again when the arrow points where you want to roll!\nYou get 5 turns with 2 balls each. Knock all ten pins down for a bonus."
+		how = "Swipe the ball toward the pins. Or tap to stop it, then tap again to roll!\nYou get 5 turns with 2 balls each. Knock all ten pins down for a bonus."
 		job = false
 		fun = 30
 		pay = 0.5
@@ -604,7 +604,7 @@ class Hoops extends Games.Game:
 
 	func _init() -> void:
 		title = "Basketball"
-		how = "The arrow slides up and down the power bar. Tap when it is in the green part to score!\nThe farther the hoop, the more power you need."
+		how = "Drag the ball up and let go when the arrow reaches green. You can also time a tap!\nThe farther the hoop, the more power you need."
 		job = false
 		fun = 30
 		pay = 2.0
@@ -677,9 +677,6 @@ class Hoops extends Games.Game:
 			Art.line(ci, nx, h.y, h.x + (nx - h.x) * 0.6, h.y + 40, Color(1, 1, 1, 0.9), 2)
 		Art.line(ci, h.x - 18, h.y + 20, h.x + 18, h.y + 20, Color(1, 1, 1, 0.9), 2)
 		Art.rr(ci, h.x - 30, h.y - 4, 62, 8, 4, Color("#ff8a3d"))
-		# the player
-		Art.draw_char(ci, G.me(), Art.xf(cx() - 270, 474, 0.9), {})
-		Tools.reset(ci)
 		var b = start() if k < 0.0 else ball_pos()
 		Art.circ(ci, b.x, b.y, 19, Color("#e8762c"))
 		ci.draw_arc(b, 19.0, 0.0, TAU, 24, Color("#8a4416"), 2.0, true)
@@ -693,7 +690,7 @@ class Hoops extends Games.Game:
 		Art.rr(ci, bx, gy, 34, gw * 310.0, 6, Color("#6bcb77"))
 		var my = 450.0 - m * 310.0
 		Art.polyf(ci, [bx + 62.0, my - 13.0, bx + 62.0, my + 13.0, bx + 36.0, my], Color("#ff6b6b"))
-		Art.txt(ci, "Tap when the arrow is in the green!", cx() + 40, 100, 21, Color("#667"))
+		Art.txt(ci, "Lift the ball or tap on green!", cx() + 40, 100, 21, Color("#667"))
 
 
 # ------------------------------------------------------------------ soccer
@@ -789,7 +786,7 @@ class Goal extends Games.Game:
 			_ball(ci, target, 13)
 		elif k < 0.0:
 			_ball(ci, Vector2(cx(), 460), 24)
-			Art.txt(ci, "Tap where to kick!", cx(), 512, 20, Color.WHITE)
+			Art.txt(ci, "Swipe the ball or tap the net!", cx(), 512, 20, Color.WHITE)
 
 	func _ball(ci: CanvasItem, p: Vector2, r: float) -> void:
 		Art.circ(ci, p.x, p.y, r, Color.WHITE)

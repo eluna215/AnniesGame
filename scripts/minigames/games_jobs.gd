@@ -481,7 +481,6 @@ class Sort extends Games.Game:
 	const COIN_COL := {1: "#d99a5b", 2: "#c9d3e0", 5: "#ffd23f", 10: "#ffb400"}
 	var kind := "mailsort"
 	var item := {}         # {bin, pic}
-	var slide := 0.0
 	var lock := 0.0
 	var wrong := -1
 	var shake := 0.0
@@ -493,15 +492,15 @@ class Sort extends Games.Game:
 		match k:
 			"mailsort":
 				title = "Sort the Mail"
-				how = "Every letter has a coloured stamp. Tap the mailbox with the same colour!\nA wrong mailbox costs a little time."
+				how = "Every letter has a coloured stamp. Drag the letter to the matching mailbox or tap the box.\nA wrong mailbox costs a little time."
 				hat = "mail"
 			"healthy":
 				title = "Healthy or Treat?"
-				how = "Help the patients eat well! Is the food good for you every day, or just a treat?\nTap the right basket."
+				how = "Help the patients eat well! Is the food good for you every day, or just a treat?\nDrag the snack to the right basket or tap the basket."
 				hat = "doctor"
 			"coinsort":
 				title = "Coin Sorting"
-				how = "The coins are all mixed up. Tap the jar with the same number as the coin!\nA wrong jar costs a little time."
+				how = "The coins are all mixed up. Drag the coin to the matching jar or tap the jar.\nA wrong jar costs a little time."
 
 	func init() -> void:
 		next()
@@ -522,7 +521,6 @@ class Sort extends Games.Game:
 		item = {"bin": b, "pic": ""}
 		if kind == "healthy":
 			item.pic = (GOOD_FOOD if b == 0 else TREATS).pick_random()
-		slide = 0.0
 		wrong = -1
 
 	func bin_rect(i: int) -> Dictionary:
@@ -531,7 +529,6 @@ class Sort extends Games.Game:
 		return {"x": cx() + (i - (n - 1) * 0.5) * (w + 14.0) - w * 0.5, "y": 352.0, "w": w, "h": 150.0}
 
 	func update(dt: float) -> void:
-		slide = min(1.0, slide + dt * 4.0)
 		shake = max(0.0, shake - dt)
 		if lock > 0.0:
 			lock -= dt
@@ -560,27 +557,7 @@ class Sort extends Games.Game:
 		Art.circ(ci, x, y, r * 0.78, c.lightened(0.25))
 		Art.txt(ci, str(v), x, y, int(r * 0.95), Color("#5a4420"))
 
-	func draw(ci: CanvasItem) -> void:
-		bg(ci, {"mailsort": Color("#cfe6ff"), "healthy": Color("#d9f4f1"), "coinsort": Color("#e6efe2")}[kind])
-		ci.draw_rect(Rect2(-200, 330, vw + 400, 2000), Color(0, 0, 0, 0.06))
-		# the thing to sort, sliding in from the top
-		var iy = lerp(40.0, 200.0, slide)
-		var a = 1.0 - clamp(lock / 0.3, 0.0, 1.0) if lock > 0.0 else 1.0
-		match kind:
-			"mailsort":
-				Art.rr(ci, cx() - 110, iy - 66, 220, 132, 12, Color(1, 1, 1, a))
-				Art.polyf(ci, [cx() - 110, iy - 56, cx(), iy + 6, cx() + 110, iy - 56, cx() + 110, iy - 62, cx() - 110, iy - 62], Color(0.91, 0.93, 0.96, a))
-				Art.rr(ci, cx() + 40, iy - 52, 56, 56, 8, Color(Color(MAIL_COLS[item.bin]), a))
-				Art.rr(ci, cx() + 48, iy - 44, 40, 40, 5, Color(1, 1, 1, 0.45 * a))
-				for k in 3:
-					Art.rr(ci, cx() - 88, iy + 20 + k * 13, 100 - k * 20, 6, 3, Color(0.79, 0.83, 0.88, a))
-			"healthy":
-				Art.circ(ci, cx(), iy, 74, Color(1, 1, 1, a))
-				Art.txt(ci, item.pic, cx(), iy, 84, Color(1, 1, 1, a))
-			"coinsort":
-				if a > 0.5:
-					coin(ci, COINS[item.bin], cx(), iy, 62)
-		Art.txt(ci, {"mailsort": "Which mailbox?", "healthy": "Good every day, or a treat?", "coinsort": "Which jar?"}[kind], cx(), 312, 20, Color("#667"))
+	func draw_bins(ci: CanvasItem) -> void:
 		for i in bins():
 			var r = bin_rect(i)
 			var sx = sin(shake * 70.0) * 7.0 if (i == wrong and shake > 0.0) else 0.0
@@ -784,10 +761,6 @@ class Order extends Games.Game:
 		for i in n:
 			var ry = 500.0 - (i + 0.5) * step
 			Art.rr(ci, lx - 22, ry - 4, 50, 8, 3, Color("#ff6b6b") if i < done else Color("#c9d3e0"))
-		# the firefighter stands on the highest rung climbed so far
-		var fy = 500.0 - max(0.0, done - 0.5) * step
-		Art.draw_char(ci, G.in_uniform("fire"), Art.xf(lx + 2, fy, 0.5))
-		ci.draw_set_transform_matrix(Transform2D())
 		Art.txt(ci, "Tap %d" % next_n if next_n <= n else "Rescued!", cx() + 132, 100, 24, Color("#667"))
 		for i in nums.size():
 			var q = nums[i]

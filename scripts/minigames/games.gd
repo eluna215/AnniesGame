@@ -846,7 +846,7 @@ class Bank extends Game:
 
 	func _init() -> void:
 		title = "Bank Teller"
-		how = "Each customer says how much money they need. Tap coins until they add up to that number!\nIf you give too much, you start again and lose a little time."
+		how = "Drag coins onto the tray to match the amount the customer wants. You can also tap a coin."
 		pay = 6.0
 		time = 55.0
 
@@ -909,47 +909,6 @@ class Bank extends Game:
 		Art.circ(ci, x, y, r, c)
 		Art.circ(ci, x, y, r * 0.78, c.lightened(0.25))
 		Art.txt(ci, str(v), x, y, int(r * 0.95), Color("#5a4420"))
-
-	func draw(ci: CanvasItem) -> void:
-		bg(ci, Color("#e6efe2"))
-		for k in range(-1, int(vw / 150.0) + 2):
-			Art.rr(ci, k * 150.0 + 30, 70, 26, 280, 8, Color("#d3dfcf"))
-		var x = cx() - 300.0
-		if state == "in":
-			x = lerp(-120.0, x, clamp(st / 0.45, 0.0, 1.0))
-		elif state == "happy" and st > 0.5:
-			x = lerp(x, -120.0, clamp((st - 0.5) / 0.5, 0.0, 1.0))
-		var c = cust.duplicate()
-		if state == "happy":
-			c.mouth = "open"
-			c.eyes = "happy"
-		Art.draw_char(ci, c, Art.xf(x, 420, 1.5), {"walk": t * 9.0 if x < cx() - 302.0 else 0.0})
-		# counter
-		ci.draw_rect(Rect2(-200, 340, vw + 400, 2000), Color("#7c9a8a"))
-		ci.draw_rect(Rect2(-200, 340, vw + 400, 16), Color("#a5c2b2"))
-		if state != "in":
-			var bx = cx() - 196.0
-			Art.rr(ci, bx, 96, 250, 126, 24, Color.WHITE)
-			Art.polyf(ci, [bx + 4, 150, bx - 24, 172, bx + 4, 186], Color.WHITE)
-			# the customer says how much money they need, as a plain number
-			Art.txt(ci, "I need this much:", bx + 125, 122, 19, Color("#8a8aa0"))
-			Art.txt(ci, str(want), bx + 125, 166, 56, Color("#444455"))
-			Art.txt(ci, "coins" if want != 1 else "coin", bx + 125, 200, 17, Color("#8a8aa0"))
-			if state == "happy":
-				Art.txt(ci, "Thank you! 😊", bx + 125, 240, 22, Color("#4a9a5a"))
-		# the tray
-		var sx = sin(shake * 70.0) * 7.0 if shake > 0.0 else 0.0
-		var tx = cx() + 80.0 + sx
-		Art.rr(ci, tx, 104, 330, 214, 22, Color("#f6fbf4"))
-		Art.rr(ci, tx + 14, 118, 302, 128, 14, Color("#dbe9d6"))
-		for i in given.size():
-			coin(ci, given[i], tx + 44 + (i % 7) * 40.0, 152 + (i / 7) * 48.0, 19)
-		var s = total()
-		Art.txt(ci, "%d of %d" % [s, want], tx + 165, 282, 38, Color("#4a9a5a") if s == want else Color("#444455"))
-		var B = buttons()
-		for i in 4:
-			Art.button(ci, B[i], Color.WHITE)
-			coin(ci, COINS[i], B[i].x + 59, B[i].y + 52, 38)
 
 
 # ------------------------------------------------------------ race track
@@ -1292,7 +1251,7 @@ class Diner extends Game:
 
 	func _init() -> void:
 		title = "Bloom Diner"
-		how = "Customers ask for a dish. Their bubble shows what goes into it. Tap those things on the counter to make it!\nIf a customer waits too long and leaves, your shift is over."
+		how = "Drag each ingredient in the order to the plate before your customer leaves. Or tap it to have your chef bring it over."
 		hat = "chef"
 		pay = 6.0
 		time = 60.0
@@ -1366,63 +1325,6 @@ class Diner extends Game:
 					patience -= 0.2
 					bad(x, y - 40, "Not that one!")
 				return
-
-	func draw(ci: CanvasItem) -> void:
-		bg(ci, Color("#ffe9cf"))
-		for k in range(-2, int(vw / 80.0) + 3):
-			ci.draw_rect(Rect2(k * 80.0, 70, 40, 250), Color("#ffdfba"))
-		# the customer walks in from the left and leaves the same way
-		var x = cx() - 230.0
-		if state == "in":
-			x = lerp(-120.0, x, clamp(st / 0.45, 0.0, 1.0))
-		elif state == "happy" and st > 0.35:
-			x = lerp(x, -120.0, clamp((st - 0.35) / 0.45, 0.0, 1.0))
-		elif state == "angry" and st > 0.5:
-			x = lerp(x, -120.0, clamp((st - 0.5) / 0.6, 0.0, 1.0))
-		var c = cust.duplicate()
-		if state == "angry":
-			c.mouth = "tiny"
-			c.eyes = "dot"
-		elif state == "happy":
-			c.mouth = "open"
-			c.eyes = "happy"
-		elif patience < 0.35:
-			c.mouth = "tiny"
-		Art.draw_char(ci, c, Art.xf(x, 420, 1.5), {"walk": t * 9.0 if x < cx() - 232.0 else 0.0})
-		# counter
-		ci.draw_rect(Rect2(-200, 330, vw + 400, 2000), Color("#c98f5a"))
-		ci.draw_rect(Rect2(-200, 330, vw + 400, 16), Color("#e0aa74"))
-		# speech bubble with the order
-		if state == "wait" or state == "happy" or (state == "angry" and st < 0.5):
-			var n = want.size()
-			var bw = 300.0
-			var bx = cx() - 110.0
-			Art.rr(ci, bx, 84, bw, 196, 24, Color.WHITE)
-			Art.polyf(ci, [bx + 4, 160, bx - 24, 180, bx + 4, 196], Color.WHITE)
-			# the dish, then what goes into it
-			Art.txt(ci, dish.pic, bx + 56, 130, 56, Color.WHITE)
-			Art.txt(ci, dish.name, bx + 96, 118, 22, Color("#444455"), -1)
-			Art.txt(ci, "You need:", bx + 96, 146, 15, Color("#8a8aa0"), -1)
-			for i in n:
-				var fx = bx + bw * 0.5 + (i - (n - 1) * 0.5) * 78.0
-				var got = served.has(want[i])
-				Art.rr(ci, fx - 33, 168, 66, 52, 14, Color("#d8f5dc") if got else Color("#f1f3f8"))
-				Art.txt(ci, ING[want[i]], fx, 194, 32, Color.WHITE)
-				if got:
-					Art.circ(ci, fx + 26, 212, 12, Color("#6bcb77"))
-					ci.draw_line(Vector2(fx + 20, 212), Vector2(fx + 25, 217), Color.WHITE, 3.0, true)
-					ci.draw_line(Vector2(fx + 25, 217), Vector2(fx + 32, 207), Color.WHITE, 3.0, true)
-			var pc = Color("#6bcb77") if patience > 0.5 else (Color("#ffd93d") if patience > 0.25 else Color("#ff6b6b"))
-			Art.rr(ci, bx + 18, 246, bw - 36, 14, 7, Color("#e3e6ee"))
-			Art.rr(ci, bx + 18, 246, max(14.0, (bw - 36) * patience), 14, 7, pc)
-			var mood = "😠" if state == "angry" else ("😊" if patience > 0.5 else ("😐" if patience > 0.25 else "😟"))
-			Art.txt(ci, mood, bx + bw + 30, 178, 40, Color.WHITE)
-		var B = buttons()
-		for i in tray.size():
-			var used = served.has(tray[i])
-			Art.button(ci, B[i], Color("#d8f5dc") if used else Color.WHITE)
-			Art.txt(ci, ING[tray[i]], B[i].x + 52, B[i].y + 42, 46, Color(1, 1, 1, 0.35) if used else Color.WHITE)
-			Art.txt(ci, ING_NAMES[tray[i]], B[i].x + 52, B[i].y + 84, 15, Color("#444455"))
 
 
 # ------------------------------------------------- night life: dance party
@@ -1530,7 +1432,7 @@ class Balloons extends Game:
 
 	func _init() -> void:
 		title = "Balloon Pop"
-		how = "Pop the balloons! Gold ones are worth 3. Don't poke the grumpy clouds!"
+		how = "Swipe through balloons or tap to pop them! Gold ones are worth 3. Don't poke the grumpy clouds!"
 		job = false
 		fun = 25
 		pay = 1.0
@@ -1551,7 +1453,7 @@ class Balloons extends Game:
 	func down(x: float, y: float) -> void:
 		for i in range(items.size() - 1, -1, -1):
 			var it = items[i]
-			if abs(x - it.x) < 48.0 and abs(y - it.y) < 54.0:
+			if not it.gone and abs(x - it.x) < 48.0 and abs(y - it.y) < 54.0:
 				it.gone = true
 				if it.kind == "cloud":
 					score = max(0, score - 2)
@@ -1700,7 +1602,7 @@ class Scoops extends Game:
 
 	func _init() -> void:
 		title = "Ice Cream Stand"
-		how = "Stack the scoops from the bottom up, just like the picture!\nA wrong scoop makes the clock run down faster."
+		how = "Drag a scoop to the cone or tap the tub. Stack the flavors from bottom to top to match the order."
 		hat = "scoop"
 		pay = 6.0
 		time = 50.0
@@ -1758,30 +1660,6 @@ class Scoops extends Game:
 			Art.circ(ci, x, yy, 28 * s, c)
 			Art.circ(ci, x - 9 * s, yy - 9 * s, 7 * s, c.lightened(0.35))
 
-	func draw(ci: CanvasItem) -> void:
-		bg(ci, Color("#d6f3ff"))
-		ci.draw_rect(Rect2(-200, 350, vw + 400, 2000), Color("#ffe8a8"))
-		# the stand counter and the order card
-		Art.rr(ci, cx() - 330, 84, 210, 290, 16, Color.WHITE)
-		Art.txt(ci, "Order", cx() - 225, 108, 24, Color("#444455"))
-		cone(ci, order, cx() - 225, 290, 0.8)
-		# customer waiting
-		var c = cust.duplicate()
-		if wait > 0.0:
-			c.mouth = "open"
-			c.eyes = "happy"
-		Art.draw_char(ci, c, Art.xf(cx() + 320, 400, 1.3, -1.0))
-		# the cone being made
-		var sx = sin(shake * 60.0) * 8.0 if shake > 0.0 else 0.0
-		cone(ci, built, cx() + 110 + sx, 300, 1.0)
-		var B = buttons()
-		for i in 6:
-			Art.button(ci, B[i], Color.WHITE)
-			Art.circ(ci, B[i].x + 52, B[i].y + 38, 26.5, Color(FLAV[i][1]).darkened(0.22))
-			Art.circ(ci, B[i].x + 52, B[i].y + 38, 24, Color(FLAV[i][1]))
-			Art.circ(ci, B[i].x + 44, B[i].y + 30, 6, Color(FLAV[i][1]).lightened(0.35))
-			Art.txt(ci, FLAV[i][0], B[i].x + 52, B[i].y + 78, 14, Color("#444455"))
-
 
 # ------------------------------------------------------------ the farm
 
@@ -1792,7 +1670,7 @@ class Farm extends Game:
 
 	func _init() -> void:
 		title = "Veggie Patch"
-		how = "Pick the veggies when they are big and ripe!\nTapping a tiny sprout too early costs time."
+		how = "Pull a ripe veggie into the basket or tap it to walk over and pick it.\nTapping a tiny sprout too early costs time."
 		hat = "straw"
 		pay = 3.0
 		time = 40.0
@@ -1818,7 +1696,7 @@ class Farm extends Game:
 				p.t = 0.0
 				p.v = VEG.pick_random()
 		for p in plots:
-			if p.s == 0:
+			if p.s == 0 or p.get("reserved", false):
 				continue
 			p.t += dt
 			if p.s == 1 and p.t > 1.3:
@@ -1858,7 +1736,9 @@ class Farm extends Game:
 					Art.ell(ci, q.x - 11 * k, q.y + 8 - 28 * k, 12 * k, 7 * k, Color("#6bcb77"))
 					Art.ell(ci, q.x + 11 * k, q.y + 8 - 28 * k, 12 * k, 7 * k, Color("#6bcb77"))
 				2:
-					var bounce = abs(sin(t * 6.0 + i)) * 6.0
+					if p.get("carried", false):
+						continue
+					var bounce = 0.0 if G.reduced_motion() else abs(sin(t * 6.0 + i)) * 6.0
 					Art.txt(ci, p.v, q.x, q.y - 26 - bounce, 66, Color.WHITE)
 				3:
 					Art.txt(ci, "🍂", q.x, q.y - 6, 44, Color.WHITE)
@@ -1874,7 +1754,7 @@ class Fish extends Game:
 
 	func _init() -> void:
 		title = "Fishing Fun"
-		how = "Tap the fish to catch them! Gold fish are worth 3.\nDon't touch the jellyfish, they sting!"
+		how = "Sweep your net over fish or tap them! Gold fish are worth 3.\nDon't touch the jellyfish, they sting!"
 		job = false
 		fun = 30
 		pay = 2.0
@@ -1899,7 +1779,7 @@ class Fish extends Game:
 	func down(x: float, y: float) -> void:
 		for i in range(items.size() - 1, -1, -1):
 			var it = items[i]
-			if abs(x - it.x) < 52.0 and abs(y - it.y) < 42.0:
+			if not it.gone and abs(x - it.x) < 52.0 and abs(y - it.y) < 42.0:
 				it.gone = true
 				splash.append({"x": it.x, "y": it.y, "t": 0.0})
 				if it.kind == "jelly":
@@ -2013,7 +1893,7 @@ class Fire extends Game:
 
 	func _init() -> void:
 		title = "Fire Rescue"
-		how = "Tap the flames to spray them with water before they grow!"
+		how = "Hold your finger down and sweep the hose across the flames before they grow!"
 		hat = "fire"
 
 	func init() -> void:

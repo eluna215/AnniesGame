@@ -186,7 +186,7 @@ func _flow() -> void:
 	await _click("Teacher")
 	await _click("Start")
 	_check("Job Center starts the teacher job", main.scene == "mini" and main.mini.gid == "teacher")
-	_check("the job uniform is worn during the job", main.mini.badge.visible and G.in_uniform("teacher").hat == "teacher" and G.in_uniform("teacher").top == "jacket")
+	_check("the job uniform is worn during the job", main.mini.player != null and main.mini.player.look.hat == "teacher" and main.mini.player.look.top == "jacket")
 	main.mini.finish()
 	await _wait(0.2)
 	await _click("Done")

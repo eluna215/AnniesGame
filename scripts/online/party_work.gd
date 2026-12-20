@@ -258,6 +258,11 @@ func update(dt: float) -> void:
 	super(dt)
 
 
+func _placement_sound() -> String:
+	if id == "p_chef" and plated(): return "recipe_ready"
+	return super()
+
+
 func changed() -> void:
 	if s.round != local_round:
 		seen.fill(0)
@@ -274,7 +279,7 @@ func changed() -> void:
 		local_score = s.points
 	if id=="p_grocery" and s.checkout!=local_score:
 		local_score = s.checkout
-		Snd.sfx("win" if complete() else "pop")
+		Snd.sfx("checkout" if complete() else "pop")
 	super()
 
 

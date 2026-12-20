@@ -107,9 +107,9 @@ class Game:
 		return vw * 0.5
 	func pop(x: float, y: float, s: String, col := Color.WHITE) -> void:
 		fx.append({"x": x, "y": y, "s": s, "c": col, "t": 0.0})
-	func good(x: float, y: float) -> void:
+	func good(x: float, y: float, cue := "good") -> void:
 		score += 1
-		Snd.sfx("good")
+		Snd.sfx(cue)
 		pop(x, y, "+1 ⭐", Color("#ffd93d"))
 	func bad(x: float, y: float, msg := "Oops!") -> void:
 		Snd.sfx("bad")
@@ -1353,7 +1353,7 @@ class Diner extends Game:
 					served.append(f)
 					Snd.sfx("pop")
 					if served.size() == want.size():
-						good(cx() - 230, 150)
+						good(cx() - 230, 150, "recipe_ready")
 						state = "happy"
 						st = 0.0
 				else:

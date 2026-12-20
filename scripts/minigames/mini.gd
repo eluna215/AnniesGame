@@ -51,7 +51,6 @@ func begin(id: String) -> void:
 	low_time_cued = false
 	done = false
 	pressed = false
-	Snd.sfx("party_start" if id.begins_with("p_") else "game_start")
 	queue_redraw()
 
 

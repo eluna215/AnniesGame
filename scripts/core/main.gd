@@ -449,6 +449,7 @@ func start_game(id: String) -> void:
 		prev = scene
 	mini.begin(id)
 	go("mini")
+	Snd.sfx("party_start" if id.begins_with("p_") else "game_start")
 
 
 func game_finished(id: String, game, coins: int) -> void:

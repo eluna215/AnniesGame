@@ -177,7 +177,7 @@ func _release(p: Vector2) -> void:
 			goal = 678 + station * 76
 			flight = -1
 			if step == 3:
-				Snd.sfx("good")
+				Snd.sfx("checkout")
 			else:
 				Snd.tone(523 if step == 1 else 1046, 0.14, "sine", 0.18)
 		_say()

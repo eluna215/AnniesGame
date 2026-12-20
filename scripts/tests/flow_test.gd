@@ -1800,6 +1800,46 @@ func _flow_sports() -> void:
 	await _end_game()
 
 
+func _check_jingles() -> void:
+	var valid := true
+	for key in Snd.JINGLES:
+		var clip: AudioStreamWAV = Snd._jingle_stream(key)
+		valid = valid and clip != null and clip.get_length() > 0.1 and clip.get_length() < 1.6 \
+			and clip.loop_mode == AudioStreamWAV.LOOP_DISABLED and clip.mix_rate == Snd.RATE
+	_check("all jingle clips load as short, non-looping game sounds", valid)
+	G.save.sound = true
+	G.save.effects = true
+	G.save.instruments = false
+	Snd.sfx("race_finish")
+	var lead := Snd._featured
+	var index := Snd.idx
+	Snd.sfx("game_complete")
+	_check("a specific finish plays without a second fanfare", lead != null and lead.playing and Snd.idx == index)
+	Snd.sfx("good")
+	index = Snd.idx
+	Snd.sfx("good")
+	_check("simultaneous scores only play once", Snd.idx == index)
+	Snd._last_hit.good = Time.get_ticks_msec() - 200
+	Snd.sfx("good")
+	_check("fast scores answer in tune", Snd.players[index].stream == Snd._jingle_stream("streak") and Snd.players[index].pitch_scale > 1)
+	Snd._last_hit.good = Time.get_ticks_msec() - 800
+	Snd.sfx("good")
+	_check("a pause resets the scoring phrase", Snd._streak_step == 0)
+	for i in Snd.players.size() * 2:
+		Snd.sfx("tap")
+	_check("rapid actions preserve the finish and reset voice pitch", lead.stream == Snd._jingle_stream("race_finish")
+		and Snd.players.all(func(p): return is_equal_approx(p.pitch_scale, 1.0)))
+	G.save.effects = false
+	Snd._stop_muted()
+	index = Snd.idx
+	Snd.sfx("gift")
+	_check("muting Effects stops the whole jingle and releases the music", not lead.playing and Snd.idx == index and Snd._duck == 0)
+	G.save.effects = true
+	G.save.sound = false
+	Snd.sfx("party_start")
+	_check("the master sound switch also silences jingles", Snd.idx == index)
+
+
 func _check_instrument_routing() -> void:
 	var studio = preload("res://scripts/ui/town_studio.gd")
 	var old_audio := [G.save.sound, G.save.effects, G.save.instruments]
@@ -1831,6 +1871,7 @@ func _check_instrument_routing() -> void:
 					if played:
 						correct = correct and Snd.players[before].get_meta("instrument", false)
 	_check("Studio drum, notes and piano follow Instruments while taps follow Effects and All audio overrides both", correct)
+	_check_jingles()
 	if created:
 		for voice in Snd.players:
 			voice.stop()

@@ -5,21 +5,23 @@ const Music = preload("res://scripts/core/music.gd")
 const RATE := 22050
 const PIANO_NOTE_SECONDS := 0.36
 const PIANO_VOLUME := 0.42
-const JINGLES := {
-	"game_start": [72, 76, 79],
-	"party_start": [74, 78, 81, 86],
-	"time_low": [74, 71],
-	"game_complete": [76, 79, 81, 84],
-	"game_try": [72, 69, 67],
-	"party_complete": [79, 74, 76, 72],
-	"bowling_strike": [67, 72, 76, 84, 88],
-	"bowling_spare": [67, 71, 79],
-	"table_clear": [79, 77, 74, 82],
-	"race_boost": [64, 71, 76],
-	"race_finish": [72, 72, 79, 76, 84],
-	"picture_complete": [77, 81, 84, 89],
-	"bridge_complete": [60, 67, 72, 76, 79],
-}
+# Rendered from the scores in scripts/tools/render_jingles.py. One stream
+# carries the whole arrangement, including its rhythm and room reflections.
+const JINGLES := [
+	"game_start", "game_complete", "game_try", "party_start", "party_complete", "time_low",
+	"bowling_strike", "bowling_spare", "table_clear", "race_boost", "race_finish",
+	"picture_complete", "bridge_complete", "good", "streak", "bad", "coin", "win",
+	"gift", "recipe_ready", "checkout", "bath_clean", "doors_complete", "shell_song",
+	"shadow_show", "duck_parade",
+]
+const SHORT_CUES := ["good", "streak", "bad", "coin", "race_boost", "time_low"]
+const STARTS := ["game_start", "party_start"]
+# Answer E-G with a pentatonic phrase when a player scores in quick succession.
+const STREAK := [2, 5, 9, 7, 5, 2, -3, 0]
+var _streak_step := 0
+var _last_hit := {}
+var _featured: AudioStreamPlayer
+var _featured_name := ""
 
 var players := []
 var idx := 0
@@ -73,18 +75,27 @@ func _on() -> bool:
 func stop_for_exit() -> void:
 	_stopping = true
 	set_process(false)
-	if is_instance_valid(_piano_preview):
-		_piano_preview.stop()
-	if players.is_empty():
-		return
-	# Let the short WAVs finish before detaching them. Stopping a live playback
-	# during shutdown can leave a reference in Godot's audio mixer.
-	var deadline = Time.get_ticks_msec() + 750
-	while players.any(func(player): return player.playing) and Time.get_ticks_msec() < deadline:
-		await get_tree().process_frame
+	var active := players.filter(func(player): return player.playing)
+	if is_instance_valid(_piano_preview) and _piano_preview.playing:
+		active.append(_piano_preview)
+	if not active.is_empty():
+		# Fade together, including longer fanfares. Keep each clip attached
+		# until the audio thread has processed the stop and released playback.
+		var start := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - start < 65:
+			var fade := -48.0 * (Time.get_ticks_msec() - start) / 65.0
+			for player in active:
+				if is_instance_valid(player): player.volume_db = minf(player.volume_db, fade)
+			await get_tree().process_frame
+		for player in active:
+			if is_instance_valid(player): player.stop()
+		var deadline := Time.get_ticks_msec() + 120
+		while Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
 	for player in players:
-		player.stop()
 		player.stream = null
+	_featured = null
+	_last_hit.clear()
 	cache.clear()
 	await get_tree().process_frame
 
@@ -165,29 +176,12 @@ func _later(delay: float, freq: float, dur: float, kind: String, vol: float) -> 
 func sfx(n: String) -> void:
 	if not _on() or not G.audio_enabled("effects"):
 		return
-	if JINGLES.has(n) or n == "coin":
-		_duck = 0.85
 	if JINGLES.has(n):
-		if not cache.has(n):
-			cache[n] = _make_jingle(JINGLES[n])
-		_play_stream(cache[n], false)
+		_play_jingle(n)
 		return
 	match n:
 		"tap":
 			tone(620, 0.07, "tri", 0.25)
-		"good":
-			tone(660, 0.1, "tri", 0.3)
-			_later(0.09, 880, 0.16, "tri", 0.3)
-		"bad":
-			tone(180, 0.22, "sq", 0.22)
-		"coin":
-			tone(988, 0.08, "sine", 0.3)
-			_later(0.08, 1319, 0.25, "sine", 0.3)
-		"win":
-			tone(523, 0.14, "tri", 0.3)
-			_later(0.12, 659, 0.14, "tri", 0.3)
-			_later(0.24, 784, 0.14, "tri", 0.3)
-			_later(0.36, 1047, 0.4, "tri", 0.3)
 		"pop":
 			tone(440, 0.06, "sine", 0.25)
 		"door_downtown":
@@ -199,28 +193,53 @@ func sfx(n: String) -> void:
 		"door_seaside":
 			tone(590, 0.08, "tri", 0.13)
 			_later(0.20, 460, 0.11, "sine", 0.15)
-		"doors_complete":
-			_later(0.38, 587, 0.16, "sine", 0.17)
-			_later(0.53, 740, 0.16, "sine", 0.16)
-			_later(0.68, 880, 0.32, "sine", 0.14)
-		"shadow_show":
-			tone(392, 0.18, "sine", 0.12)
-			_later(0.17, 587, 0.27, "sine", 0.12)
-		"duck_parade":
-			tone(345, 0.11, "tri", 0.14)
-			_later(0.19, 465, 0.08, "tri", 0.10)
-			_later(0.30, 510, 0.09, "tri", 0.09)
-		"shell_song":
-			_later(0.19, 1046, 0.29, "sine", 0.14)
 
 
-func _make_jingle(notes: Array) -> AudioStreamWAV:
-	# Render the melody as one effect so muting stops the whole cue immediately.
-	var data := PackedByteArray()
-	for i in notes.size():
-		var duration = 0.20 if i == notes.size() - 1 else 0.09
-		data.append_array(_make(midi(notes[i]), duration, "sine", 0.24).data)
-	return _wav(data)
+func _jingle_stream(key: String) -> AudioStreamWAV:
+	# Lazy loading also lets Godot start the autoloads before importing WAVs
+	# on a new checkout. Imported clips are under 16 KB each.
+	if not cache.has(key):
+		cache[key] = load("res://assets/jingles/%s.wav" % key)
+	return cache[key]
+
+
+func _play_jingle(key: String) -> void:
+	var clip := _jingle_stream(key)
+	var busy := is_instance_valid(_featured) and _featured.playing
+	if key in SHORT_CUES:
+		# Several teammates can score in one frame. Coalesce identical hits,
+		# but keep a bad move or timer warning audible over a reward.
+		var now := Time.get_ticks_msec()
+		var elapsed: int = now - _last_hit.get(key, -1000)
+		if elapsed < 95:
+			return
+		_last_hit[key] = now
+		var accent_pitch := 1.0
+		if key == "bad":
+			_last_hit.erase("good")
+		if key == "good":
+			if elapsed < 530:
+				clip = _jingle_stream("streak")
+				accent_pitch = pow(2.0, STREAK[_streak_step] / 12.0)
+				_streak_step = (_streak_step + 1) % STREAK.size()
+			else:
+				_streak_step = 0
+		_play_stream(clip, false, false, -5.0 if busy else 0.0, accent_pitch)
+		return
+	if busy:
+		# A special finish (or a daily goal earned on that move) can land
+		# immediately before the results screen. Let that phrase resolve.
+		if key == _featured_name or (key not in STARTS and _featured_name not in STARTS):
+			return
+		_featured.stop()
+	if key in STARTS:
+		_last_hit.clear()
+	var pitch := 1.0
+	if song_id == "studio" and key in ["game_start", "game_complete", "game_try"]:
+		pitch = pow(2.0, 2.0 / 12.0)
+	_duck = clip.get_length() / pitch
+	_featured_name = key
+	_featured = _play_stream(clip, false, false, 0.0, pitch)
 
 
 func _wav(data: PackedByteArray) -> AudioStreamWAV:
@@ -347,6 +366,9 @@ func _stop_muted() -> void:
 	var music = G.audio_enabled("music")
 	var effects = G.audio_enabled("effects")
 	var instruments := G.audio_enabled("instruments")
+	if not effects:
+		_duck = 0.0
+		_last_hit.clear()
 	if music and effects and instruments:
 		return
 	if not instruments and is_instance_valid(_piano_preview) and _piano_preview.playing:
@@ -369,11 +391,18 @@ func _play(freq: float, dur: float, kind: String, vol: float, music: bool) -> vo
 	_play_stream(_tone_stream(freq, dur, kind, vol), music)
 
 
-func _play_stream(stream: AudioStreamWAV, music: bool, instrument := false) -> void:
-	var p = players[idx]
+func _play_stream(stream: AudioStreamWAV, music: bool, instrument := false, gain_db := 0.0, pitch := 1.0) -> AudioStreamPlayer:
+	# Keep a long phrase intact when music and rapid actions wrap the pool.
+	if players[idx] == _featured and _featured.playing:
+		idx = (idx + 1) % players.size()
+	var p: AudioStreamPlayer = players[idx]
+	if p == _featured:
+		_featured = null
 	idx = (idx + 1) % players.size()
 	p.set_meta("instrument", instrument)
-	p.volume_db = (-9.0 * (1.0 - _fade) - 8.0 * minf(_duck * 3, 1)) if music else 0.0
+	p.pitch_scale = pitch
+	p.volume_db = (-9.0 * (1.0 - _fade) - 11.0 * minf(_duck * 3, 1)) if music else gain_db
 	p.set_meta("music", music)
 	p.stream = stream
 	p.play()
+	return p

@@ -213,11 +213,11 @@ or joining friends requires the server PC to be awake and reachable.
 ## Not finished yet
 
 - Coins come from playing the game. There are no ads or purchases.
-- **Art and music are made from code** (simple shapes and a tiny synthesizer) so the game is playable now. Real artwork and music can replace them in `scripts/draw/art.gd` and `scripts/core/sound.gd`.
+- **Art and music are made from code.** Background music plays live. The short jingles are rendered in advance so the first tap can start playback immediately.
 
 ## Code guide
 
-Everything is GDScript for Godot 4. There is one scene (`main.tscn`) and all the pictures are drawn in code, so the whole game is in `scripts/`.
+Gameplay uses GDScript for Godot 4. There is one scene (`main.tscn`) and all the pictures are drawn in code. The jingle scores live in `scripts/tools/render_jingles.py`. To change them, use Python with NumPy and SciPy, run `python scripts/tools/render_jingles.py` and let Godot import the WAV files in `assets/jingles/`. The game uses the checked-in sounds without Python. Use `--check` to compare the scores and WAVs.
 
 ### Where things are
 
@@ -226,7 +226,7 @@ Everything is GDScript for Godot 4. There is one scene (`main.tscn`) and all the
 | **`scripts/core/`** | **The parts every screen uses** |
 | `core/main.gd` | The root of the game. Owns the city, home, mall, mini-game runner and menus, and switches between them |
 | `core/game.gd` | Autoload `G`: the saved game, prices, item lists, the list of places and jobs |
-| `core/sound.gd` | Autoload `Snd`: sound effects and music, made by a tiny synthesizer |
+| `core/sound.gd` | Autoload `Snd` plays the songs, instruments and jingles and controls the mix |
 | **`scripts/draw/`** | **Drawing** |
 | `draw/art.gd` | All the drawings (people, pets, furniture, buildings) and the small drawing helpers |
 | `draw/actor.gd` | A character, pet or car standing in the world |

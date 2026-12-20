@@ -26,7 +26,7 @@ func play(origin: Vector2, amount: int, giver: String, reduced: bool) -> void:
 	var side := 1.0 if origin.x < viewport_size.x * 0.52 else -1.0
 	_end = (_start + Vector2(side * 102, -114)).clamp(Vector2(108, 162), viewport_size - Vector2(108, 120))
 	if _reduced:
-		Snd.sfx("coin")
+		Snd.sfx("gift")
 	queue_redraw()
 
 
@@ -38,7 +38,7 @@ func _process(dt: float) -> void:
 		return
 	if not _reduced:
 		if previous < OPEN_AT and age >= OPEN_AT:
-			Snd.sfx("coin")
+			Snd.sfx("gift")
 		if previous < SETTLED_AT or age >= FADE_AT:
 			queue_redraw()
 

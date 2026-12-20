@@ -266,8 +266,12 @@ func changed() -> void:
 			seen[j] = 1
 			if s.by[j] >= 0: cheer[s.by[j]] = 0.58
 			burst = 0.85
-			Snd.sfx("win" if complete() else "good")
+			Snd.sfx(_placement_sound())
 	if s.done == 1: done_in(0.6, "Thanks for playing together!", 0)
+
+
+func _placement_sound() -> String:
+	return "win" if complete() else "good"
 
 
 func _emote_box(i: int) -> Dictionary:

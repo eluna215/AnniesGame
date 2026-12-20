@@ -190,7 +190,7 @@ func _place(prop: Dictionary, target: String) -> void:
 			flight = {"from": pointer_pos if dragging else _token_center(prop.slot,prop.index,kitchen),
 				"to":dest, "id":prop.id, "k":0.0}
 		_commit(result.state)
-		Snd.sfx("good" if reaction != "" else "pop")
+		Snd.sfx("recipe_ready" if result.has("made") else ("good" if reaction != "" else "pop"))
 	queue_redraw()
 
 

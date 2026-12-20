@@ -105,7 +105,7 @@ func _process(dt: float) -> void:
 		rinse = 1 if G.reduced_motion() else minf(1,rinse+dt*0.84)
 		if rinse == 1:
 			head.queue_redraw()
-			Snd.sfx("win")
+			Snd.sfx("bath_clean")
 	foam.queue_redraw()
 
 

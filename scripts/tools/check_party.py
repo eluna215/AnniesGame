@@ -8,7 +8,7 @@ import time
 
 from check_release import ROOT, MARKERS, profile_server, isolated_env
 
-GAMES = ("cake", "fort", "hunt", "visit", "birthday", "ttt", "c4", "rps",
+GAMES = ("grocery", "chef", "farm", "fish", "farm,four", "cake", "fort", "hunt", "visit", "birthday", "ttt", "c4", "rps",
          "hide", "goal", "hockey", "bowl", "kart", "cake,quit", "fort,four")
 
 

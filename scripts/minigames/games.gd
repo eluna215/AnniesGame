@@ -1266,6 +1266,11 @@ class Diner extends Game:
 		{"name": "Taco", "pic": "🌮", "needs": ["meat", "lettuce", "cheese"]},
 		{"name": "Stew", "pic": "🥘", "needs": ["meat", "potato", "carrot"]},
 		{"name": "Smoothie", "pic": "🍹", "needs": ["banana", "berry", "orange"]},
+		{"name":"Banana shake", "pic":"🥤", "art":"shake", "needs":["banana","milk"]},
+		{"name":"Tomato toast", "pic":"🍞", "art":"toast", "needs":["bread","tomato"]},
+		{"name":"Cheesy potato", "pic":"🥔", "art":"spud", "needs":["potato","cheese"]},
+		{"name":"Tomato salad", "pic":"🥗", "art":"salad", "needs":["tomato","cheese"]},
+		{"name":"Sunrise juice", "pic":"🍹", "art":"sunrise", "needs":["orange","carrot"]},
 		{"name": "Wrap", "pic": "🥙", "needs": ["bread", "lettuce", "tomato"]},
 	]
 	const TRAY := 6          # ingredients on the counter for each order

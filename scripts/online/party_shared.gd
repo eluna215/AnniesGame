@@ -12,9 +12,10 @@ const NAMES := {
 	"p_visit": ["snacks", "lamp", "toy"],
 	"p_birthday": ["cake", "candles", "party blower"]
 }
-const DEST := {"p_cake": "cake", "p_fort": "fort", "p_hunt": "basket", "p_visit": "sofa", "p_birthday": "table"}
+const DEST := {"p_grocery":"cart","p_farm":"basket","p_chef":"plate","p_cake": "cake", "p_fort": "fort", "p_hunt": "basket", "p_visit": "sofa", "p_birthday": "table"}
 const START := [Vector2(265, 388), Vector2(695, 388), Vector2(60, 332), Vector2(900, 332)]
 
+var slots := 3
 var id: String
 var share_t := 0.0
 var carriers := [-1,-1,-1]
@@ -38,6 +39,13 @@ var hint_left := 0.0
 func _init(activity: String) -> void:
 	super()
 	id = activity
+	if Party.GAMES[id].get("work",false):
+		slots = 6
+		for i in range(3,slots):
+			seen.append(0)
+			carriers.append(-1)
+			pass_from.append(Vector2.ZERO)
+			pass_left.append(0.0)
 	title = Party.GAMES[id].name
 	fun = 0
 	pay = 0
@@ -58,13 +66,17 @@ func setup() -> void:
 		"wave": [0,0,0,0], "job": [-1,-1,-1,-1], "carry": [0,0,0,0], "deliver": [0,0,0,0],
 		"walk": START.duplicate(), "pos": START.duplicate()}
 
+	for i in range(3,slots):
+		s.placed.append(0)
+		s.by.append(-1)
+
 
 func valid(st: Dictionary) -> bool:
-	if not (ints(st.get("placed"), 3, 0, 1) and ints(st.get("emotes"), 4, -1, Net.EMOTES.size() - 1)
+	if not (ints(st.get("placed"), slots, 0, 1) and ints(st.get("emotes"), 4, -1, Net.EMOTES.size() - 1)
 		and ints([st.get("home")], 1, 0, G.HOMES.size() - 1) and ints([st.get("done")], 1, 0, 1)
 		and ints([st.get("wall")], 1, 0, G.WALLS.size() - 1) and ints([st.get("floor")], 1, 0, G.FLOORS.size() - 1)
-		and _valid_layout(st.get("layout")) and ints(st.get("job"), 4, -1, 2) and ints(st.get("carry"), 4, 0, 1)
-		and ints(st.get("deliver"), 4, 0, 1) and ints(st.get("by"), 3, -1, players.size()-1)
+		and _valid_layout(st.get("layout")) and ints(st.get("job"), 4, -1, slots-1) and ints(st.get("carry"), 4, 0, 1)
+		and ints(st.get("deliver"), 4, 0, 1) and ints(st.get("by"), slots, -1, players.size()-1)
 		and ints(st.get("wave"), 4, 0, 65535)):
 		return false
 	for key in ["pos", "walk"]:
@@ -130,6 +142,12 @@ func _standing_room(at: Vector2, i: int) -> Vector2:
 	return at
 
 
+func on_left(player_id: int) -> void:
+	# A finished peer closes a few frames before the others. Keep the
+	# original player indices until the final celebration has ended.
+	if end_t < 0 and not over: super(player_id)
+
+
 func on_state(st: Dictionary) -> void:
 	if not host and st.has("placed") and not st.has("walk"):
 		done_in(1.5,"Please update both games to play together.",0)
@@ -159,7 +177,7 @@ func on_input(from: int, a: Dictionary) -> void:
 	if emote is int and emote >= 0 and emote < Net.EMOTES.size():
 		s.emotes[i] = emote
 		s.wave[i] = (s.wave[i]+1) % 65536
-	elif slot is int and slot >= 0 and slot < 3:
+	elif slot is int and slot >= 0 and slot < slots:
 		if s.placed[slot] == 1 or (slot in s.job and s.job[i] != slot): return
 		if s.job[i] != slot:
 			_clear(i)
@@ -180,7 +198,7 @@ func on_input(from: int, a: Dictionary) -> void:
 	elif a.get("put_back", false) == true:
 		_clear(i)
 		s.walk[i] = feet[i]
-	elif a.get("finish", false) == true and (from == host_id or not 0 in s.placed):
+	elif a.get("finish", false) == true and (from == host_id or complete()):
 		s.done = 1
 	else:
 		return
@@ -206,7 +224,7 @@ func update(dt: float) -> void:
 	if s.is_empty() or end_t >= 0: return
 	var dirty := false
 	burst = maxf(0, burst-dt)
-	for j in 3: pass_left[j] = maxf(0,pass_left[j]-dt)
+	for j in slots: pass_left[j] = maxf(0,pass_left[j]-dt)
 	hint_left = maxf(0, hint_left-dt)
 	for i in players.size():
 		bubble_t[i] = maxf(0, bubble_t[i]-dt)
@@ -233,7 +251,7 @@ func changed() -> void:
 			last_wave[i] = s.wave[i]
 		if not host and feet[i].distance_to(s.pos[i]) > 34:
 			feet[i] = s.pos[i]
-	for j in 3:
+	for j in slots:
 		var who: int = s.job.find(j)
 		if who < 0 or not s.carry[who]:
 			carriers[j] = -1
@@ -248,7 +266,7 @@ func changed() -> void:
 			seen[j] = 1
 			if s.by[j] >= 0: cheer[s.by[j]] = 0.58
 			burst = 0.85
-			Snd.sfx("win" if not 0 in s.placed else "good")
+			Snd.sfx("win" if complete() else "good")
 	if s.done == 1: done_in(0.6, "Thanks for playing together!", 0)
 
 
@@ -261,7 +279,7 @@ func _done_box() -> Dictionary:
 
 
 func _item_at(at: Vector2) -> int:
-	for j in 3:
+	for j in slots:
 		if not s.placed[j] and at.distance_to(source(j)) <= 65: return j
 	return -1
 
@@ -305,8 +323,8 @@ func gesture(start: Vector2, finish: Vector2) -> void:
 				act({"emote": k})
 				return
 		if Art.hit(_done_box(), start.x, start.y):
-			if host or not 0 in s.placed: act({"finish": true})
-			else: _tell("Finish all three tasks together")
+			if host or complete(): act({"finish": true})
+			else: _tell("Finish your tasks together")
 		return
 	var offset := Vector2(cx()-480,0)
 	var at := finish - offset
@@ -343,12 +361,24 @@ func preview(start: Vector2, finish: Vector2) -> void:
 	drag_pos = finish-offset
 
 
+func complete() -> bool:
+	return not 0 in s.placed
+
+
+func held_art(ci: CanvasItem, j: int, p: Vector2) -> void:
+	Room._item(ci,id,j,p,0.75)
+
+
+func avatar(i: int) -> Dictionary:
+	return Party.char_of(players[i])
+
+
 func _instruction() -> String:
 	if hint_left > 0: return hint
 	var i := idx(me)
 	if i < 0: return ""
 	var j: int = s.job[i]
-	if not 0 in s.placed: return "You did it together!"
+	if complete(): return "You did it together!"
 	if j >= 0:
 		if s.deliver[i] and _locked(j):
 			return "Waiting for the %s" % NAMES[id][0 if id == "p_cake" else j-1]
@@ -365,12 +395,16 @@ func draw(ci: CanvasItem) -> void:
 		banner(ci, end_text if end_t >= 0 else "Joining your friends…")
 		return
 	Room.paint(ci, self)
+	footer(ci,"%d of 3 done" % s.placed.count(1))
+
+
+func footer(ci: CanvasItem, progress: String) -> void:
 	for i in Net.EMOTES.size():
 		Art.button(ci, _emote_box(i), Color.WHITE, Net.EMOTES[i], 24)
-	var ready: bool = not 0 in s.placed
+	var ready: bool = complete()
 	if ready or host:
 		Art.button(ci, _done_box(), Color("#97e4b4") if ready else Color("#ffe9c5"), "Done together" if ready else "End activity", 18)
 	else:
-		Art.txt(ci,"%d of 3 done" % s.placed.count(1),cx()+340,501,19,Art.DARK)
+		Art.txt(ci,progress,cx()+340,501,19,Art.DARK)
 	Art.txt(ci, "Tap the floor to walk", cx(), 501, 18, Art.DARK)
 	end_banner(ci)

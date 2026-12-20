@@ -89,11 +89,66 @@ func _play_together(g, i: int) -> void:
 		g.act({"emote":i})
 
 
+var tried_conflict := false
+
+
+func _work_bot(g, i: int) -> void:
+	var off := Vector2(g.cx()-480,0)
+	if g.complete():
+		if g.host:
+			var finish := Vector2(g.cx()+337,496)
+			_party_gesture(finish,finish)
+		return
+	if g.id=="p_fish":
+		for j in range(i,6,2):
+			if g.s.clock>=g.s.cool[j] and g.fish(j).distance_to(g.fish(6))>82:
+				var p: Vector2 = g.fish(j)+off
+				_party_gesture(p-Vector2(28,0),p+Vector2(28,0))
+				return
+		return
+	if g.id=="p_grocery":
+		if g.s.cart==456 and i==0:
+			_party_gesture(g.station()+off,Vector2(343,392)+off)
+			return
+		if not 0 in g.s.placed:
+			if g.s.checkout%2==i:
+				var spot: Vector2 = g.CHECKOUT[g.s.checkout]+off
+				_party_gesture(spot,spot)
+			return
+		if g.host and not tried_conflict:
+			tried_conflict = true
+			_party_gesture(g.source(0)+off,g.station()+off)
+			# Two players ask for the same food before the first can arrive.
+			g.on_input(g.players[1],{"slot":0,"place":true,"round":g.s.round})
+			_check("one apple has just one carrier",g.s.job[0]==0 and g.s.job.count(0)==1)
+			return
+	if g.s.job[i]>=0: return
+	if g.id=="p_farm" and g.s.tend[i]>=0: return
+	var available := range(6)
+	if g.id=="p_chef":
+		available = []
+		for food in g.Diner.DISHES[g.s.ticket].needs:
+			available.append(g.s.tray.find(food))
+	for k in available.size():
+		var j: int = available[k]
+		if k%g.players.size()!=i or g.s.placed[j] or j in g.s.job: continue
+		var start: Vector2 = g.source(j)+off
+		if g.id=="p_farm" and not g.ripe(j):
+			if g.s.water[j]<0:
+				_party_gesture(start,start)
+				return
+			continue
+		_party_gesture(start,g.station()+off)
+		return
+
+
 func _party_bot(g) -> void:
 	if g.s.is_empty() or g.end_t >= 0.0:
 		return
 	var i = g.idx(g.me)
 	match main.mini.gid:
+		"p_grocery","p_chef","p_farm","p_fish":
+			_work_bot(g,i)
 		"p_ttt":
 			if g.my_turn():
 				_party_gesture(Vector2(g.cx()+(2*i-1)*265,320),g.cell_at(g.s.b.find(0)))
@@ -231,7 +286,13 @@ func _party_test(is_host: bool, arg: String) -> void:
 		await _wait(0.3)
 		waited += 0.3
 	_check("%s: the game finished: \"%s\"" % [who, game.end_text], main.mini.done and game.end_text != "" and not game.end_text.contains("left"))
-	if Party.GAMES.get(g, {}).get("shared", false):
+	if Party.GAMES.get(g,{}).get("work",false):
+		_check("%s: everyone finished the shared shift" % who, game.complete() and game.s.done==1 and game.s.credit[0]>0 and game.s.credit[1]>0)
+		_check("%s: all friends contributed" % who,not 0 in game.s.credit.slice(0,game.players.size()))
+		_check("%s: full shift state is valid at completion" % who, game.valid(game.s))
+		_check("%s: shift stayed within the relay limit" % who, var_to_bytes({"n":1,"t":"st","s":game.s}).size()<=Net.GAME_MSG_MAX)
+		_check("%s: co-op leaves coins and the home alone" % who, G.save.coins==coins and G.save.home==home_before)
+	elif Party.GAMES.get(g, {}).get("shared", false):
 		_check("%s: the shared scene fits a game message and rejects invalid positions" % who,
 			var_to_bytes({"n":1,"t":"st","s":game.s}).size() <= Net.GAME_MSG_MAX and not game._on_floor(Vector2(INF,300)) and not game._on_floor(Vector2(-120,333)))
 		_check("%s: both players finished the same project and shared an emote" % who, game.s.placed == [1, 1, 1]

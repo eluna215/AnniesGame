@@ -45,6 +45,8 @@ func open(ui) -> void:
 	row.offset_right = -12
 	row.add_child(ui.mk_lbl("Grocery", 24))
 	row.add_child(hint)
+	if Net.online and not Net.friends.is_empty():
+		row.add_child(ui.mk_btn("Play together", ui.GREEN, Party.invite.bind("p_grocery"), 17))
 	row.add_child(ui.mk_btn("Back to street", Color.WHITE, ui.close, 17))
 	resized.connect(_fit)
 	ui.enter_location("town_grocery", self, hint)
@@ -247,7 +249,7 @@ func _paint(ci: CanvasItem) -> void:
 		Art.rr(ci, x - 41, 94, 82, 110, 10, Color("#fff9df"))
 		Art.ell(ci, x, 177, 31, 8, Color("#e2c392"))
 		if i not in items and held != i:
-			_food(ci, i, Vector2(x, 147), 1.0)
+			food(ci, i, Vector2(x, 147), 1.0)
 		elif i in items:
 			Art.star(ci, x, 139, 17, Color("#ffcf50"))
 		Art.txt(ci, STOCK[i], x, 236, 17, Color.WHITE)
@@ -267,33 +269,38 @@ func _paint(ci: CanvasItem) -> void:
 	for j in items.size():
 		var i := items[j]
 		if step == 3:
-			_food(ci, i, Vector2(866 + (j % 3) * 21, 140 - floorf(j / 3.0) * 20), 0.37)
+			food(ci, i, Vector2(866 + (j % 3) * 21, 140 - floorf(j / 3.0) * 20), 0.37)
 			continue
 		var at := Vector2(cart - 47 + j % 3 * 48, 339 - floorf(j / 3.0) * 40 - bounce)
 		if i == flight:
 			at = from.lerp(at, progress) - Vector2(0, sin(progress * PI) * 87)
-		_food(ci, i, at, 0.69)
+		food(ci, i, at, 0.69)
 	Art.rr(ci, cart - 80, 300 - bounce, 163, 12, 6, GREEN)
 	for dx in range(-62, 80, 26):
 		Art.line(ci, cart + dx, 309 - bounce, cart + dx, 370, GREEN, 6)
 	Art.rr(ci, cart - 75, 362, 154, 18, 8, GREEN)
 	if held >= 0:
-		_food(ci, held, pointer, 1.16)
+		food(ci, held, pointer, 1.16)
 
 
 func _checkout(ci: CanvasItem) -> void:
-	Art.rr(ci, 620, 45, 323, 57, 16, GREEN)
-	Art.txt(ci, "Checkout", 782, 72, 23, Color.WHITE)
+	checkout(ci,step,_weight(),not items.is_empty(),pulse,true)
+
+
+static func checkout(ci: CanvasItem, step: int, weight: int, ready_to_pay: bool, pulse: float, signboard: bool) -> void:
+	if signboard:
+		Art.rr(ci, 620, 45, 323, 57, 16, GREEN)
+		Art.txt(ci, "Checkout", 782, 72, 23, Color.WHITE)
 	Art.rr(ci, 620, 204, 333, 58, 9, WOOD)
 	for i in 3:
 		var x: float = STATIONS[i]
-		if items.size() > 0 and (1 if step == 0 and not _weight() else step) == i:
+		if ready_to_pay and (1 if step == 0 and not weight else step) == i:
 			Art.circ(ci, x, 162, 51, Color("#ffde72"))
 		Art.txt(ci, ["Scale", "Scan", "Bag"][i], x, 235, 18, Color.WHITE)
 	Art.rr(ci, 649, 151, 72, 55, 13, Color("#569caa"))
 	Art.rr(ci, 644, 143, 82, 12, 6, INK)
 	Art.rr(ci, 657, 163, 56, 29, 6, Color.WHITE)
-	Art.txt(ci, "%dg" % (_weight() if step else 0), 685, 177, 17, INK)
+	Art.txt(ci, "%dg" % (weight if step else 0), 685, 177, 17, INK)
 	Art.rr(ci, 746, 153, 76, 48, 10, INK)
 	Art.rr(ci, 751, 160, 66, 31, 6, Color("#a1d9df"))
 	Art.rr(ci, 752, 164 + 19 * pulse, 64, 6, 3, Color("#28ab77" if step >= 2 else "#f25859"))
@@ -303,7 +310,7 @@ func _checkout(ci: CanvasItem) -> void:
 	Art.heart(ci, 883, 173, 1.28, Color("#fff0bb"))
 
 
-func _food(ci: CanvasItem, i: int, at: Vector2, zoom: float) -> void:
+static func food(ci: CanvasItem, i: int, at: Vector2, zoom: float) -> void:
 	ci.draw_set_transform(at, 0, Vector2.ONE * zoom)
 	match i:
 		0:

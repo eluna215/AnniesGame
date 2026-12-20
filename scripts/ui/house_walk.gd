@@ -57,6 +57,7 @@ func setup(menu, selected: String, movement: Dictionary, change: Callable, entry
 	var title: String = "Play lounge" if id == "living" else HomePlay.ROOMS[id]
 	var hint := "Tap the floor to walk. Walk through a doorway."
 	if id == "kitchen": hint = "Tap the fridge to cook. Walk through the next doorway."
+	if id == "bathroom": hint = "Tap the tub to wash your face and hands."
 	if id == "yard": hint = "Tap the chimes or change the course."
 	if id == "music": hint = "Tap across the piano to make a tune."
 	if id == "living": hint = "Tap the sofa or walk through to the kitchen."
@@ -236,6 +237,8 @@ func _gui_input(event: InputEvent) -> void:
 			use.call("curtains")
 		elif id != "yard" and abs(local.x - room.layout.get("lamp", 371)) < 20:
 			use.call("light")
+		elif id == "bathroom" and Rect2(184,82,171,76).has_point(local):
+			use.call("tub")
 		elif id == "yard" and local.x < 80:
 			use.call("chime")
 		elif prop != "" and abs(local.x - room.layout.get(prop, 225)) < 74:

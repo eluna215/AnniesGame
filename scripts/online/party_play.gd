@@ -35,6 +35,7 @@ func use(at: Vector2) -> void:
 
 
 func cancel() -> void:
+	if id == "p_fish": g.net_down = false
 	if shared: g.dragging_slot = EMPTY
 	elif id == "p_bowl": g.held_y = null
 	elif id in ["p_hockey","p_kart"]: g.up()

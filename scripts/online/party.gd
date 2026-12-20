@@ -7,6 +7,10 @@ extends Node
 signal changed
 
 const GAMES := {
+	"p_grocery": {"name":"Grocery", "icon":"🛒", "max":4, "shared":true, "work":true},
+	"p_chef": {"name":"Bloom Diner", "icon":"🍔", "max":4, "shared":true, "work":true},
+	"p_farm": {"name":"Farming", "icon":"🥕", "max":4, "shared":true, "work":true},
+	"p_fish": {"name":"Fishing", "icon":"🐟", "max":4, "shared":true, "work":true},
 	"p_ttt": {"name": "Tic Tac Toe", "icon": "⭕", "max": 2},
 	"p_c4": {"name": "Four in a Row", "icon": "🔴", "max": 2},
 	"p_rps": {"name": "Rock Paper Scissors", "icon": "✌️", "max": 2},

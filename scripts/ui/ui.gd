@@ -2167,6 +2167,8 @@ func game_intro(gid: String) -> void:
 	gear.start = true
 	room.build(self, g.title, "intro_" + gid, gear.style, "Tap to start or drag the object to your character.", G.in_uniform(gid), animal)
 	room.put(gear.get("prop", gid), "Start!", main.start_game.bind(gid), "", gear)
+	if gid in ["chef", "farm", "fish"] and Net.online and not Net.friends.is_empty():
+		room.top(mk_btn("Play together", GREEN, Party.invite.bind("p_" + gid), 17))
 	var instructions := mk_lbl(g.how, 19, INK, 810)
 	instructions.add_theme_stylebox_override("normal", sbox(CREAM, 16, 9, false))
 	room.tools.add_child(instructions)

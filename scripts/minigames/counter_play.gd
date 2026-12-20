@@ -1,6 +1,7 @@
 extends "res://scripts/minigames/task_player.gd"
 ## A walkable service counter. A tap sends the player to pick up and deliver
 ## an item. A drag lets the child do the carrying. Missed drops are free.
+const Food = preload("res://scripts/draw/food_art.gd")
 const TINT := {"bank": Color("#629990"), "icecream": Color("#e77e9d"), "chef": Color("#d36551")}
 var parcel := EMPTY
 var elapsed := 0.0
@@ -123,7 +124,7 @@ func _upper_wall(ci: CanvasItem, paint: Color, room: float) -> void:
 	elif id == "icecream":
 		g.cone(ci, [0,1], mid, y+5, 0.56)
 	else:
-		Art.txt(ci, g.dish.pic, mid, y, 68, PAPER)
+		Food.dish(ci,g.dish,Vector2(mid,y),1.04)
 
 
 func _shop(ci: CanvasItem) -> void:
@@ -176,9 +177,10 @@ func _order(ci: CanvasItem) -> void:
 	Art.polyf(ci, [bx-158,172,bx-184,201,bx-139,196], PAPER)
 	match id:
 		"chef":
-			Art.txt(ci, g.dish.name, bx, 135, 23, INK)
+			Food.dish(ci,g.dish,Vector2(bx-122,151),0.83)
+			Art.txt(ci, g.dish.name, bx+22, 135, 23, INK)
 			for i in g.want.size():
-				var cx: float = bx + (i - (g.want.size()-1)*0.5) * 71
+				var cx: float = bx+22 + (i - (g.want.size()-1)*0.5) * 71
 				if g.served.has(g.want[i]):
 					Art.circ(ci, cx, 177, 27, Color("#98e2ac"))
 				Art.txt(ci, g.ING[g.want[i]], cx, 177, 37, PAPER)
@@ -212,7 +214,7 @@ func _station(ci: CanvasItem) -> void:
 			Art.ell(ci, p.x, p.y, 102, 20, PAPER)
 			Art.ell(ci, p.x, p.y-1, 82, 11, Color("#dceaf2"))
 			if g.state == "happy":
-				Art.txt(ci, g.dish.pic, p.x, p.y-43, 87, PAPER)
+				Food.dish(ci,g.dish,Vector2(p.x,p.y-43),1.32)
 			else:
 				for i in g.served.size():
 					Art.txt(ci, g.ING[g.served[i]], p.x+(i-(g.served.size()-1)*0.5)*44, p.y-22, 43, PAPER)

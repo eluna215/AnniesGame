@@ -256,7 +256,7 @@ static func _friend(ci: CanvasItem,g,i: int,off: float) -> void:
 	var hop := 0.0 if G.reduced_motion() else sin(PI*g.cheer[i]/0.58)
 	var phase: float = 0 if G.reduced_motion() else g.stride[i]
 	Art.ell(ci,p.x,p.y,45,11,color)
-	Art.draw_char(ci,Party.char_of(g.players[i]),Art.xf(p.x,p.y-19*hop,0.80,g.face[i]),
+	Art.draw_char(ci,g.avatar(i),Art.xf(p.x,p.y-19*hop,0.80,g.face[i]),
 		{"walk":phase,"reach":0.86 if held else hop,"push":held,"jump":hop})
 	if held:
 		var j: int = g.s.job[i]
@@ -265,10 +265,13 @@ static func _friend(ci: CanvasItem,g,i: int,off: float) -> void:
 			var k: float = 1-g.pass_left[j]/0.28
 			var start: Vector2 = g.pass_from[j]+Vector2(off,0)
 			hand = start.lerp(hand,k)-Vector2(0,80*sin(k*PI))
-		_item(ci,g.id,j,hand,0.75)
+		g.held_art(ci,j,hand)
 	var label := "You" if g.players[i] == g.me else Party.name_of(g.players[i]).left(10)
 	var w := maxf(60,Art.txt_w(label,17)+24)
-	Art.rr(ci,p.x-w/2,p.y+2,w,24,12,color)
-	Art.txt(ci,label,p.x,p.y+14,17,PAPER)
+	# Keep the name badge clear of the counter and raised beds.
+	var label_y := p.y-40 if g.id in ["p_chef","p_farm"] else p.y+14
+	var label_x := clampf(p.x,w/2,g.vw-w/2)
+	Art.rr(ci,label_x-w/2,label_y-12,w,24,12,color)
+	Art.txt(ci,label,label_x,label_y,17,PAPER)
 	if g.bubble_t[i] > 0 and g.s.emotes[i] >= 0:
 		Art.bubble(ci,p.x,p.y-151,Net.EMOTES[g.s.emotes[i]])

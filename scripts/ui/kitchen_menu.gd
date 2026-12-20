@@ -8,7 +8,7 @@ static func open(ui) -> void:
 	var from_hall: bool = ui._screen == "room_kitchen"
 	var room = Room.new()
 	var floor_scene := preload("res://scripts/ui/play_floor.gd").new()
-	floor_scene.mount(ui, "Home kitchen", "kitchen", room, Vector2(680, 326), "Drag ingredients to the counter, pan or plate.", false)
+	floor_scene.mount(ui, "Home kitchen", "kitchen", room, Room.SIZE, "Turn the cookbook pages. Drag food to cook.", false)
 	if from_hall:
 		floor_scene.footer.add_child(ui.mk_btn("Done", Color.WHITE, func():
 			preload("res://scripts/ui/home_rooms.gd").open(ui, "kitchen"), 17))

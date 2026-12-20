@@ -14,6 +14,8 @@ At home, open **Pet care** to groom your pet or play fetch. Tap the bowl to feed
 
 Walk right to the **Hall** door or tap its arch. Follow the doorways from the play lounge to the kitchen and tap the fridge to cook. Keep going for bedrooms, a bathroom and the backyard. Use the stairs in larger houses, or tap **Lift** above the stairs in the Hilltop Estate. Tap **Decorate** to move furniture in a room. Each home keeps its own layout and kitchen.
 
+Open the fridge or cupboard and turn the cookbook pages to see 13 recipes. Match the pictures, then tap or drag the food to the station shown. In the bathroom, tap the tub. Rub the muddy cheeks and hands, tap the shower to rinse, and tap the duck for another turn.
+
 Open **Grown-up settings** from the title screen or Help to choose relaxed play, adjust music and sound effects, reduce motion, or turn off online access for the device.
 
 Explore the new home rooms, neighborhood shops, playground, garden, discovery book, and outings. Friends in a code-based room can build a fort, decorate a cake, hunt for objects, or visit a home or birthday party together.
@@ -99,8 +101,13 @@ Tap **More**, then **Friends**. One player taps **Start a game** and reads out t
 
 ### Games to play together
 
-These only appear under **More > Friends** once a friend has joined. One player taps a game, the friends get a "wants to play" prompt, and the game starts for everyone who taps **Play!**
+Once a friend has joined, choose a game under **More > Friends**. Grocery, Bloom Diner, Farming and Fishing also have a **Play together** shortcut at the activity. One player taps a game, the friends get a "wants to play" prompt, and the game starts for everyone who taps **Play!**
 
+- Two to four players can share a job. Everyone can walk, and teammates can pass ingredients or produce to each other. These rounds leave your personal inventory and coins alone.
+  - **Grocery** has one cart. Drag it to move, load the six items, then tap the scale, scanner and bag in order.
+  - **Bloom Diner** has three orders. Match the ingredients to the pictures and carry them to the plate.
+  - **Farming** has six plots. Tap to water, then pick ripe crops and carry them to the basket.
+  - **Fishing** has a 12-star goal. Sweep the water or tap a fish. Gold fish earn three stars and jellyfish cost two.
 - In **Decorate a cake**, **Build a fort**, **Shared scavenger hunt**, **Home visit** and **Birthday visit**, up to four friends can walk and work together. Tap the floor to walk. Drag an item to the project, or tap to pick it up and then tap the project or a friend with free hands. Tap the original spot to put an item back. You can collect supplies while a friend sets up the cake or candles. Choose **Done together** after all three steps. Visits leave each player's coins and furniture as they were.
 - In **Tic Tac Toe** and **Four in a Row**, take turns tapping the board or dragging a piece into place.
 - **Rock Paper Scissors**: two players, first to win 2 rounds.

@@ -22,6 +22,15 @@ func _report_shot(args: Array) -> void:
 	if aisle != null:
 		result.items = aisle.get_parent().items.size()
 		result.market = aisle.get_parent().step
+	var kitchen = main.ui.modal.find_child("KitchenRoom", true, false)
+	if kitchen != null:
+		result.recipe = kitchen.page
+		result.cupboardOpen = kitchen.doors.cupboard==1 and kitchen.doors.fridge==0
+		result.counter = kitchen.kitchen.counter.size()
+	var bath = main.ui.modal.find_child("BubbleBath", true, false)
+	if bath != null:
+		result.washed = bath.clean.count(true)
+		result.rinsed = bath.rinse >= 1
 	result.room = main.ui._screen
 	result.coins = G.save.coins
 	if main.scene == "mini" and main.mini.game != null:
@@ -29,6 +38,7 @@ func _report_shot(args: Array) -> void:
 		if Party.GAMES.get(main.mini.gid,{}).get("shared",false):
 			result.placed = main.mini.game.s.placed.count(1)
 			result.walked = main.mini.game.feet[0].x > 300
+			if main.mini.gid == "p_farm": result.ripe = main.mini.game.ripe(0)
 		if main.mini.gid == "bank": result.paid = main.mini.game.total()
 		if main.mini.gid == "mailsort": result.box = main.mini.game.item.bin
 	result.school = G.modal and _find_btn(main.ui.modal, "Music Class") != null
@@ -137,13 +147,16 @@ func _shot(name: String) -> void:
 		"home":
 			main.start_city()
 			main.go("home")
-		"kitchen":
+		"bubble_bath":
+			main.go("home")
+			preload("res://scripts/world/bubble_bath.gd").new().open(main.ui)
+		"kitchen", "cupboard":
 			main.go("home")
 			G.save.kitchen.plate = ["sandwich"]
 			G.save.kitchen.blender = ["smoothie"]
 			G.save.kitchen.oven = ["cake"]
 			main.open_kitchen()
-			main.ui.modal.find_child("KitchenRoom", true, false).storage = "fridge"
+			main.ui.modal.find_child("KitchenRoom", true, false).storage = "fridge" if name == "kitchen" else "cupboard"
 		"settings":
 			main.ui.settings.screen(main.ui.title_screen)
 		"character_tray":
@@ -553,7 +566,7 @@ func _shot(name: String) -> void:
 		"menu_park":
 			main.start_city()
 			main.ui.place_menu(G.place("park"))
-		"p_cake", "p_fort", "p_visit", "p_birthday", "p_hunt", "p_ttt", "p_c4", "p_rps", "p_rps2", "p_hide", "p_hide2", "p_hide3", "party_inv", "friends4", "p_bowl", "p_hockey", "p_goal", "p_kart":
+		"p_grocery", "p_chef", "p_farm", "p_fish", "p_cake", "p_fort", "p_visit", "p_birthday", "p_hunt", "p_ttt", "p_c4", "p_rps", "p_rps2", "p_hide", "p_hide2", "p_hide3", "party_inv", "friends4", "p_bowl", "p_hockey", "p_goal", "p_kart":
 			# play-together games, with a pretend friend called Max
 			main.start_city()
 			Net.friends[7] = {"char": G.save.chars[1], "name": "Max", "x": 860.0, "face": -1.0, "walking": false, "scene": "city", "emote": "", "emote_t": 0.0}

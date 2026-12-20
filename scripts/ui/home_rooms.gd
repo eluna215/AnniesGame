@@ -29,6 +29,7 @@ static func open(ui, selected := "", entry := 0) -> void:
 				G.save_game()
 				open(ui)
 			"fridge": ui.main.open_kitchen()
+			"tub": preload("res://scripts/world/bubble_bath.gd").new().open(ui)
 			"sofa": _animate(pic, motion, "cushion", 0.75)
 			"chime":
 				if motion.action != "course" or motion.progress >= 1.0:

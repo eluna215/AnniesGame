@@ -1942,6 +1942,14 @@ func _flow_settings() -> void:
 
 func _flow_kitchen() -> void:
 	const Props = preload("res://scripts/world/kitchen_props.gd")
+	for dish in Props.RECIPES:
+		var ids: Array = dish.needs.duplicate()
+		ids.reverse()
+		var batch := Props.empty()
+		for food in ids:
+			var source := "fridge" if food in Props.SUPPLIES.fridge else "cupboard"
+			batch = Props.move(batch, {"slot":source,"index":0,"id":food},dish.at).state
+		_check("recipe works in reverse order and survives loading: " + dish.makes, Props.prepare(batch)[dish.at] == [dish.makes])
 	var malformed = Props.prepare({"counter": [5, "milk", "strawberry", "bread", "lemon", "cheese"],
 		"plate": "sandwich", "blender": ["missing", {"id": "milk"}], "unknown": ["cake"]})
 	_check("kitchen saves allow only known props and bounded slots", malformed.counter == ["milk", "strawberry", "bread", "lemon"]
@@ -1957,33 +1965,39 @@ func _flow_kitchen() -> void:
 	if room == null:
 		return
 	var origin: Transform2D = room.get_global_transform_with_canvas()
-	await _click_at(origin * Vector2(80, 42))
-	await _click_at(origin * Vector2(48, 120))
-	await _click_at(origin * Vector2(430, 205))
-	await _click_at(origin * Vector2(144, 120))
-	await _click_at(origin * Vector2(430, 205))
+	await _click_at(origin * Vector2(540,160))
+	_check("tapping a cookbook page shows another illustrated dish",room.page == 1)
+	await _drag_at(origin*Vector2(270,105),origin*Vector2(530,105))
+	_check("swiping back returns to the first recipe",room.page == 0)
+	await _click_at(origin * Vector2(98, 30))
+	await _click_at(origin * Vector2(54, 93))
+	await _click_at(origin * Vector2(441, 275))
+	await _click_at(origin * Vector2(117, 93))
+	await _click_at(origin * Vector2(441, 275))
 	_check("tap-to-move blends milk and strawberry", G.save.kitchen.blender == ["smoothie"])
 	await _click("Undo")
 	_check("undo restores the ingredients before the recipe", G.save.kitchen.blender == ["milk"])
-	await _click_at(origin * Vector2(206, 42))
-	await _click_at(origin * Vector2(48, 120))
-	await _click_at(origin * Vector2(309, 205))
-	await _click_at(origin * Vector2(144, 120))
-	await _click_at(origin * Vector2(309, 205))
+	await _click_at(origin * Vector2(704, 30))
+	await _wait(0.42)
+	_check("the cupboard opens and the fridge shuts",room.doors.cupboard == 1.0 and room.doors.fridge == 0.0)
+	await _click_at(origin * Vector2(639, 93))
+	await _click_at(origin * Vector2(306, 295))
+	await _click_at(origin * Vector2(702, 93))
+	await _click_at(origin * Vector2(306, 295))
 	_check("bread and cheese make a sandwich on the plate", G.save.kitchen.plate == ["sandwich"])
-	await _drag_at(origin * Vector2(242, 120), origin * Vector2(534, 205))
+	await _drag_at(origin * Vector2(765, 93), origin * Vector2(600, 289))
 	_check("dragging batter into the oven makes cake", G.save.kitchen.oven == ["cake"])
-	await _drag_at(origin * Vector2(534, 248), origin * Vector2(20, 350))
+	await _drag_at(origin * Vector2(600, 292), origin * Vector2(20, 422))
 	_check("dropping outside the worktop preserves the prop", G.save.kitchen.oven == ["cake"])
-	await _touch_kitchen(origin * Vector2(80, 42))
-	await _touch_kitchen(origin * Vector2(242, 120))
-	await _touch_kitchen(origin * Vector2(629, 147))
+	await _touch_kitchen(origin * Vector2(98, 30))
+	await _touch_kitchen(origin * Vector2(180, 93))
+	await _touch_kitchen(origin * Vector2(745, 280))
 	_check("touch controls can share a lemon for a silly face", room.reaction == "tongue")
-	await _click_at(origin * Vector2(519, 249))
-	await _click_at(origin * Vector2(629, 147))
+	await _click_at(origin * Vector2(600, 294))
+	await _click_at(origin * Vector2(745, 280))
 	_check("sharing cake makes the character smile", room.reaction == "grin" and G.save.kitchen.oven.is_empty())
-	await _click_at(origin * Vector2(144, 120))
-	await _click_at(origin * Vector2(309, 205))
+	await _click_at(origin * Vector2(117, 93))
+	await _click_at(origin * Vector2(306, 295))
 	_check("invalid combinations keep both props intact", G.save.kitchen.plate == ["sandwich", "strawberry"])
 	await _click("Reset kitchen")
 	await _click("Cancel")
@@ -2010,10 +2024,39 @@ func _flow_kitchen() -> void:
 	room = main.ui.modal.find_child("KitchenRoom", true, false)
 	_check("kitchen props survive changing scenes, saving, and reopening", room != null and room.kitchen == saved and saved.plate.size() == 2)
 	await _click("✖")
+	await _flow_bubble_bath()
 	main._visit = G.NEIGHBORS.mimi
 	main.go("home")
 	await _wait(0.1)
 	_check("the player's kitchen stays local to their own home", _find_btn(main.ui.root, "Kitchen") == null)
+
+
+func _flow_bubble_bath() -> void:
+	var look := G.me().duplicate(true)
+	var before: Dictionary = G.save.kitchen.duplicate(true)
+	preload("res://scripts/ui/home_rooms.gd").open(main.ui,"bathroom")
+	await _wait(0.15)
+	var panel = main.ui.modal.find_child("PlayFloor",true,false)
+	await _click_at(panel.board.inside.get_global_transform_with_canvas()*Vector2(266,120))
+	await _wait(0.15)
+	var bath = main.ui.modal.find_child("BubbleBath",true,false)
+	_check("tapping the bathroom tub opens the face and hands wash",bath != null)
+	if bath == null:
+		main.ui.close()
+		return
+	var xf: Transform2D = bath.get_global_transform_with_canvas()
+	await _touch_kitchen(xf*bath.SHOWER)
+	_check("a rinse cannot skip the washing",bath.rinse<0)
+	await _drag_at(xf*bath.SPOTS[0],xf*bath.SPOTS[1])
+	await _touch_kitchen(xf*bath.SPOTS[2])
+	await _touch_kitchen(xf*bath.SPOTS[3])
+	_check("one sweep and two taps clean both cheeks and hands",bath.clean.count(true)==4)
+	await _touch_kitchen(xf*bath.SHOWER)
+	await _wait(1.4)
+	_check("rinsing removes the suds and keeps the outfit and kitchen",bath.rinse>=1 and G.me()==look and G.save.kitchen==before)
+	await _click("Done")
+	_check("the bath returns to the bathroom",main.ui._screen=="room_bathroom")
+	main.ui.close()
 
 
 func _flow_character_tray() -> void:

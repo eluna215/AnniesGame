@@ -77,6 +77,9 @@ class PBowl extends NGame:
 	var seen_roll := 0
 	var settle := -1.0     # host: a short pause after the pins stop, before the next turn
 	var last_sc := []
+	var places := []
+	var approach := []
+	var held_y = null
 
 	func _init() -> void:
 		super()
@@ -138,9 +141,20 @@ class PBowl extends NGame:
 		if s.is_empty():
 			return
 		pt += dt
+		while places.size() < players.size():
+			places.append(Vector2(387,245+places.size()*77))
+			approach.append(0.0)
+		for i in players.size():
+			var goal := Vector2(388,232+i*82)
+			if i == s.turn:
+				var lane_y: float = by if my_go() else (s.roll[1] if s.busy else 0.0)
+				goal = Vector2(-334 if s.busy else -356,371+lane_y)
+			var old: Vector2 = places[i]
+			places[i] = old.move_toward(goal,dt*870)
+			approach[i] = 0.0 if old == places[i] else approach[i]+places[i].distance_to(old)*0.05
 		if my_go():
 			if phase == "pos":
-				by = sin(pt * 2.2) * 82.0
+				by = sin(pt * 2.2) * 82.0 if held_y == null else held_y
 				lane.ball = Vector2(40, by)
 			elif phase == "aim":
 				ang = sin(pt * 3.0) * 0.26
@@ -177,6 +191,19 @@ class PBowl extends NGame:
 		push()
 		changed()
 
+	func grip(at: Vector2) -> void:
+		if my_go() and phase != "sent" and at.distance_to(Vector2(cx()-280,320+by)) < 58:
+			held_y = by
+
+	func drop(start: Vector2, at: Vector2) -> void:
+		if held_y == null or not my_go() or at.x < start.x+38: return
+		phase = "sent"
+		act({"y":held_y,"a":clampf((at-start).angle(),-0.26,0.26)})
+
+	func guide(ci: CanvasItem, start: Vector2, at: Vector2) -> void:
+		if held_y != null and my_go():
+			lane.draw_aim(ci,cx()-320,320,held_y,clampf((at-start).angle(),-0.26,0.26),true)
+
 	func down(_x: float, y: float) -> void:
 		if y < 130.0 or not my_go():
 			return
@@ -201,13 +228,19 @@ class PBowl extends NGame:
 			return
 		var ox = cx() - 320.0
 		lane.draw(ci, ox, 320.0)
-		if my_go() and phase != "sent":
+		for i in mini(players.size(),places.size()):
+			var p: Vector2 = places[i]+Vector2(cx(),0)
+			var active: bool = i == s.turn
+			Art.ell(ci,p.x,p.y,38,9,Color(N_COLS[i]))
+			Art.draw_char(ci,Party.char_of(players[i]),Art.xf(p.x,p.y,0.76 if active else 0.49,1 if active else -1),
+				{"walk":0 if G.reduced_motion() else approach[i],"reach":0.85 if active else 0.0,"push":true})
+		if my_go() and phase != "sent" and held_y == null:
 			lane.draw_aim(ci, ox, 320.0, by, ang, phase == "aim")
 		score_row(ci, s.sc, s.turn if s.win == -1 else -1)
 		var msg = ""
 		if s.win == -1 and s.turn < players.size():
 			if my_go():
-				msg = {"pos": "Your turn! Tap to stop the ball", "aim": "Tap to roll!", "sent": ""}[phase]
+				msg = {"pos": "Swipe the ball toward the pins or tap to aim", "aim": "Tap to roll!", "sent": ""}[phase]
 			elif s.turn != idx(me):
 				msg = "%s is bowling..." % Party.name_of(players[s.turn])
 		Art.txt(ci, msg, cx(), 152, 22, Color("#ffd93d"))
@@ -231,6 +264,8 @@ class PHockey extends PartyGames.PGame:
 	var serve_to := 0
 	var goal_t := 0.0
 	var bot_on := false
+	var skaters := [320.0,320.0]
+	var steps := [0.0,0.0]
 
 	func _init() -> void:
 		super()
@@ -280,6 +315,10 @@ class PHockey extends PartyGames.PGame:
 		if bot_on:
 			_bot_move(dt)
 		rink.move_pad(my, finger, dt)
+		for i in 2:
+			var was: float = skaters[i]
+			skaters[i] = move_toward(was,org().y+rink.pads[i].y,dt*774)
+			steps[i] = 0 if absf(skaters[i]-was)<0.35 else steps[i]+absf(skaters[i]-was)*0.05
 		if not host:
 			rink.solid = false
 			rink.pads[1 - my] = rink.pads[1 - my].lerp(their, min(1.0, dt * 14.0))
@@ -348,6 +387,17 @@ class PHockey extends PartyGames.PGame:
 			banner(ci, "Getting ready...", Color.WHITE)
 			return
 		rink.draw(ci, org(), ["#ff6b6b", "#4d96ff"])
+		for i in 2:
+			var side_dir := 2*i-1
+			var x := cx()+side_dir*391
+			var foot := clampf(skaters[i]+57,239,495)
+			var pad: Vector2 = org()+rink.pads[i]
+			Art.ell(ci,x,foot,46,11,P_COLS[i])
+			Art.draw_char(ci,Party.char_of(players[i]),Art.xf(x,foot,0.82,-side_dir),
+				{"walk":0 if G.reduced_motion() else steps[i],"reach":0.85,"push":true})
+			var grip := Vector2(x-54*side_dir,foot-60)
+			ci.draw_line(grip,pad,P_COLS[i].darkened(0.27),6,true)
+			Art.circ(ci,pad.x,pad.y,11,P_COLS[i].lightened(0.35))
 		var my = side()
 		for i in 2:
 			var x = cx() + (-1.0 if i == 0 else 1.0) * 190.0
@@ -431,20 +481,30 @@ class PGoal extends PartyGames.PGame:
 		if s.win != -1:
 			result_for(s.win)
 
-	func _btn(i: int) -> Dictionary:
-		return {"x": cx() - 185.0 + i * 130.0, "y": 404.0, "w": 110.0, "h": 96.0}
-
 	func zone_x(z: int) -> float:
 		return cx() + (z - 1) * 110.0
 
+	func _zone(at: Vector2) -> int:
+		if absf(at.x-cx()) > 185 or at.y < 116 or at.y > 323: return -1
+		return clampi(floori((at.x-cx()+165)/110),0,2)
+
 	func down(x: float, y: float) -> void:
-		if s.is_empty() or s.ph != "pick" or s.win != -1 or s.picked[idx(me)] == 1:
-			return
-		for i in 3:
-			if Art.hit(_btn(i), x, y):
-				mine = i
-				Snd.sfx("tap")
-				act({"z": i})
+		if s.is_empty() or s.ph != "pick" or s.win != -1 or s.picked[idx(me)]: return
+		var z := _zone(Vector2(x,y))
+		if z >= 0:
+			mine = z
+			Snd.sfx("tap")
+			act({"z":z})
+
+	func guide(ci: CanvasItem, _start: Vector2, at: Vector2) -> void:
+		if s.ph != "pick" or s.picked[idx(me)]: return
+		var z := _zone(at)
+		var launch := Vector2(cx(),420 if idx(me) == kicker() else 267)
+		var target := Vector2(zone_x(z),199) if z >= 0 else at
+		for i in 10:
+			var p := launch.lerp(target,i*0.1)
+			Art.circ(ci,p.x,p.y,4,Color.WHITE)
+		ci.draw_arc(target,30,0,TAU,36,Color("#ffce47"),5,true)
 
 	func bot() -> void:
 		if s.ph == "pick" and s.picked[idx(me)] == 0:
@@ -458,6 +518,13 @@ class PGoal extends PartyGames.PGame:
 			return
 		var my_i = idx(me)
 		var kick = kicker()
+		for side in [-1,1]:
+			var x: float = cx()+side*345
+			Art.ell(ci,x,296,200,68,Color("#55af76"))
+			Art.tree(ci,x+side*57,306,0.92)
+			Art.line(ci,x-side*102,301,x-side*102,188,Color.WHITE,5)
+			Art.polyf(ci,[x-side*102,188,x-side*48,204,x-side*102,222], P_COLS[0 if side<0 else 1])
+			Art.line(ci,cx()+side*177,303,cx()+side*267,483,Color(1,1,1,0.55),4)
 		# the goal, in three parts
 		Art.rr(ci, cx() - 174, 122, 348, 184, 6, Color(1, 1, 1, 0.3))
 		for i in range(1, 12):
@@ -465,14 +532,34 @@ class PGoal extends PartyGames.PGame:
 		Art.rr(ci, cx() - 174, 122, 348, 9, 4, Color.WHITE)
 		Art.rr(ci, cx() - 174, 122, 9, 184, 4, Color.WHITE)
 		Art.rr(ci, cx() + 165, 122, 9, 184, 4, Color.WHITE)
-		var keeper = Party.char_of(players[1 - kick])
-		if s.ph == "show":
-			var k = clamp(anim / 0.35, 0.0, 1.0)
-			Art.draw_char(ci, keeper, Art.xf(lerp(cx(), zone_x(s.g), k), 306, 0.66), {})
-			ci.draw_set_transform_matrix(Transform2D())
-			var bp = Vector2(cx(), 372).lerp(Vector2(zone_x(s.k), 214), k)
-			Art.circ(ci, bp.x, bp.y, lerp(20.0, 13.0, k), Color.WHITE)
-			Art.circ(ci, bp.x, bp.y, lerp(7.0, 4.5, k), Color("#333344"))
+		for i in 3:
+			Art.rr(ci,zone_x(i)-49,138,98,155,14,Color(1,1,1,0.16))
+			if s.ph == "pick":
+				var pick := Color("#ffd451") if mine == i else Color("#fff9e8")
+				Art.rr(ci,zone_x(i)-43,143,86,32,15,pick)
+				Art.txt(ci,SIDES[i],zone_x(i),159,17,Art.DARK)
+		var reveal: bool = s.ph == "show"
+		var run := minf(1,anim/0.28) if reveal else 0.0
+		var k := clampf((anim-0.28)/0.39,0,1) if reveal else 0.0
+		if G.reduced_motion() and reveal:
+			run = 1
+			k = 1
+		var dive := sin(k*PI)
+		var player_x := cx()-173+134*run
+		Art.ell(ci,cx(),444,165,35,Color(1,1,1,0.21))
+		Art.draw_char(ci,Party.char_of(players[kick]),Art.xf(player_x,443,0.84),
+			{"walk":run*10.5 if not G.reduced_motion() else 0,"jump":dive})
+		var keeper_x := lerpf(cx(),zone_x(s.g),k)
+		Art.draw_char(ci,Party.char_of(players[1-kick]),Art.xf(keeper_x,306-49*dive,0.69,-1 if s.g == 0 else 1),
+			{"reach":dive,"jump":dive,"walk":dive*3.0})
+		var bp := Vector2(cx(),420).lerp(Vector2(zone_x(s.k),222),k)-Vector2(0,47*dive)
+		var radius := lerpf(22,14,k)
+		Art.circ(ci,bp.x,bp.y,radius,Color.WHITE)
+		Art.circ(ci,bp.x,bp.y,radius*0.36,Art.DARK)
+		for j in 5:
+			var patch := bp+Vector2.from_angle(TAU*j/5+4*k)*radius*0.84
+			Art.circ(ci,patch.x,patch.y,0.16*radius,Art.DARK)
+		if reveal:
 			var is_goal = s.k != s.g
 			var msg = ""
 			if is_goal:
@@ -480,25 +567,11 @@ class PGoal extends PartyGames.PGame:
 			else:
 				msg = "You saved it!" if kick != my_i else "%s saved it!" % Party.name_of(players[1 - kick])
 			banner(ci, msg, Color("#2f7a3a") if is_goal == (kick == my_i) else Color("#444455"))
+		elif s.picked[my_i]:
+			banner(ci,"Waiting for %s..." % Party.name_of(players[1-my_i]))
 		else:
-			Art.draw_char(ci, keeper, Art.xf(cx(), 306, 0.66), {})
-			ci.draw_set_transform_matrix(Transform2D())
-			Art.circ(ci, cx(), 372, 20, Color.WHITE)
-			Art.circ(ci, cx(), 372, 7, Color("#333344"))
-			if s.picked[my_i] == 1:
-				banner(ci, "Waiting for %s..." % Party.name_of(players[1 - my_i]))
-			else:
-				banner(ci, "Kick %d of %d. You kick! Pick a side." % [s.round, ROUNDS] if kick == my_i else "Kick %d of %d. You are the keeper! Where will you jump?" % [s.round, ROUNDS])
-				for i in 3:
-					var b = _btn(i)
-					Art.button(ci, b, Color.WHITE)
-					# an arrow pointing left, up or right
-					var m = Vector2(b.x + b.w * 0.5, b.y + 36)
-					var d = [Vector2(-1, 0), Vector2(0, -1), Vector2(1, 0)][i]
-					var sd = Vector2(-d.y, d.x)
-					Art.line(ci, m.x - d.x * 18.0, m.y - d.y * 18.0, m.x + d.x * 8.0, m.y + d.y * 8.0, Color("#4d96ff"), 8)
-					Art.polyf(ci, [m.x + d.x * 22.0, m.y + d.y * 22.0, m.x + d.x * 4.0 + sd.x * 14.0, m.y + d.y * 4.0 + sd.y * 14.0, m.x + d.x * 4.0 - sd.x * 14.0, m.y + d.y * 4.0 - sd.y * 14.0], Color("#4d96ff"))
-					Art.txt(ci, SIDES[i], b.x + b.w * 0.5, b.y + 76, 16, Color("#444455"))
+			banner(ci,"Kick %d of %d · %s" % [s.round,ROUNDS,"Swipe the ball into the net" if kick == my_i else "Tap where you want to dive"])
+			Art.txt(ci,"Tap a net section or drag to aim",cx(),505,20,Art.DARK)
 		for i in 2:
 			var x = cx() + (-1.0 if i == 0 else 1.0) * min(300.0, vw * 0.5 - 62.0)
 			Art.rr(ci, x - 56, 330, 112, 62, 16, Color(1, 1, 1, 0.85))
@@ -620,10 +693,12 @@ class PKart extends NGame:
 		var my = idx(me)
 		Sports.Track.draw_track(ci, o)
 		for i in min(shown.size(), s.cars.size()):
-			if i != my:
+			if i != my and i < players.size():
 				Sports.Track.draw_car(ci, o, shown[i], s.cars[i][2], Color(N_COLS[i]))
+				_driver(ci,i,o+shown[i],s.cars[i][2])
 		if my >= 0:
 			Sports.Track.draw_car(ci, o, car.p, car.a, Color(N_COLS[my]), true)
+			_driver(ci,my,o+car.p,car.a)
 		if finger != null and s.t >= 0.0:
 			ci.draw_arc(o + finger, 16.0, 0.0, TAU, 24, Color(1, 1, 1, 0.7), 3.0, true)
 		var laps = []
@@ -639,3 +714,8 @@ class PKart extends NGame:
 		elif s.fin.has(my) and s.win == -1:
 			Art.txt(ci, "You finished!", cx(), o.y + 52, 22, Color.WHITE)
 		end_banner(ci)
+
+	func _driver(ci: CanvasItem,i: int,center: Vector2,angle: float) -> void:
+		var seat := center-Vector2.from_angle(angle)*6
+		Art.draw_char(ci,Party.char_of(players[i]),Art.xf(seat.x,seat.y+3,0.18,1 if cos(angle)>=0 else -1),
+			{"seated":true,"shadow":false})

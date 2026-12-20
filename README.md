@@ -101,14 +101,15 @@ Tap **More**, then **Friends**. One player taps **Start a game** and reads out t
 
 These only appear under **More > Friends** once a friend has joined. One player taps a game, the friends get a "wants to play" prompt, and the game starts for everyone who taps **Play!**
 
-- **Tic Tac Toe** and **Four in a Row**: two players take turns.
+- In **Decorate a cake**, **Build a fort**, **Shared scavenger hunt**, **Home visit** and **Birthday visit**, up to four friends can walk and work together. Tap the floor to walk. Drag an item to the project, or tap to pick it up and then tap the project or a friend with free hands. Tap the original spot to put an item back. You can collect supplies while a friend sets up the cake or candles. Choose **Done together** after all three steps. Visits leave each player's coins and furniture as they were.
+- In **Tic Tac Toe** and **Four in a Row**, take turns tapping the board or dragging a piece into place.
 - **Rock Paper Scissors**: two players, first to win 2 rounds.
 - **Hide and Seek**: 2 to 4 players, in a house. One player is picked to seek. The hiders have 15 seconds to tap a spot and turn into a piece of furniture (tap again to change which). The seeker then has 60 seconds to tap the furniture that is really a friend; tapping real furniture costs 5 seconds. Every few seconds a hider's furniture gives a small shake that gives it away.
 - **Bowling**: 2 to 4 players take turns, 3 turns of 2 balls each. Most pins wins.
 - **Air Hockey**: two players, one pad each. First to 5 goals, or the most after 90 seconds.
 - **Penalty Kicks**: two players take turns to kick and to keep goal. Both secretly pick left, middle or right; the same side is a save. 6 kicks.
 - **Mini Racers**: 2 to 4 cars on one track. First to finish 3 laps wins.
-- Everyone gets a few coins; the winner gets more. If a player closes the game or leaves, it ends for the others.
+- Competitive games give everyone a few coins and the winner gets more. If a player closes the game or leaves, it ends for the others.
 - The player who started the game is the referee: their copy keeps the board and checks every move.
 
 ### Running the online server on your PC
@@ -291,6 +292,7 @@ godot --path . -- --shot=city     # saves a picture of one screen into shots/
 godot --path . -- --perf          # how long a frame takes in the street and a mini game (--perf=parts: which layer costs most)
 godot --path . -- --mphost        # play-together test: start this one first...
 godot --path . -- --mpjoin        # ...then this one in a second window while the first waits
+python scripts/tools/check_party.py --godot godot # All multiplayer games with isolated clients and a local relay
 godot --path . -- --partyhost=ttt # play-together game test (ttt, c4, rps, hide, bowl, hockey, goal or kart): start this one first...
 godot --path . -- --partyjoin     # ...then this one (hide needs two of these). The copies play by themselves
 http://localhost:24843/?flow                 # the same play-through inside the browser version (results in the browser console)

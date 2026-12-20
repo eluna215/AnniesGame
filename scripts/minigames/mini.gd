@@ -40,6 +40,8 @@ func begin(id: String) -> void:
 			player = preload("res://scripts/minigames/workshop_play.gd").new()
 		"bowl", "hoops", "goal", "pool", "hockey":
 			player = preload("res://scripts/minigames/sports_play.gd").new()
+	if id.begins_with("p_"):
+		player = preload("res://scripts/online/party_play.gd").new()
 	game = PartyGames.make(id) if id.begins_with("p_") else Games.make(id)
 	_layout()
 	game.init()

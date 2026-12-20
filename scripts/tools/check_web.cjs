@@ -61,8 +61,8 @@ async function check() {
       if (/SCRIPT ERROR|ERROR:|FLOW FAIL|WebGL.*fail/i.test(msg.text())) errors.push(msg.text());
     });
     for (const [width, height, scenes] of [
-      [1180, 820, ["map", "menu_arcade", "game_mailsort", "game_chef", "studio_marker", "gate", "town_bakery", "town_grocery", "house_walk", "town_daycare", "game_art_paint"]],
-      [820, 1180, ["map", "menu_vending", "game_bank", "night", "town_grocery", "home", "game_art_dots"]],
+      [1180, 820, ["map", "menu_arcade", "game_mailsort", "game_chef", "p_cake", "p_goal", "studio_marker", "gate", "town_bakery", "town_grocery", "house_walk", "town_daycare", "game_art_paint"]],
+      [820, 1180, ["map", "menu_vending", "game_bank", "p_hunt", "night", "town_grocery", "home", "game_art_dots"]],
     ]) {
       await page.setViewportSize({width, height});
       const capture = async name => {
@@ -81,6 +81,22 @@ async function check() {
         ]);
         assert.equal(await page.locator("#timing").isVisible(), scene === "home");
         await capture(scene);
+        if (scene === "p_cake" || scene === "p_hunt") {
+          // The other player has already queued the second item.
+          const scale = width / 960;
+          const touch = (x, y) => page.touchscreen.tap(
+            Math.round(x * scale), Math.round(height / 2 + (y - 270) * scale));
+          if (scene === "p_cake") {
+            await touch(120, 404);
+            await touch(480, 246);
+          } else {
+            await touch(145, 217);
+            await touch(480, 399);
+          }
+          await expectShot(page, "walked");
+          await expectShot(page, "placed", 2);
+          await capture(scene + "-together");
+        }
         if (scene === "game_mailsort") {
           const mailbox = await page.evaluate(() => {
             const state = {};

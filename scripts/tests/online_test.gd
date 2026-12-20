@@ -35,6 +35,60 @@ func _test_server() -> String:
 var _party_idle := false   # test: the seeker never taps, so the hiders win when time runs out
 
 
+func _party_gesture(start: Vector2, end: Vector2) -> void:
+	var stage: Transform2D = main.mini.get_global_transform_with_canvas()
+	var touch := InputEventScreenTouch.new()
+	touch.index = 1
+	touch.position = stage * start
+	touch.pressed = true
+	get_viewport().push_input(touch,true)
+	if end != start:
+		var drag := InputEventScreenDrag.new()
+		drag.index = touch.index
+		drag.position = stage * end
+		get_viewport().push_input(drag,true)
+	touch.position = stage * end
+	touch.pressed = false
+	get_viewport().push_input(touch,true)
+
+
+var party_moved := false
+var party_handoff := false
+var party_sent := false
+
+
+func _play_together(g, i: int) -> void:
+	var off := Vector2(g.cx()-480,0)
+	var goal: Vector2 = g.station()+off
+	if g.feet[0] != g.START[0] and g.feet[1] != g.START[1]: party_moved = true
+	if g.s.job[1] == 2 and g.s.carry[1]: party_handoff = true
+	if i == 0:
+		if g.s.placed[0] == 0 and g.s.job[0] < 0:
+			_party_gesture(g.source(0)+off,goal)
+		elif g.s.placed[2] and g.s.emotes[1] >= 0:
+			var finish := Vector2(g.cx()+340,498)
+			_party_gesture(finish,finish)
+		elif g.s.placed[1] and not 2 in g.s.job:
+			var p: Vector2 = g.source(2)+off
+			_party_gesture(p,p)
+		elif g.s.job[0] == 2 and g.s.carry[0]:
+			var peer: Vector2 = g.feet[1]+off-Vector2(0,68)
+			_party_gesture(peer,peer)
+			party_handoff = g.s.job[1] == 2 and g.s.carry[1] == 1
+	elif i == 1:
+		if g.s.emotes[i] < 0:
+			var wave := Vector2(g.cx()-414,495)
+			_party_gesture(wave,wave)
+		elif not g.s.placed[1] and not party_sent:
+			party_sent = true
+			var p: Vector2 = g.source(1)+off
+			_party_gesture(p,p)
+		elif g.s.carry[i] and not g.s.deliver[i]:
+			_party_gesture(goal,goal)
+	elif g.s.emotes[i] < 0:
+		g.act({"emote":i})
+
+
 func _party_bot(g) -> void:
 	if g.s.is_empty() or g.end_t >= 0.0:
 		return
@@ -42,16 +96,24 @@ func _party_bot(g) -> void:
 	match main.mini.gid:
 		"p_ttt":
 			if g.my_turn():
-				g.act({"c": g.s.b.find(0)})
+				_party_gesture(Vector2(g.cx()+(2*i-1)*265,320),g.cell_at(g.s.b.find(0)))
 		"p_c4":
 			if g.my_turn():
 				for c in 7:
 					if g.s.b[c] == 0:
-						g.act({"c": c})
+						_party_gesture(Vector2(g.cx()+(2*i-1)*265,320),g.cell_at(c))
 						break
 		"p_rps":
 			if g.s.ph == "pick" and g.s.picked[i] == 0:
-				g.act({"p": (g.s.round + i) % 3})
+				var b: Dictionary = g._btn((g.s.round+i)%3)
+				_party_gesture(Vector2(b.x+50,b.y+40),Vector2(g.cx(),225))
+		"p_goal":
+			if g.s.ph == "pick" and g.s.picked[i] == 0:
+				var z: int = (g.s.round/2+i*g.s.round)%3
+				_party_gesture(Vector2(g.cx(),420 if i == g.kicker() else 245),Vector2(g.zone_x(z),180))
+		"p_bowl":
+			if g.my_go() and g.phase != "sent" and absf(g.by) < 46:
+				_party_gesture(Vector2(g.cx()-280,320+g.by),Vector2(g.cx()+260,320))
 		"p_hide":
 			if g.s.ph == "hide" and not g.seeking():
 				var at = g.my_slot()
@@ -69,17 +131,7 @@ func _party_bot(g) -> void:
 						g.act({"tap": k})
 						break
 		"p_cake", "p_fort", "p_hunt", "p_visit", "p_birthday":
-			if g.host:
-				if g.s.placed[0] == 0:
-					g.act({"slot": 0})
-				elif not 0 in g.s.placed and g.s.emotes[1] >= 0:
-					g.act({"finish": true})
-			elif g.s.emotes[i] < 0:
-				g.act({"emote": 0})
-			elif g.s.placed[0] == 1 and g.s.placed[1] == 0:
-				g.act({"slot": 1})
-			elif g.s.placed[1] == 1 and g.s.placed[2] == 0:
-				g.act({"slot": 2})
+			_play_together(g,i)
 		_:
 			g.bot()   # the sports games play themselves (party_sports.gd)
 
@@ -180,8 +232,11 @@ func _party_test(is_host: bool, arg: String) -> void:
 		waited += 0.3
 	_check("%s: the game finished: \"%s\"" % [who, game.end_text], main.mini.done and game.end_text != "" and not game.end_text.contains("left"))
 	if Party.GAMES.get(g, {}).get("shared", false):
+		_check("%s: the shared scene fits a game message and rejects invalid positions" % who,
+			var_to_bytes({"n":1,"t":"st","s":game.s}).size() <= Net.GAME_MSG_MAX and not game._on_floor(Vector2(INF,300)) and not game._on_floor(Vector2(-120,333)))
 		_check("%s: both players finished the same project and shared an emote" % who, game.s.placed == [1, 1, 1]
 			and game.s.emotes[1] == 0 and game.s.done == 1)
+		_check("%s: both friends walked and shared the final item (%s)" % [who,str(game.s.by)], party_moved and (party_handoff or game.idx(game.me) > 1) and game.s.by == [0,1,1])
 		_check("%s: co-op kept the local home and coins intact" % who, G.save.coins == coins and G.save.home == home_before)
 	else:
 		_check("%s: playing paid some coins (+%d)" % [who, G.save.coins - coins], G.save.coins > coins)

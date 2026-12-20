@@ -69,6 +69,10 @@ class PGame extends Games.Game:
 		return true
 	func changed() -> void:
 		pass
+	func drop(_start: Vector2, at: Vector2) -> void:
+		down(at.x, at.y)
+	func guide(_ci: CanvasItem, _start: Vector2, _at: Vector2) -> void:
+		pass
 	func on_input(_from: int, _a: Dictionary) -> void:
 		pass
 	func on_event(_e: Dictionary) -> void:
@@ -116,19 +120,6 @@ class PGame extends Games.Game:
 	func my_turn() -> bool:
 		return s.get("win", 0) == -1 and s.get("turn", -1) == idx(me)
 
-	## The two players at the sides, with a ring around the one whose turn it is.
-	func draw_sides(ci: CanvasItem, turn: int, marks: Array) -> void:
-		for i in min(2, players.size()):
-			var x = cx() + (-1.0 if i == 0 else 1.0) * min(300.0, vw * 0.5 - 62.0)
-			if i == turn:
-				Art.circ(ci, x, 330, 58, Color("#ffd93d"))
-				Art.circ(ci, x, 330, 52, Color(1, 1, 1, 0.85))
-			Art.draw_char(ci, Party.char_of(players[i]), Art.xf(x, 392, 0.62))
-			ci.draw_set_transform_matrix(Transform2D())
-			Art.txt(ci, "You" if players[i] == me else Party.name_of(players[i]), x, 420, 18, Color("#444455"))
-			if i < marks.size():
-				Art.txt(ci, marks[i], x, 448, 20, P_COLS[i])
-
 	func banner(ci: CanvasItem, text: String, col := Color("#444455")) -> void:
 		Art.txt(ci, text, cx(), 90, 22, col)
 
@@ -149,7 +140,105 @@ class PGame extends Games.Game:
 
 # ------------------------------------------------------------ tic tac toe
 
-class TTT extends PGame:
+class Board extends PGame:
+	var moves := []
+	var pawns := [Vector2(-368,404),Vector2(368,404)]
+	var walking := [0.0,0.0]
+	var last_board := []
+	var wide := false
+
+
+	func cell_at(c: int) -> Vector2:
+		if wide: return Vector2(cx()+(c%7-3)*56,152+floori(c/7.0)*56)
+		return Vector2(cx()+(c%3-1)*100,178+floori(c/3.0)*100)
+
+
+	func changed() -> void:
+		if not G.reduced_motion():
+			for c in s.b.size():
+				if s.b[c] != 0 and (last_board.is_empty() or last_board[c] == 0):
+					moves.append({"c":c, "player":s.b[c]-1, "age":0.0})
+		last_board = s.b.duplicate()
+		Snd.sfx("pop")
+		if s.win != -1: result_for(s.win)
+
+
+	func update(dt: float) -> void:
+		super(dt)
+		if s.is_empty(): return
+		for move in moves: move.age += dt
+		while not moves.is_empty() and moves[0].age >= 0.53: moves.pop_front()
+		for i in 2:
+			var side := 2*i-1
+			var goal := Vector2(side*(308 if i == s.turn else 368),385)
+			for m in moves:
+				if m.player == i:
+					goal = Vector2(side*(256 if wide else 212),310 if wide else clampf(cell_at(m.c).y+61,256,432))
+			var old: Vector2 = pawns[i]
+			pawns[i] = old.move_toward(goal,715*dt)
+			walking[i] = 0 if pawns[i] == old else walking[i]+old.distance_to(pawns[i])*0.05
+
+
+	func in_flight(c: int) -> bool:
+		for m in moves:
+			if m.c == c: return true
+		return false
+
+
+	func piece(ci: CanvasItem,i: int,p: Vector2,r: float) -> void:
+		if wide:
+			var shade := P_COLS[0] if i == 0 else Color("#ffd93d")
+			Art.circ(ci,p.x,p.y+3,r,shade.darkened(0.3))
+			Art.circ(ci,p.x,p.y,r,shade)
+			Art.circ(ci,p.x-r*0.3,p.y-r*0.3,r*0.25,shade.lightened(0.4))
+		elif i == 0:
+			for d in [-1,1]:
+				ci.draw_line(p+Vector2(-r,d*r),p+Vector2(r,-d*r),P_COLS[i],r*0.41,true)
+		else:
+			ci.draw_arc(p,r,0,TAU,36,P_COLS[i],r*0.39,true)
+
+
+	func guide(ci: CanvasItem, _start: Vector2, at: Vector2) -> void:
+		if my_turn(): piece(ci,idx(me),at,25)
+
+
+	func players_at_board(ci: CanvasItem) -> void:
+		for i in mini(2,players.size()):
+			var side := 2*i-1
+			var p: Vector2 = pawns[i]+Vector2(cx(),0)
+			var throwing := false
+			for m in moves:
+				if m.player == i: throwing = true
+			if i == s.turn and s.win == -1: Art.ell(ci,p.x,p.y,58,13,Color("#ffcb46"))
+			Art.draw_char(ci, Party.char_of(players[i]), Art.xf(p.x,p.y,0.87,-side),
+				{"walk":0 if G.reduced_motion() else walking[i],"reach":0.9 if throwing or i == s.turn else 0.0,"push":true})
+			var x := cx()+side*322
+			Art.rr(ci,x-84,456,168,58,24,Color("#fffbef"))
+			Art.txt(ci,"You" if players[i] == me else Party.name_of(players[i]).left(10),x+16,485,19,Art.DARK)
+			piece(ci,i,Vector2(x-59,483),13)
+			if i == s.turn and s.win == -1 and not throwing: piece(ci,i,p+Vector2(-side*60,-65),21)
+		for m in moves:
+			var k := clampf((m.age-0.15)/0.38,0,1)
+			var hand: Vector2 = pawns[m.player]+Vector2(cx()+(1-2*m.player)*56,-62)
+			var dest := cell_at(m.c)
+			var top := Vector2(dest.x,135)
+			var p := hand.lerp(dest,k)-Vector2(0,78*sin(PI*k))
+			if wide:
+				p = hand.lerp(top,k*2) if k<0.5 else top.lerp(dest,pow(2*k-1,2))
+			piece(ci,m.player,p,22 if wide else 26)
+
+
+	func table(ci: CanvasItem) -> void:
+		Art.rr(ci,0,343,vw,1100,4,Color("#e8b383"))
+		for row in 7: Art.line(ci,0,348+row*53,vw,348+row*53,Color("#cf966b"),3)
+		for side in [-1,1]:
+			var x: float = cx()+side*372
+			Art.rr(ci,x-66,125,132,110,21,Color.WHITE)
+			Art.rr(ci,x-56,135,112,90,16,Color("#ace5fc"))
+			Art.rr(ci,x-5,129,10,102,5,Color.WHITE)
+
+
+class TTT extends Board:
 	const LINES := [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
 	const CELL := 100.0
 	const Y0 := 128.0
@@ -182,11 +271,6 @@ class TTT extends PGame:
 		push()
 		changed()
 
-	func changed() -> void:
-		Snd.sfx("pop")
-		if s.win != -1:
-			result_for(s.win)
-
 	func down(x: float, y: float) -> void:
 		var c = int(floor((x - (cx() - CELL * 1.5)) / CELL))
 		var r = int(floor((y - Y0) / CELL))
@@ -198,6 +282,7 @@ class TTT extends PGame:
 		if s.is_empty():
 			banner(ci, "Getting ready...")
 			return
+		table(ci)
 		var x0 = cx() - CELL * 1.5
 		Art.rr(ci, x0 - 12, Y0 - 12, CELL * 3 + 24, CELL * 3 + 24, 24, Color.WHITE)
 		for k in [1, 2]:
@@ -207,28 +292,16 @@ class TTT extends PGame:
 			var p = Vector2(x0 + (i % 3 + 0.5) * CELL, Y0 + (i / 3 + 0.5) * CELL)
 			if s.line.has(i):
 				Art.rr(ci, p.x - 44, p.y - 44, 88, 88, 16, Color("#fff3b0"))
-			if s.b[i] == 1:
-				ci.draw_line(p + Vector2(-26, -26), p + Vector2(26, 26), P_COLS[0], 12.0, true)
-				ci.draw_line(p + Vector2(-26, 26), p + Vector2(26, -26), P_COLS[0], 12.0, true)
-			elif s.b[i] == 2:
-				ci.draw_arc(p, 28.0, 0.0, TAU, 40, P_COLS[1], 11.0, true)
-		draw_sides(ci, s.turn if s.win == -1 else -1, [])
-		# each player's mark under their name, in the same colours as on the board
-		for i in 2:
-			var m = Vector2(cx() + (-1.0 if i == 0 else 1.0) * min(300.0, vw * 0.5 - 62.0), 448)
-			if i == 0:
-				ci.draw_line(m + Vector2(-8, -8), m + Vector2(8, 8), P_COLS[0], 5.0, true)
-				ci.draw_line(m + Vector2(-8, 8), m + Vector2(8, -8), P_COLS[0], 5.0, true)
-			else:
-				ci.draw_arc(m, 9.0, 0.0, TAU, 24, P_COLS[1], 5.0, true)
+			if s.b[i] and not in_flight(i): piece(ci,s.b[i]-1,p,26)
+		players_at_board(ci)
 		if s.win == -1:
-			banner(ci, "Your turn! Tap a square." if my_turn() else "%s is thinking..." % Party.name_of(players[s.turn]) if s.turn < players.size() else "")
+			banner(ci, "Tap a square or drag your piece there" if my_turn() else "%s is thinking..." % Party.name_of(players[s.turn]) if s.turn < players.size() else "")
 		end_banner(ci)
 
 
 # ----------------------------------------------------------- four in a row
 
-class Four extends PGame:
+class Four extends Board:
 	const W := 7
 	const H := 6
 	const CELL := 56.0
@@ -238,6 +311,7 @@ class Four extends PGame:
 	func _init() -> void:
 		super()
 		title = "Four in a Row"
+		wide = true
 
 	func setup() -> void:
 		var b = []
@@ -280,11 +354,6 @@ class Four extends PGame:
 		push()
 		changed()
 
-	func changed() -> void:
-		Snd.sfx("pop")
-		if s.win != -1:
-			result_for(s.win)
-
 	func down(x: float, y: float) -> void:
 		var c = int(floor((x - (cx() - CELL * W * 0.5)) / CELL))
 		if c >= 0 and c < W and y > Y0 - 20.0 and y < Y0 + CELL * H + 20.0 and not s.is_empty() and my_turn():
@@ -295,16 +364,17 @@ class Four extends PGame:
 		if s.is_empty():
 			banner(ci, "Getting ready...")
 			return
+		table(ci)
 		var x0 = cx() - CELL * W * 0.5
 		Art.rr(ci, x0 - 10, Y0 - 10, CELL * W + 20, CELL * H + 20, 22, Color("#4d96ff"))
 		for i in W * H:
 			var p = Vector2(x0 + (i % W + 0.5) * CELL, Y0 + (i / W + 0.5) * CELL)
 			if s.line.has(i):
 				Art.circ(ci, p.x, p.y, 27, Color.WHITE)
-			Art.circ(ci, p.x, p.y, 22, DISC[s.b[i]])
-		draw_sides(ci, s.turn if s.win == -1 else -1, ["🔴", "🟡"])
+			Art.circ(ci, p.x, p.y, 22, DISC[0] if in_flight(i) else DISC[s.b[i]])
+		players_at_board(ci)
 		if s.win == -1:
-			banner(ci, "Your turn! Tap a column." if my_turn() else "%s is thinking..." % Party.name_of(players[s.turn]) if s.turn < players.size() else "")
+			banner(ci, "Tap a column or slide a disc into it" if my_turn() else "%s is thinking..." % Party.name_of(players[s.turn]) if s.turn < players.size() else "")
 		end_banner(ci)
 
 
@@ -316,6 +386,7 @@ class RPS extends PGame:
 	var picks := [-1, -1]     # host only: what each player chose, kept secret until both have
 	var show_t := 0.0
 	var mine := -1
+	var steps := [0.0,0.0]
 
 	func _init() -> void:
 		super()
@@ -350,6 +421,9 @@ class RPS extends PGame:
 
 	func update(dt: float) -> void:
 		tick(dt)
+		if not s.is_empty():
+			for i in 2:
+				steps[i] = move_toward(steps[i],1.0 if s.picked[i] else 0.0,dt*2.65)
 		if host and not s.is_empty() and s.ph == "show" and s.win == -1:
 			show_t -= dt
 			if show_t <= 0.0:
@@ -375,6 +449,14 @@ class RPS extends PGame:
 		if s.win != -1:
 			result_for(s.win)
 
+	func drop(start: Vector2, at: Vector2) -> void:
+		if at.y < 350 and absf(at.x-cx()) < 380: down(start.x,start.y)
+
+	func guide(ci: CanvasItem, start: Vector2, at: Vector2) -> void:
+		if s.ph != "pick" or s.picked[idx(me)]: return
+		for i in 3:
+			if Art.hit(_btn(i),start.x,start.y): Art.txt(ci,HANDS[i],at.x,at.y,50,Art.DARK)
+
 	func _btn(i: int) -> Dictionary:
 		return {"x": cx() - 185.0 + i * 130.0, "y": 372.0, "w": 110.0, "h": 104.0}
 
@@ -393,10 +475,16 @@ class RPS extends PGame:
 			banner(ci, "Getting ready...")
 			return
 		var my_i = idx(me)
+		Art.rr(ci,0,239,vw,1300,8,Color("#dec1ee"))
+		Art.ell(ci,cx(),263,365,82,Color("#f8dca8"))
+		Art.ell(ci,cx(),258,340,68,Color("#fff0d4"))
 		for i in 2:
-			var x = cx() + (-1.0 if i == 0 else 1.0) * min(200.0, vw * 0.5 - 110.0)
-			Art.draw_char(ci, Party.char_of(players[i]), Art.xf(x, 250, 0.62))
-			ci.draw_set_transform_matrix(Transform2D())
+			var side := 2*i-1
+			var k: float = steps[i]
+			var x := cx()+side*(298-143*k)
+			var moving := k>0 and k<1 and not G.reduced_motion()
+			Art.draw_char(ci,Party.char_of(players[i]),Art.xf(x,250,0.80,-side),
+				{"walk":k*9.0 if moving else 0.0,"reach":k,"push":true})
 			Art.txt(ci, "You" if players[i] == me else Party.name_of(players[i]), x, 278, 18, Color("#444455"))
 			Art.txt(ci, "⭐".repeat(s.score[i]) if s.score[i] > 0 else "·", x, 304, 20, Color("#e0a020"))
 			# the hand: hidden until both have picked
@@ -414,13 +502,14 @@ class RPS extends PGame:
 		elif s.picked[my_i] == 1:
 			banner(ci, "Waiting for %s..." % Party.name_of(players[1 - my_i]))
 		else:
-			banner(ci, "Round %d. Pick one! First to 2 wins." % s.round)
+			banner(ci, "Round %d. Tap a hand or drag it to the mat" % s.round)
 			for i in 3:
 				var b = _btn(i)
-				Art.rr(ci, b.x, b.y + 5, b.w, b.h, 22, Color("#c9b8e8"))
-				Art.rr(ci, b.x, b.y, b.w, b.h, 22, Color.WHITE)
-				Art.txt(ci, HANDS[i], b.x + b.w * 0.5, b.y + 44, 44, Color.WHITE)
-				Art.txt(ci, NAMES[i], b.x + b.w * 0.5, b.y + 86, 15, Color("#444455"))
+				var mx: float = b.x+55
+				Art.ell(ci,mx,454,50,15,Color("#b396d1"))
+				Art.circ(ci,mx,414,48,Color("#fff6de"))
+				Art.txt(ci,HANDS[i],mx,414,52,Art.DARK)
+				Art.txt(ci,NAMES[i],mx,484,19,Art.DARK)
 		end_banner(ci)
 
 
@@ -438,6 +527,9 @@ class Seek extends PGame:
 	var shake := {}        # slot -> seconds of shaking left
 	var next_shake := {}   # host only: slot -> seconds until its next shake
 	var sync_t := 0.0
+	var searcher := Vector2(-363,473)
+	var search_at := -1
+	var hiding := Vector2(-366,463)
 	var shakes_seen := 0   # for the tests
 
 	func _init() -> void:
@@ -558,6 +650,13 @@ class Seek extends PGame:
 
 	func update(dt: float) -> void:
 		tick(dt)
+		if not s.is_empty():
+			var offset := Vector2(cx(),0)
+			if s.ph == "hide" and not seeking() and my_slot() >= 0:
+				hiding = hiding.move_toward(pos(my_slot())-offset,650*dt)
+			if search_at >= 0:
+				var dest := pos(search_at)-offset
+				searcher = searcher.move_toward(dest+Vector2(-65 if dest.x>0 else 65,6),713*dt)
 		for i in shake.keys():
 			shake[i] -= dt
 			if shake[i] <= 0.0:
@@ -591,6 +690,7 @@ class Seek extends PGame:
 		if typeof(i) != TYPE_INT or i < 0 or i >= SLOTS:
 			return
 		var p = pos(i)
+		if e.get("k") in ["found","miss"]: search_at = i
 		match e.get("k"):
 			"shake":
 				shake[i] = 0.7
@@ -712,6 +812,20 @@ class Seek extends PGame:
 			elif i == mine:
 				Art.rr(ci, p.x - 28, p.y + 10, 56, 24, 12, Color("#6bcb77"))
 				Art.txt(ci, "You", p.x, p.y + 22, 15, Color.WHITE)
+		if hide_ph:
+			var here := hiding+Vector2(cx(),0)
+			if mine < 0 or here.distance_to(pos(mine)) > 2:
+				Art.draw_char(ci,Party.char_of(me),Art.xf(here.x,here.y,0.78),
+					{"walk": t*15 if mine >= 0 and not G.reduced_motion() else 0})
+		else:
+			var p := Vector2(cx(),0)+searcher
+			var walking := search_at >= 0 and absf(p.x-pos(search_at).x)>68
+			Art.draw_char(ci,Party.char_of(s.seeker),Art.xf(p.x,p.y,0.73,1 if searcher.x<0 else -1),
+				{"walk":t*16 if walking and not G.reduced_motion() else 0,"reach":0.83,"push":true})
+			var lens := p+Vector2(54 if searcher.x<0 else -54,-65)
+			Art.line(ci,lens.x,lens.y,lens.x,lens.y+26,Art.DARK,5)
+			Art.circ(ci,lens.x,lens.y,16,Color(0.6,0.87,1,0.65))
+			ci.draw_arc(lens,17,0,TAU,30,Art.DARK,4,true)
 		# what to do, and the clock
 		var secs = int(ceil(s.t))
 		if hide_ph:

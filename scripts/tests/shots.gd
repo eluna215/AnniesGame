@@ -26,6 +26,9 @@ func _report_shot(args: Array) -> void:
 	result.coins = G.save.coins
 	if main.scene == "mini" and main.mini.game != null:
 		result.points = main.mini.game.score
+		if Party.GAMES.get(main.mini.gid,{}).get("shared",false):
+			result.placed = main.mini.game.s.placed.count(1)
+			result.walked = main.mini.game.feet[0].x > 300
 		if main.mini.gid == "bank": result.paid = main.mini.game.total()
 		if main.mini.gid == "mailsort": result.box = main.mini.game.item.bin
 	result.school = G.modal and _find_btn(main.ui.modal, "Music Class") != null
@@ -550,12 +553,12 @@ func _shot(name: String) -> void:
 		"menu_park":
 			main.start_city()
 			main.ui.place_menu(G.place("park"))
-		"p_ttt", "p_c4", "p_rps", "p_rps2", "p_hide", "p_hide2", "p_hide3", "party_inv", "friends4", "p_bowl", "p_hockey", "p_goal", "p_kart":
+		"p_cake", "p_fort", "p_visit", "p_birthday", "p_hunt", "p_ttt", "p_c4", "p_rps", "p_rps2", "p_hide", "p_hide2", "p_hide3", "party_inv", "friends4", "p_bowl", "p_hockey", "p_goal", "p_kart":
 			# play-together games, with a pretend friend called Max
 			main.start_city()
 			Net.friends[7] = {"char": G.save.chars[1], "name": "Max", "x": 860.0, "face": -1.0, "walking": false, "scene": "city", "emote": "", "emote_t": 0.0}
 			Net.friends[8] = {"char": G.random_char(), "name": "Zoe", "x": 900.0, "face": -1.0, "walking": false, "scene": "city", "emote": "", "emote_t": 0.0}
-			Net.online = true
+			Net.online = name in ["friends4","party_inv"]
 			Net.hosting = true
 			Net.mode = "lan"
 			Net.code = "ABCDEF"
@@ -573,6 +576,8 @@ func _shot(name: String) -> void:
 				main.start_game(gid)
 				var pg = main.mini.game
 				match name:
+					"p_cake","p_hunt":
+						pg.on_input(7,{"slot":1,"place":true})
 					"p_ttt":
 						pg.s.b = [1, 2, 0, 0, 1, 2, 0, 0, 0]
 					"p_c4":

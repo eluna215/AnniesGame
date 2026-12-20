@@ -1,18 +1,38 @@
 extends "res://scripts/online/party_games.gd".PGame
-## Host-authoritative, session-only play activities.
-
+## The host owns every pickup, hand-off and placement. Travel uses a common
+## 960-unit stage, so a phone and tablet can see the same scene at different widths.
 const Art = preload("res://scripts/draw/art.gd")
-const CONTENT := {
-	"p_cake": ["Frost cake", "Add berries", "Add stars"],
-	"p_fort": ["Put out cushions", "Hang blanket", "Add lantern"],
-	"p_hunt": ["Check the tree", "Check the bench", "Check the fountain"],
-	"p_visit": ["Set out snacks", "Turn on lamp", "Put out a toy"],
-	"p_birthday": ["Set table", "Light candles", "Blow out candles"],
-}
+const Room = preload("res://scripts/online/party_room.gd")
 const MAX_VISIT_ITEMS := 8
+const WALK_SPEED := 491.0
+const NAMES := {
+	"p_cake": ["icing", "berries", "stars"],
+	"p_fort": ["cushions", "blanket", "lantern"],
+	"p_hunt": ["leaf", "star", "shell"],
+	"p_visit": ["snacks", "lamp", "toy"],
+	"p_birthday": ["cake", "candles", "party blower"]
+}
+const DEST := {"p_cake": "cake", "p_fort": "fort", "p_hunt": "basket", "p_visit": "sofa", "p_birthday": "table"}
+const START := [Vector2(265, 388), Vector2(695, 388), Vector2(60, 332), Vector2(900, 332)]
 
 var id: String
 var share_t := 0.0
+var carriers := [-1,-1,-1]
+var pass_from := [Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
+var pass_left := [0.0,0.0,0.0]
+var feet := START.duplicate()
+var stride := [0.0, 0.0, 0.0, 0.0]
+var face := [1, -1, 1, -1]
+var cheer := [0.0, 0.0, 0.0, 0.0]
+var bubble_t := [0.0, 0.0, 0.0, 0.0]
+var last_wave := [0, 0, 0, 0]
+var seen := [0, 0, 0]
+var burst := 0.0
+var next_key := 0.0
+var dragging_slot := -1
+var drag_pos := Vector2.ZERO
+var hint := ""
+var hint_left := 0.0
 
 
 func _init(activity: String) -> void:
@@ -33,15 +53,34 @@ func setup() -> void:
 				break
 			if G.FURN.has(item.id):
 				layout.append([item.id, clampi(roundi(float(item.x) * 100.0 / room_width), 0, 100)])
-	s = {"placed": [0, 0, 0], "home": maxi(0, home), "emotes": [-1, -1, -1, -1], "done": 0,
-		"wall": maxi(0, G.WALLS.find(G.save.home.wall)), "floor": maxi(0, G.FLOORS.find(G.save.home.floor)), "layout": layout}
+	s = {"placed": [0, 0, 0], "by": [-1,-1,-1], "home": maxi(0, home), "emotes": [-1,-1,-1,-1], "done": 0,
+		"wall": maxi(0, G.WALLS.find(G.save.home.wall)), "floor": maxi(0, G.FLOORS.find(G.save.home.floor)), "layout": layout,
+		"wave": [0,0,0,0], "job": [-1,-1,-1,-1], "carry": [0,0,0,0], "deliver": [0,0,0,0],
+		"walk": START.duplicate(), "pos": START.duplicate()}
 
 
 func valid(st: Dictionary) -> bool:
-	return (ints(st.get("placed"), 3, 0, 1) and ints(st.get("emotes"), 4, -1, Net.EMOTES.size() - 1)
+	if not (ints(st.get("placed"), 3, 0, 1) and ints(st.get("emotes"), 4, -1, Net.EMOTES.size() - 1)
 		and ints([st.get("home")], 1, 0, G.HOMES.size() - 1) and ints([st.get("done")], 1, 0, 1)
 		and ints([st.get("wall")], 1, 0, G.WALLS.size() - 1) and ints([st.get("floor")], 1, 0, G.FLOORS.size() - 1)
-		and _valid_layout(st.get("layout")))
+		and _valid_layout(st.get("layout")) and ints(st.get("job"), 4, -1, 2) and ints(st.get("carry"), 4, 0, 1)
+		and ints(st.get("deliver"), 4, 0, 1) and ints(st.get("by"), 3, -1, players.size()-1)
+		and ints(st.get("wave"), 4, 0, 65535)):
+		return false
+	for key in ["pos", "walk"]:
+		if not st.get(key) is Array or st[key].size() != 4:
+			return false
+		for p in st[key]:
+			if not _on_floor(p): return false
+	for i in 4:
+		var j: int = st.job[i]
+		if j >= 0 and (i >= players.size() or st.job.count(j) > 1 or st.placed[j] != 0): return false
+		if j < 0 and (st.carry[i] != 0 or st.deliver[i] != 0): return false
+	return true
+
+
+func _on_floor(p) -> bool:
+	return p is Vector2 and p.is_finite() and p.x >= 49 and p.x <= 911 and p.y >= 305 and p.y <= 440
 
 
 func _valid_layout(layout) -> bool:
@@ -54,140 +93,284 @@ func _valid_layout(layout) -> bool:
 	return true
 
 
-func update(dt: float) -> void:
-	super(dt)
-	if host and end_t < 0.0:
-		share_t += dt
-		if share_t >= 1.5:
-			share_t = 0.0
-			push()
+func source(j: int) -> Vector2:
+	if id == "p_hunt":
+		return [Vector2(145,217), Vector2(479,250), Vector2(815,224)][j]
+	return Vector2(120 + j*360, 404)
 
 
-func changed() -> void:
-	if s.done == 1:
-		done_in(0.6, "Thanks for playing together!", 0)
+func station() -> Vector2:
+	return Vector2(480,399) if id == "p_hunt" else Vector2(480,246)
 
 
-func on_input(from: int, a: Dictionary) -> void:
-	var player_index := idx(from)
-	if player_index < 0 or player_index >= 4 or s.done == 1 or end_t >= 0.0:
-		return
-	var slot = a.get("slot")
-	var emote = a.get("emote")
-	if typeof(emote) == TYPE_INT and emote >= 0 and emote < Net.EMOTES.size():
-		s.emotes[player_index] = emote
-	elif typeof(slot) == TYPE_INT and slot >= 0 and slot < 3:
-		if _locked(slot):
-			return
-		s.placed[slot] = 1 if id in ["p_cake", "p_hunt", "p_birthday"] else 1 - s.placed[slot]
-	elif a.get("finish") == true and (from == host_id or not 0 in s.placed):
-		s.done = 1
-	else:
-		return
-	push()
-	changed()
+func _pickup_spot(j: int) -> Vector2:
+	var p := source(j)
+	return Vector2(p.x + (72 if j == 0 else -72), clampf(p.y+75, 315, 433))
+
+
+func _work_spot(i: int) -> Vector2:
+	return Vector2(480 + [-145,145,-230,230][i], 410 if id == "p_hunt" else (331 if i < 2 else 361))
 
 
 func _locked(slot: int) -> bool:
 	return slot > 0 and ((id == "p_cake" and s.placed[0] == 0) or (id == "p_birthday" and s.placed[slot - 1] == 0))
 
 
-func _box(i: int) -> Dictionary:
-	var width := minf(142.0, vw / 3.4)
-	return {"x": cx() - width * 1.5 - 7.0 + (width + 7.0) * i, "y": 366.0, "w": width, "h": 44.0}
+func _standing_room(at: Vector2, i: int) -> Vector2:
+	# Keep friends side by side if they both tap the same part of the floor.
+	for dx in [0,96,-96,192,-192,288,-288]:
+		var p := at + Vector2(dx,0)
+		if not _on_floor(p): continue
+		var clear := true
+		for other in players.size():
+			if other != i and absf(s.walk[other].x-p.x)<89 and absf(s.walk[other].y-p.y)<118:
+				clear = false
+				break
+		if clear: return p
+	return at
+
+
+func on_state(st: Dictionary) -> void:
+	if not host and st.has("placed") and not st.has("walk"):
+		done_in(1.5,"Please update both games to play together.",0)
+		return
+	super(st)
+
+
+func _publish() -> void:
+	s.pos = feet.duplicate()
+	share_t = 0.0
+	push()
+	changed()
+
+
+func _clear(i: int) -> void:
+	s.job[i] = -1
+	s.carry[i] = 0
+	s.deliver[i] = 0
+
+
+func on_input(from: int, a: Dictionary) -> void:
+	var i := idx(from)
+	if not host or i < 0 or i >= 4 or s.done == 1 or end_t >= 0.0: return
+	var slot = a.get("slot")
+	var emote = a.get("emote")
+	var other = a.get("give")
+	if emote is int and emote >= 0 and emote < Net.EMOTES.size():
+		s.emotes[i] = emote
+		s.wave[i] = (s.wave[i]+1) % 65536
+	elif slot is int and slot >= 0 and slot < 3:
+		if s.placed[slot] == 1 or (slot in s.job and s.job[i] != slot): return
+		if s.job[i] != slot:
+			_clear(i)
+			s.job[i] = slot
+			s.walk[i] = _pickup_spot(slot)
+		s.deliver[i] = int(a.get("place", true) == true)
+		if s.carry[i]: s.walk[i] = _work_spot(i) if s.deliver[i] else feet[i]
+	elif _on_floor(a.get("walk")):
+		if not s.carry[i]: _clear(i)
+		s.deliver[i] = 0
+		s.walk[i] = _standing_room(a.walk,i)
+	elif other is int and other >= 0 and other < players.size() and other != i:
+		if not s.carry[i] or s.job[other] >= 0: return
+		s.job[other] = s.job[i]
+		s.carry[other] = 1
+		_clear(i)
+		s.walk[i] = feet[i]
+	elif a.get("put_back", false) == true:
+		_clear(i)
+		s.walk[i] = feet[i]
+	elif a.get("finish", false) == true and (from == host_id or not 0 in s.placed):
+		s.done = 1
+	else:
+		return
+	_publish()
+
+
+func _arrive(i: int) -> bool:
+	var j: int = s.job[i]
+	if j < 0: return false
+	if not s.carry[i]:
+		s.carry[i] = 1
+		if s.deliver[i]: s.walk[i] = _work_spot(i)
+		return true
+	if not s.deliver[i] or _locked(j): return false
+	s.placed[j] = 1
+	s.by[j] = i
+	_clear(i)
+	return true
+
+
+func update(dt: float) -> void:
+	super(dt)
+	if s.is_empty() or end_t >= 0: return
+	var dirty := false
+	burst = maxf(0, burst-dt)
+	for j in 3: pass_left[j] = maxf(0,pass_left[j]-dt)
+	hint_left = maxf(0, hint_left-dt)
+	for i in players.size():
+		bubble_t[i] = maxf(0, bubble_t[i]-dt)
+		cheer[i] = maxf(0, cheer[i]-dt)
+		var old: Vector2 = feet[i]
+		feet[i] = old.move_toward(s.walk[i], WALK_SPEED*dt)
+		var dist := old.distance_to(feet[i])
+		if dist > 0.1:
+			stride[i] += dist*0.056
+			if absf(feet[i].x-old.x)>0.1: face[i] = signf(feet[i].x-old.x)
+		else:
+			stride[i] = 0.0
+			face[i] = 1 if feet[i].x < 480 else -1
+		if host and feet[i] == s.walk[i] and _arrive(i): dirty = true
+	if host:
+		share_t += dt
+		if dirty or share_t >= 1.5: _publish()
+
+
+func changed() -> void:
+	for i in players.size():
+		if last_wave[i] != s.wave[i]:
+			bubble_t[i] = 2.6
+			last_wave[i] = s.wave[i]
+		if not host and feet[i].distance_to(s.pos[i]) > 34:
+			feet[i] = s.pos[i]
+	for j in 3:
+		var who: int = s.job.find(j)
+		if who < 0 or not s.carry[who]:
+			carriers[j] = -1
+			pass_left[j] = 0.0
+		elif carriers[j] != who:
+			if carriers[j] >= 0 and not G.reduced_motion():
+				var giver: int = carriers[j]
+				pass_from[j] = feet[giver]+Vector2(56*face[giver],-63)
+				pass_left[j] = 0.28
+			carriers[j] = who
+		if seen[j] == 0 and s.placed[j] == 1:
+			seen[j] = 1
+			if s.by[j] >= 0: cheer[s.by[j]] = 0.58
+			burst = 0.85
+			Snd.sfx("win" if not 0 in s.placed else "good")
+	if s.done == 1: done_in(0.6, "Thanks for playing together!", 0)
 
 
 func _emote_box(i: int) -> Dictionary:
-	return {"x": cx() - 118.0 + i * 60.0, "y": 428.0, "w": 54.0, "h": 44.0}
+	return {"x": cx() - 443.0 + i * 66.0, "y": 475.0, "w": 58.0, "h": 49.0}
 
 
 func _done_box() -> Dictionary:
-	return {"x": cx() - 75.0, "y": 480.0, "w": 150.0, "h": 44.0}
+	return {"x": cx() + 252, "y": 475.0, "w": 186.0, "h": 49.0}
+
+
+func _item_at(at: Vector2) -> int:
+	for j in 3:
+		if not s.placed[j] and at.distance_to(source(j)) <= 65: return j
+	return -1
+
+
+func _over_station(at: Vector2) -> bool:
+	var d := (at - station()).abs()
+	return d.x <= 135 and d.y <= (64 if id == "p_hunt" else 103)
+
+
+func _tell(text: String) -> void:
+	hint = text
+	hint_left = 2.0
+
+
+func _walk(p: Vector2) -> void:
+	act({"walk": p.clamp(Vector2(49,305),Vector2(911,440))})
+
+
+func keys(dt: float) -> void:
+	if s.is_empty() or end_t >= 0: return
+	next_key -= dt
+	var axis := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
+	if next_key <= 0 and axis != Vector2.ZERO:
+		next_key = 0.12
+		_walk(feet[idx(me)] + axis*60)
 
 
 func down(x: float, y: float) -> void:
-	if s.is_empty() or end_t >= 0.0:
+	gesture(Vector2(x,y), Vector2(x,y))
+
+
+func gesture(start: Vector2, finish: Vector2) -> void:
+	if s.is_empty() or end_t >= 0: return
+	var drag := start.distance_to(finish) > 10
+	var i := idx(me)
+	if i < 0: return
+	if start.y >= 467:
+		if drag: return
+		for k in Net.EMOTES.size():
+			if Art.hit(_emote_box(k), start.x, start.y):
+				act({"emote": k})
+				return
+		if Art.hit(_done_box(), start.x, start.y):
+			if host or not 0 in s.placed: act({"finish": true})
+			else: _tell("Finish all three tasks together")
 		return
-	for i in 3:
-		if Art.hit(_box(i), x, y):
-			act({"slot": i})
+	var offset := Vector2(cx()-480,0)
+	var at := finish - offset
+	var j := _item_at(start - offset)
+	var job: int = s.job[i]
+	if j >= 0:
+		if j in s.job and job != j:
+			_tell("Your friend has that one")
 			return
-	for i in Net.EMOTES.size():
-		if Art.hit(_emote_box(i), x, y):
-			act({"emote": i})
+		if drag and not _over_station(at):
+			_tell("Drag to the " + DEST[id])
 			return
-	if Art.hit(_done_box(), x, y):
-		act({"finish": true})
+		if not drag and job == j:
+			act({"put_back": true})
+		else:
+			act({"slot": j, "place": drag})
+		return
+	if _over_station(at) and job >= 0:
+		act({"slot": job, "place": true})
+		return
+	if s.carry[i]:
+		for other in players.size():
+			if other != i and at.distance_to(feet[other]-Vector2(0,68)) < 60:
+				if s.job[other] == -1: act({"give": other})
+				else: _tell("Your friend's hands are full")
+				return
+	if at.y >= 125 and at.y < 468: _walk(at)
+
+
+func preview(start: Vector2, finish: Vector2) -> void:
+	if s.is_empty(): return
+	var offset := Vector2(cx()-480,0)
+	dragging_slot = _item_at(start-offset)
+	drag_pos = finish-offset
+
+
+func _instruction() -> String:
+	if hint_left > 0: return hint
+	var i := idx(me)
+	if i < 0: return ""
+	var j: int = s.job[i]
+	if not 0 in s.placed: return "You did it together!"
+	if j >= 0:
+		if s.deliver[i] and _locked(j):
+			return "Waiting for the %s" % NAMES[id][0 if id == "p_cake" else j-1]
+		if s.deliver[i]: return "Bringing the " + NAMES[id][j]
+		if not s.carry[i]: return "Picking up the " + NAMES[id][j]
+		return "Tap the %s or a friend" % DEST[id]
+	if id == "p_hunt": return "Find a treasure and put it in the basket"
+	return "Drag an item to the %s or tap to carry it" % DEST[id]
 
 
 func draw(ci: CanvasItem) -> void:
+	bg(ci, Color("#ffecd9"))
 	if s.is_empty():
-		banner(ci, "Joining your friends…")
+		banner(ci, end_text if end_t >= 0 else "Joining your friends…")
 		return
-	var home := id in ["p_visit", "p_birthday"]
-	var label := "%s's %s · %s" % [Party.name_of(host_id), G.HOMES.values()[s.home].name, title] if home else title
-	banner(ci, label)
-	var width := minf(460.0, vw - 40.0)
-	Art.rr(ci, cx() - width * 0.5, 110, width, 239, 22, Color(G.WALLS[s.wall]) if home else Color("#e1eedc"))
-	Art.rr(ci, cx() - width * 0.5, 296, width, 53, 14, Color(G.FLOORS[s.floor]) if home else Color("#d6a987"))
-	if home:
-		for layer in 3:
-			for item in s.layout:
-				if G.FURN[item[0]].layer == layer:
-					var at := cx() + (int(item[1]) / 100.0 - 0.5) * (width - 80.0)
-					Art.draw_furn(ci, item[0], Art.xf(at, 293.0, 0.46))
-					ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-	_draw_project(ci)
-	for i in mini(players.size(), 4):
-		var at := cx() + (i - (players.size() - 1) * 0.5) * 77.0
-		Art.draw_char(ci, Party.char_of(players[i]), Art.xf(at, 335, 0.45))
-		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-		if s.emotes[i] >= 0:
-			Art.bubble(ci, at, 265, Net.EMOTES[s.emotes[i]])
-	for i in 3:
-		var color := Color("#c9ccd5") if _locked(i) else (Color("#b3e9be") if s.placed[i] else Color("#f6e6a6"))
-		Art.button(ci, _box(i), color, CONTENT[id][i], 15)
+	Room.paint(ci, self)
 	for i in Net.EMOTES.size():
-		Art.button(ci, _emote_box(i), Color.WHITE, Net.EMOTES[i], 22)
-	Art.button(ci, _done_box(), Color("#ece0fa") if host or not 0 in s.placed else Color("#dde0e4"), "Done together", 17)
+		Art.button(ci, _emote_box(i), Color.WHITE, Net.EMOTES[i], 24)
+	var ready: bool = not 0 in s.placed
+	if ready or host:
+		Art.button(ci, _done_box(), Color("#97e4b4") if ready else Color("#ffe9c5"), "Done together" if ready else "End activity", 18)
+	else:
+		Art.txt(ci,"%d of 3 done" % s.placed.count(1),cx()+340,501,19,Art.DARK)
+	Art.txt(ci, "Tap the floor to walk", cx(), 501, 18, Art.DARK)
 	end_banner(ci)
-
-
-func _draw_project(ci: CanvasItem) -> void:
-	var x := cx()
-	match id:
-		"p_cake", "p_birthday":
-			if id == "p_cake" or s.placed[0]:
-				Art.rr(ci, x - 52, 204, 104, 38, 10, Color("#d59868"))
-				Art.ell(ci, x, 205, 52, 11, Color("#f9d0de") if id == "p_birthday" or s.placed[0] else Color("#e8ba85"))
-			if id == "p_cake":
-				for offset in [-29, 0, 29]:
-					if s.placed[1]:
-						Art.circ(ci, x + offset, 197, 6, Color("#c65376"))
-					if s.placed[2]:
-						Art.star(ci, x + offset + 8, 210, 6, Color("#ffcf65"))
-			elif s.placed[0]:
-				for offset in [-20, 0, 20]:
-					Art.line(ci, x + offset, 181, x + offset, 204, Color("#7ac1d9"), 4)
-					if s.placed[1] and not s.placed[2]:
-						Art.ell(ci, x + offset, 176, 3, 7, Color("#f5a04d"))
-		"p_fort":
-			if s.placed[1]:
-				Art.polyf(ci, [x - 66, 243, x, 156, x + 66, 243], Color("#a784c6"))
-			if s.placed[0]:
-				for offset in [-51, 26]:
-					Art.rr(ci, x + offset, 225, 27, 16, 6, Color("#e9b272"))
-			if s.placed[2]:
-				Art.circ(ci, x + 82, 210, 16, Color("#f7d57a"))
-		"p_hunt":
-			for i in 3:
-				var at := x - 91 + i * 91
-				Art.circ(ci, at, 197, 29, Color("#b8d5aa"))
-				Art.txt(ci, "?" if not s.placed[i] else ["🍃", "⭐", "💧"][i], at, 198, 25, Art.DARK)
-		"p_visit":
-			if s.placed[0]:
-				Art.txt(ci, "🍎", x - 72, 215, 32, Art.DARK)
-			if s.placed[1]:
-				Art.circ(ci, x, 177, 26, Color("#f9da86"))
-			if s.placed[2]:
-				Art.txt(ci, "🧸", x + 72, 215, 32, Art.DARK)

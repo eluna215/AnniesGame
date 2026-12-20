@@ -237,7 +237,11 @@ func location(room: Control, key: String, arriving: bool) -> void:
 	var notes: Array
 	var interval := 0.0
 	match key:
-		"town_music", "piano_practice": return
+		"town_music", "piano_practice", "piano_song", "reading": return
+		"arcade": notes = [392, 784, 988, 1175]
+		"vending": notes = [523, 1046]
+		"books": notes = [330, 392]
+		"pet_care", "pet_dress_up": notes = [659, 784, 659]
 		"venue_school": notes = [659, 523, 659, 784]
 		"venue_library", "room_study": notes = [392, 494]
 		"venue_hospital", "venue_dentist": notes = [784, 784, 1046]

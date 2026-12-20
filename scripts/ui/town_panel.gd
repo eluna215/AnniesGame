@@ -73,12 +73,6 @@ func _use(p: Vector2) -> void:
 		"town_playground":
 			trigger("Swing" if p.x < 145 else ("Slide" if p.x < 285 else ("Dig" if p.y > 105 else "Blow")))
 		"town_music": trigger(["Drum", "Low note", "High note"][third])
-		"town_salon":
-			if p.x < 116: trigger("Wash")
-			elif p.x > 300: trigger("Dry")
-			else: trigger("Next hairstyle" if p.y < 92 else "Next color")
-		"kite_meadow": trigger("Fly" if p.y < 97 else "Reel")
-		"star_lookout": trigger(["Cup", "Kite", "Fox"][third])
 		"town_weather": trigger(["Jump", "Build snow", "Catch fireflies"][third])
 		"town_neighbor_story":
 			if actions.get_child_count() == 1: trigger("Give")

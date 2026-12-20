@@ -196,7 +196,17 @@ static func salon(ui) -> void:
 	if character.is_empty():
 		return
 	var state := {"look": character.duplicate(), "step": ""}
-	var panel := TownPanel.new(ui, "Salon", "town_salon", func(ci): _draw_salon(ci, state), "Try a look in the mirror or give your hair a wash.")
+	var panel := TownPanel.new(ui, "Salon", "town_salon", func(ci): _draw_salon(ci, state), "Drag shampoo or the dryer to your hair. Tap the mirror to try a new look.")
+	panel.interact = func(start: Vector2, finish: Vector2):
+		if start.distance_to(finish) > 14 and (finish.x < 116 or finish.x > 300):
+			return
+		if start.x < 116:
+			panel.trigger("Wash")
+		elif start.x > 300:
+			if state.step == "wet": panel.trigger("Dry")
+			else: panel.show_message("Wash your hair with the blue bottle first.")
+		else:
+			panel.trigger("Next hairstyle" if finish.y < 92 else "Next color")
 	var styles: Array = G.OPT.hair
 	var colors: Array = G.OPT.hairColor
 	panel.action("Next hairstyle", func():

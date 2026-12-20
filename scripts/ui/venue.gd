@@ -1,118 +1,346 @@
 extends Control
-## The player enters a venue before choosing a class, job or game.
+## An activity floor. Each object is a labelled, focusable hit area. The
+## illustration, focus ring and touch geometry share the same local bounds.
 const Art = preload("res://scripts/draw/art.gd")
-const OBJECTS := {
-	"school": ["bookshelf", "picture", "piano"], "library": ["bookshelf", "desk", "beanbag"],
-	"park": ["toyball", "plant", "toybox"], "farm": ["plant", "table", "petbed"],
-	"cafe": ["fridge", "table"], "post": ["picture", "desk"], "hospital": ["bed", "plant"],
-	"bank": ["desk", "clock"], "dentist": ["desk", "beanbag"], "icecream": ["fridge"],
-	"jobs": ["desk", "bookshelf"], "police": ["tv", "desk"], "fire": ["tv", "bookshelf"],
-	"dance": ["piano", "stars"], "beach": ["fishtank"], "fern_trail": ["plant"]
-}
-var place: Dictionary
+const Props = preload("res://scripts/draw/activity_art.gd")
+const WIDTH := 960.0
+const EMPTY := -1
+const TOKEN := -2
+const MOUSE := -3
+
+var ui
+var theme_id: String
 var person: Dictionary
-var outside := false
-var choices: VBoxContainer
-var scene: Control
-var target := 203.0
-var x := 203.0
-var phase := 0.0
-var face := 1.0
-var items: Array
-var width := 412.0
+var pet: Dictionary
+var notice: Label
+var head: HBoxContainer
+var tools: HFlowContainer
+var stage: Control
+var world: Control
+var background: Control
+var foreground: Control
+var objects: Array[Dictionary] = []
+var _token_enabled := false
+var _finger := EMPTY
+var _held := EMPTY
+var _hover := EMPTY
+var _origin: Vector2
+var _point: Vector2
+var _drag := false
+var _x := 108.0
+var _goal := 108.0
+var _walk := 0.0
+var _face := 1
+var _hand := 0.0
+var _flight := 0.0
+var _toss: Dictionary
+var _from: Vector2
+var _hint := ""
+var _zoom := 1.0
+var _cols := 0
+var _shelves: Array[float] = []
 
 
-func build(ui, b: Dictionary, title: String, key: String, player: Dictionary) -> VBoxContainer:
-	place = b
-	person = player
-	items = OBJECTS.get(b.id, ["toybox", "tv"])
-	outside = b.id in ["park", "farm", "beach", "track", "fern_trail"]
-	if b.id == "jobs":
-		width = 310
-	var stack := VBoxContainer.new()
-	add_child(stack)
-	stack.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	stack.offset_top = 10
-	stack.offset_bottom = -10
-	stack.offset_left = 15
-	stack.offset_right = -15
-	var head = ui.hbox(12)
-	stack.add_child(head)
-	head.add_child(ui.mk_lbl(title, 25))
-	var notice = ui.mk_lbl("", 17, ui.INK, 210)
+func build(menu, title: String, key: String, style: String, hint: String, character := {}, animal := {}) -> void:
+	name = "ActivityRoom"
+	ui = menu
+	theme_id = style
+	_token_enabled = key == "arcade"
+	_hint = hint
+	person = G.me() if character.is_empty() else character
+	pet = animal
+	var layout := VBoxContainer.new()
+	add_child(layout)
+	layout.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	layout.offset_top = 8
+	layout.offset_bottom = -9
+	layout.add_theme_constant_override("separation", 6)
+	head = ui.hbox(12)
+	layout.add_child(head)
+	head.add_child(Control.new())
+	var heading: Label = ui.mk_lbl(title, 22)
+	if Art.txt_w(title, 22) > 360:
+		heading.custom_minimum_size.x = 320
+		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(heading)
+	notice = ui.mk_lbl(hint, 17, ui.INK, 190)
 	notice.size_flags_horizontal = SIZE_EXPAND_FILL
+	notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(notice)
-	head.add_child(ui.mk_btn("✖", ui.RED, ui.close, 18, Vector2(54, 52)))
-	var row = ui.hbox(22)
-	row.size_flags_vertical = SIZE_EXPAND_FILL
-	stack.add_child(row)
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = SIZE_EXPAND_FILL
-	row.add_child(center)
-	scene = ui.mk_pic(Vector2(width, 384), _art)
-	scene.mouse_filter = MOUSE_FILTER_STOP
-	center.add_child(scene)
-	scene.gui_input.connect(_tap)
-	var menu := CenterContainer.new()
-	row.add_child(menu)
-	choices = VBoxContainer.new()
-	choices.add_theme_constant_override("separation", 9)
-	menu.add_child(choices)
+	head.add_child(ui.mk_btn("✖", ui.RED, ui.close, 18, Vector2(54, 50)))
+	head.add_child(Control.new())
+	stage = Control.new()
+	stage.clip_contents = true
+	stage.size_flags_vertical = SIZE_EXPAND_FILL
+	layout.add_child(stage)
+	world = Control.new()
+	world.name = "ActivityFloor"
+	stage.add_child(world)
+	background = ui.mk_pic(Vector2.ZERO, _scenery)
+	world.add_child(background)
+	foreground = ui.mk_pic(Vector2.ZERO, _actors)
+	world.add_child(foreground)
+	foreground.z_index = 1
+	tools = ui.flow()
+	tools.alignment = FlowContainer.ALIGNMENT_CENTER
+	layout.add_child(tools)
+	stage.resized.connect(_fit)
 	ui.enter_location(key, self, notice)
-	resized.connect(queue_redraw)
-	return choices
+	_fit()
+
+
+func top(button: Button) -> void:
+	head.add_child(button)
+	head.move_child(button, head.get_child_count() - 3)
+
+
+func put(id: String, label: String, callback: Callable, display := "", extra := {}) -> Button:
+	var button := Button.new()
+	button.name = "Prop_" + id
+	button.text = label
+	button.accessibility_name = label
+	button.clip_text = true
+	button.focus_mode = FOCUS_ALL
+	# Venue owns mouse and touch gestures. Letting BaseButton also act on
+	# the emulated mouse event would double-charge a touchscreen purchase.
+	button.mouse_filter = MOUSE_FILTER_IGNORE
+	# Labels are painted on the objects themselves, including two-line covers.
+	button.add_theme_font_size_override("font_size", 1)
+	for state in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	for state in ["font_color", "font_focus_color", "font_pressed_color", "font_hover_color", "font_disabled_color"]:
+		button.add_theme_color_override(state, Color.TRANSPARENT)
+	var item := {"id": id, "label": label if display.is_empty() else display, "details": extra,
+		"index": objects.size(), "button": button}
+	objects.append(item)
+	world.add_child(button)
+	var drawing = ui.mk_pic(Vector2.ZERO, func(ci):
+		Props.draw_object(ci, theme_id, item, button.size, button.has_focus() or _hover == item.index))
+	button.add_child(drawing)
+	drawing.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	for signal_name in ["focus_entered", "focus_exited"]:
+		button.connect(signal_name, drawing.queue_redraw)
+	button.pressed.connect(func():
+		if is_visible_in_tree() and not button.disabled:
+			_select(item)
+			callback.call())
+	if objects.size() == 1:
+		_fit.call_deferred()
+	return button
+
+
+func _fit() -> void:
+	if stage.size.x < 1 or stage.size.y < 1:
+		return
+	_reset()
+	_zoom = minf(stage.size.x / WIDTH, stage.size.y / 399.0)
+	world.scale = Vector2.ONE * _zoom
+	world.size = Vector2(WIDTH, minf(stage.size.y / _zoom, 950))
+	world.position = (stage.size - world.size * _zoom) * 0.5
+	background.clip_contents = false
+	background.size = world.size
+	foreground.size = world.size
+	var count := objects.size()
+	_cols = mini(count, 4)
+	if count == 5 or count == 6:
+		_cols = 5 if theme_id == "vending" and world.size.y < 700 else 3
+	if count == 10:
+		_cols = 5
+	_shelves.clear()
+	if count > 0:
+		var rows := ceili(float(count) / _cols)
+		var left := 216.0 if pet.is_empty() else 258.0
+		var space := WIDTH - left - 25.0
+		var cell_w := minf(280, space / _cols)
+		var cell_h := minf(264, (world.size.y - 56) / rows)
+		if objects[0].details.get("start", false):
+			cell_w = 355
+			cell_h = minf(world.size.y - 60, 346)
+		var baseline := world.size.y * 0.91
+		var first := baseline - cell_h * rows
+		if rows == 1:
+			first = minf(first, world.size.y * 0.58 - cell_h * 0.5)
+		for r in rows:
+			var in_row := mini(_cols, count - r * _cols)
+			_shelves.append(first + (r + 1) * cell_h)
+			for col in in_row:
+				var item: Dictionary = objects[r * _cols + col]
+				var button: Button = item.button
+				button.position = Vector2(left + (space - in_row * cell_w) * 0.5 + cell_w * col + 4, first + r * cell_h + 2)
+				button.size = Vector2(cell_w - 8, cell_h - 6)
+				button.get_child(0).queue_redraw()
+	background.queue_redraw()
+	foreground.queue_redraw()
+	queue_redraw()
 
 
 func _draw() -> void:
-	var wall := Color("#c1e9fa") if outside else Color(place.color).lightened(0.72)
-	var floor_color := Color("#a9d888") if outside else Color("#edc494")
-	if place.id == "beach": floor_color = Color("#f4d99e")
-	var y := size.y / 2.0 + 130
-	draw_rect(Rect2(Vector2.ZERO, size), wall)
-	draw_rect(Rect2(0, y, size.x, size.y - y), floor_color)
-	if outside:
-		Art.circ(self, 83, 134, 45, Color("#ffe194"))
-		for i in range(0, int(size.x), 160):
-			Art.ell(self, i, y, 110, 60, floor_color.darkened(0.08))
-	else:
-		Art.rr(self, 0, y - 18, size.x, 18, 0, Color("#cf926a"))
-		for line in range(int(y), int(size.y), 53):
-			Art.line(self, 0, line, size.x, line, floor_color.darkened(0.09), 2)
-	Art.rr(self, 0, 0, size.x, 72, 0, Color("#fff8ed"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#fff8eb"))
+	var y := stage.position.y + world.position.y + world.size.y * _zoom * 0.77
+	draw_rect(Rect2(0, stage.position.y, size.x, y - stage.position.y), Props.wall(theme_id))
+	draw_rect(Rect2(0, y, size.x, size.y - y), Props.ground(theme_id))
 
 
-func _art(ci: CanvasItem) -> void:
-	if not outside:
-		Art.rr(ci, width / 2 - 124, 12, 248, 172, 22, Color.WHITE)
-		Art.rr(ci, width / 2 - 115, 21, 230, 154, 16, Color("#acdfea"))
-		Art.circ(ci, width / 2 + 65, 53, 23, Color("#ffdf77"))
-		Art.line(ci, width / 2, 20, width / 2, 181, Color.WHITE, 6)
-		Art.line(ci, width / 2 - 115, 92, width / 2 + 115, 92, Color.WHITE, 6)
-	else:
-		Art.tree(ci, 91, 298, 1.6)
-		Art.tree(ci, 286, 290, 1.24)
-	for i in items.size():
-		var cx := width * (i + 0.5) / items.size()
-		var upper: bool = G.FURN[items[i]].layer == 1
-		Art.draw_furn(ci, items[i], Art.xf(cx, 294 if upper else 316, 0.83))
+func _scenery(ci: CanvasItem) -> void:
+	Props.scenery(ci, theme_id, world.size, _shelves, 216 if pet.is_empty() else 258, world.position.y / _zoom)
+
+
+func _token() -> Vector2:
+	return Vector2(105, world.size.y * 0.24)
+
+
+func _actors(ci: CanvasItem) -> void:
+	var floor_y := world.size.y * 0.91
+	var scale_factor := clampf(world.size.y / 420.0, 0.99, 1.32)
+	if not pet.is_empty():
+		Art.draw_pet(ci, pet, Art.xf(187, floor_y + 14, 1.17), {"asleep": pet.get("asleep", false)})
 		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
-	Art.ell(ci, width * 0.5, 345, width * 0.47, 26, Color(0.38, 0.17, 0.07, 0.12))
-	Art.draw_char(ci, person, Art.xf(x, 357, 1.14, face), {"walk": phase if x != target else 0.0})
+	var reach := 0.82 if _drag or _hand > 0 else 0.0
+	if _drag and _held >= 0:
+		var aim := Vector2(_x, floor_y - 93)
+		if theme_id in ["pet_care", "pet_dress_up"]: aim = Vector2(187, floor_y - 38)
+		ci.draw_arc(aim, 86 if pet.is_empty() else 63, 0, TAU, 48, Color("#ffdb73") if _recipient(_point) else Color(1, 1, 1, 0.75), 6, true)
+	if not person.is_empty():
+		Art.draw_char(ci, person, Art.xf(_x, floor_y, scale_factor, _face),
+			{"walk": _walk if _x != _goal and not G.reduced_motion() else 0.0, "reach": reach, "push": true})
+		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+	if _token_enabled and _held != TOKEN:
+		Props.coin(ci, _token(), 37)
+	if _held == TOKEN:
+		Props.coin(ci, _point, 30)
+	elif _held >= 0 and _drag:
+		Art.ell(ci, _point.x, _point.y + 46, 43, 8, Color(0, 0, 0, 0.12))
+		Props.carried(ci, objects[_held], _point)
+		if _recipient(_point):
+			for i in 5:
+				var p := _point + Vector2.from_angle(PI * i / 4.0 + PI) * 57
+				Art.star(ci, p.x, p.y, 6, Color("#ffde61"))
+	elif _flight > 0.0:
+		var end := Vector2(_x + 27, floor_y - 114 * scale_factor)
+		var at := _from.lerp(end, 1.0 - _flight) - Vector2(0, sin(PI * _flight) * 74)
+		Props.carried(ci, _toss, at)
 
 
-func _tap(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		target = clampf(event.position.x, 62, width - 62)
-		face = signf(target - x) if target != x else face
-		if event.position.y < 310 and place.id not in ["jobs", "intro"]:
-			var buttons := choices.get_children().filter(func(c): return c is Button)
-			var which := int(event.position.x / width * items.size())
-			if which < buttons.size() and not buttons[which].disabled:
-				buttons[which].pressed.emit()
+func cancel_toss() -> void:
+	_flight = 0
+	foreground.queue_redraw()
 
 
-func _process(dt: float) -> void:
-	if x != target:
-		x = move_toward(x, target, dt * 360)
-		phase += dt * 14
-		scene.queue_redraw()
+func _select(item: Dictionary) -> void:
+	if item.details.get("locked", false):
+		return
+	_hand = 0.4
+	Snd.sfx("tap")
+	if not G.reduced_motion():
+		_flight = 1.0
+		_toss = item
+		_from = item.button.get_rect().get_center()
+	foreground.queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	if _x == _goal and _hand <= 0 and _flight <= 0:
+		return
+	if _x != _goal:
+		_face = 1 if _goal > _x else -1
+		_x = move_toward(_x, _goal, 430 * delta)
+		_walk += delta * 15
+	_hand = maxf(0, _hand - delta)
+	_flight = maxf(0, _flight - delta * 2.4)
+	foreground.queue_redraw()
+
+
+func _hit(at: Vector2) -> int:
+	for i in objects.size():
+		if objects[i].button.get_rect().has_point(at):
+			return i
+	return EMPTY
+
+
+func _recipient(at: Vector2) -> bool:
+	var floor_y := world.size.y * 0.91
+	if theme_id in ["pet_care", "pet_dress_up"]:
+		return at.distance_to(Vector2(187, floor_y - 36)) < 82
+	return absf(at.x - _x) < 98 and at.y > floor_y - 270 and at.y < floor_y + 32
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	var finger := MOUSE
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		finger = event.index
+	elif not (event is InputEventMouseMotion or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)):
+		return
+	if _finger != EMPTY and finger != _finger:
+		get_viewport().set_input_as_handled()
+		return
+	var at: Vector2 = world.get_global_transform_with_canvas().affine_inverse() * event.position
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		if _finger == EMPTY:
+			if event is InputEventMouseMotion:
+				var hovered := _hit(at)
+				if hovered != _hover:
+					for i in [_hover, hovered]:
+						if i >= 0: objects[i].button.get_child(0).queue_redraw()
+					_hover = hovered
+			return
+		_point = at
+		if at.distance_to(_origin) > 12:
+			_drag = true
+		foreground.queue_redraw()
+		get_viewport().set_input_as_handled()
+		return
+	if event.pressed:
+		if not Rect2(Vector2.ZERO, world.size).has_point(at):
+			return
+		_held = _hit(at)
+		if _token_enabled and at.distance_to(_token()) < 52:
+			_held = TOKEN
+		if _held == EMPTY:
+			if at.y > world.size.y * 0.91 and pet.is_empty():
+				_goal = clampf(at.x, 65, 880)
+			elif at.y < world.size.y * 0.65 and at.x < 207:
+				_goal = 101
+				_face = 1
+			return
+		_finger = finger
+		_point = at
+		_origin = at
+		_drag = false
+		_hand = 0.32
+		foreground.queue_redraw()
+		get_viewport().set_input_as_handled()
+	elif _finger == finger:
+		var chosen := _held
+		if _held == TOKEN:
+			chosen = _hit(at)
+		elif _drag or at.distance_to(_origin) > 16:
+			chosen = _held if _recipient(at) else EMPTY
+		elif _hit(at) != _held:
+			chosen = EMPTY
+		_reset()
+		get_viewport().set_input_as_handled()
+		if event.canceled:
+			return
+		if chosen >= 0 and not objects[chosen].button.disabled:
+			objects[chosen].button.pressed.emit()
+		elif theme_id == "vending":
+			notice.text = "Tap a snack or drag it to your character. %d coins" % G.save.coins
+		else:
+			notice.text = _hint
+
+
+func _reset() -> void:
+	_finger = EMPTY
+	_held = EMPTY
+	_drag = false
+	if is_instance_valid(foreground):
+		foreground.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		_reset()

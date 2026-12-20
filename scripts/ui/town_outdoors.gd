@@ -148,7 +148,13 @@ static func _draw_garden(ci: CanvasItem, state: Dictionary, selected: int, indoo
 static func kite_meadow(ui) -> void:
 	var state := {"height": 0.0, "color": Color("#ee855f"), "tween": null}
 	var panel := TownPanel.new(ui, "Kite Meadow", "kite_meadow", func(ci): _draw_kite(ci, state),
-		"Pick a color, then send your kite into the sky.")
+		"Drag the kite up to fly or pull it back down.")
+	panel.interact = func(start: Vector2, finish: Vector2):
+		if start.distance_to(finish) < 10:
+			panel.trigger("Fly" if finish.y < 97 else "Reel")
+			return
+		var height := clampf((108 - finish.y) / 64.0, 0.0, 1.0)
+		_move_kite(panel, state, height, "You caught the breeze!" if height > 0 else "Back in your hands.")
 	for choice in [["Coral", "#ee855f"], ["Blue", "#67aed9"], ["Plum", "#af8ac9"]]:
 		panel.action(choice[0], func():
 			state.color = Color(choice[1])
@@ -202,7 +208,10 @@ const LOOKOUT_TARGETS := {
 static func star_lookout(ui) -> void:
 	var state := {"target": ""}
 	var panel := TownPanel.new(ui, "Star Lookout", "star_lookout", func(ci): _draw_lookout(ci, state.target),
-		"Point the telescope at a shape in the stars.")
+		"Drag the telescope to a constellation, or tap its stars.")
+	panel.interact = func(_start: Vector2, finish: Vector2):
+		var index := clampi(int(finish.x / 140), 0, 2)
+		panel.trigger(LOOKOUT_TARGETS.keys()[index])
 	for target in LOOKOUT_TARGETS:
 		panel.action(target, func():
 			state.target = target
@@ -215,9 +224,27 @@ static func _draw_lookout(ci: CanvasItem, target: String) -> void:
 	Art.rr(ci, 0, 0, 420, 176, 16, Color("#272e5a"))
 	for i in 24:
 		Art.circ(ci, 13 + (i * 73) % 392, 12 + (i * 47) % 137, 1.5, Color("#a8aed9"))
-	if LOOKOUT_TARGETS.has(target):
-		var stars: Array = LOOKOUT_TARGETS[target]
+	var aim := Vector2(210, 109)
+	var n := 0
+	for key in LOOKOUT_TARGETS:
+		var anchor := Vector2(70 + 140 * n, 57)
+		var active: bool = key == target
+		if active:
+			aim = anchor
+		var stars: Array = LOOKOUT_TARGETS[key]
 		for i in stars.size() - 1:
-			Art.line(ci, stars[i].x, stars[i].y, stars[i + 1].x, stars[i + 1].y, Color("#a8d5ed"), 2)
-			Art.star(ci, stars[i].x, stars[i].y, 6, Color("#ffe8a4"))
+			var a: Vector2 = anchor + (stars[i] - Vector2(210, 76)) * 0.66
+			var b: Vector2 = anchor + (stars[i + 1] - Vector2(210, 76)) * 0.66
+			Art.line(ci, a.x, a.y, b.x, b.y, Color("#abeaff") if active else Color("#515e91"), 1.8)
+			if active: Art.circ(ci, a.x, a.y, 9, Color(1, 0.92, 0.5, 0.18))
+			Art.star(ci, a.x, a.y, 6 if active else 4, Color("#ffe88f") if active else Color("#dfe1ff"))
+		n += 1
 	Art.polyf(ci, [0, 159, 91, 127, 160, 151, 272, 131, 420, 157, 420, 176, 0, 176], Color("#535a85"))
+	var base := Vector2(210, 141)
+	var dir := (aim - base).normalized()
+	for side in [-1, 1]:
+		Art.line(ci, base.x, base.y, base.x + side*14, 171, Color("#d39877"), 5)
+	var end := base + dir * 32
+	Art.line(ci, base.x - dir.x * 9, base.y - dir.y * 9, end.x, end.y, Color("#65bcdc"), 12)
+	Art.circ(ci, end.x, end.y, 9, Color("#ffbd5e"))
+	Art.circ(ci, base.x, base.y, 5, Color("#ffe8a4"))

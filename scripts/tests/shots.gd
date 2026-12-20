@@ -23,6 +23,7 @@ func _report_shot(args: Array) -> void:
 		result.items = aisle.get_parent().items.size()
 		result.market = aisle.get_parent().step
 	result.room = main.ui._screen
+	result.coins = G.save.coins
 	result.school = G.modal and _find_btn(main.ui.modal, "Music Class") != null
 	result.petCare = G.modal and _find_btn(main.ui.modal, "Groom pet") != null
 	result.bird = main.scene == "home" and is_equal_approx(main.home._curtain_slide, 1.0)
@@ -510,6 +511,18 @@ func _shot(name: String) -> void:
 			main.mini.game.peek = 0
 			main.mini.game.peek_t = 0.75
 			wait = 0.35
+		"studio_marker":
+			main.start_city()
+			main.city.px = G.place("studio").x
+		"menu_vending":
+			main.start_city()
+			G.save.needs.food = 20.0
+			G.save.goals = {"day": G.save.day, "list": []}
+			G.save.coins = 50
+			main.ui.vending()
+		"song_keyboard":
+			main.start_city()
+			main.ui._music_song("piano_twinkle")
 		"menu_arcade":
 			main.start_city()
 			main.ui.arcade()

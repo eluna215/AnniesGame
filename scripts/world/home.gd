@@ -224,30 +224,26 @@ func _pet_menu() -> void:
 	if G.my_pet().is_empty() or fetch.active():
 		return
 	var ui = main.ui
-	var body = ui.open("Pet care")
+	var room := preload("res://scripts/ui/venue.gd").new()
+	room.build(ui, "Pet care", "pet_care", "pet_care", "Bring a tool to your pet, or tap to use it.", G.me(), G.my_pet())
 	if _pet_is_resting():
-		body.add_child(ui.mk_btn("Wake pet", ui.YELLOW, func():
+		room.put("wake", "Wake pet", func():
 			ui.close()
-			_tap_pet_bed(_pet_bed_button(_pet_bed_x()).get_center())))
+			_tap_pet_bed(_pet_bed_button(_pet_bed_x()).get_center()), "", {"icon": "💤"})
 		return
-	var play = ui.hbox(10)
-	body.add_child(play)
-	play.add_child(ui.mk_btn("Groom pet", ui.GREEN, func():
+	room.put("groom", "Groom pet", func():
 		ui.close()
-		main.open_pet_grooming(), 20, Vector2(144, 56)))
-	play.add_child(ui.mk_btn("Fetch", ui.YELLOW, func():
+		main.open_pet_grooming())
+	room.put("fetch", "Fetch", func():
 		ui.close()
-		_start_fetch(), 20, Vector2(144, 56)))
-	var bowls = ui.hbox(10)
-	body.add_child(bowls)
+		_start_fetch())
 	for water in [false, true]:
 		var full: bool = G.save.pet_water_full if water else G.save.pet_bowl_full
 		var text := ("Water full" if full else "Fill water") if water else ("Bowl full" if full else "Fill bowl")
-		var button = ui.mk_btn(text, ui.BLUE, func():
+		var button := room.put("water" if water else "bowl_food", text, func():
 			ui.close()
-			_tap_bowl(_bowl_center(water), water), 20, Vector2(144, 56))
+			_tap_bowl(_bowl_center(water), water))
 		button.disabled = full
-		bowls.add_child(button)
 
 
 func _has_delivery() -> bool:

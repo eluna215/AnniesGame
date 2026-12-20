@@ -47,6 +47,10 @@ func _click(text: String) -> void:
 	if b == null:
 		_check("no button '%s'" % text, false)
 		return
+	# Wait for the first layout pass when a scene has just been mounted.
+	if not b.size.x or not b.size.y:
+		await get_tree().process_frame
+		await get_tree().process_frame
 	if main.ui._screen == "map" and is_instance_valid(main.ui._map_scroll) and main.ui._map_scroll.is_ancestor_of(b):
 		main.ui._map_scroll.ensure_control_visible(b)
 		await get_tree().process_frame

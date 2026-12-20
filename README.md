@@ -38,6 +38,9 @@ To build the offline web app on Windows, install Node.js and Godot’s matching 
 - Pick a frosting in the Bakery. Tap the piping bag and drag across the cake for cream. Choose a berry or star and tap the cake to place it. Use **Undo** to remove your last stroke or topping, then **Put in display** and **Take to Mimi**. Visit Mimi’s House and tap **Give cake**. Her thank-you note appears in the scrapbook.
 - Make a picture at School, keep it and choose **Hang here** in the scrapbook at home. Each house has its own frame. Taking a picture out of the book clears any frames using that page.
 - At Daycare, stack the purple bridge on blocks and tap the train. **Undo tidy** brings back the previous layout until you move a toy or leave.
+- At the Arcade, drag the free gold token to a cabinet. At the Job Center, try a uniform by dragging it to your character. Tap any object to choose it without dragging.
+- In the Library, take a book off the shelf and swipe left or right to turn the pages. In Music Class, try the keys before starting a song.
+- At the mall snack machine, tap a snack or drag it to your character to buy it for the price shown. A missed drop costs nothing.
 - In Grocery, drag the cart or tap the floor to move it. Tap or drag food into the basket. Tap the cart to put the last item back. Weigh fruit and vegetables, scan the groceries, then tap the bag. This is pretend shopping and costs no coins.
 - Try a playground swing, drag seeds down to a plot, tap plants to water them, or play the instruments in the Music Studio. Try swiping up for a high five in pet tricks.
 - Tap a picture in the Clothes Shop to see the outfit in the mirror. Buying, wearing or removing an item changes the saved outfit.

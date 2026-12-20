@@ -86,27 +86,30 @@ static func _draw_trick(ci: CanvasItem, pet: Dictionary, state: Dictionary) -> v
 
 
 static func dress_up(ui, pet: Dictionary) -> void:
-	var body = ui.open("Dress up %s" % pet.name, true, Vector2(430, 360), "pet_dress_up")
-	body.add_child(ui.mk_pic(Vector2(410, 110), func(ci): _draw_trick(ci, pet, {"trick": "", "time": 0.0})))
+	var room := preload("res://scripts/ui/venue.gd").new()
+	room.build(ui, "Dress up %s" % pet.name, "pet_dress_up", "pet_dress_up", "Drag a look onto your pet or tap to wear it.", G.me(), pet)
+	room.top(ui.mk_btn("Done", Color.WHITE, ui.close, 17))
 	var favorites = pet.get("favorite_outfits", {})
 	if typeof(favorites) != TYPE_DICTIONARY:
 		favorites = {}
-	var options = ui.flow()
-	body.add_child(options)
 	for acc in G.PET_ACC:
 		if not _owns_accessory(acc):
 			continue
-		options.add_child(ui.mk_btn(acc.capitalize(), ui.YELLOW if pet.get("acc", "none") == acc else Color.WHITE, func():
+		var preview := pet.duplicate()
+		preview.acc = acc
+		room.put(acc, acc.capitalize(), func():
 			if is_same(pet, G.my_pet()):
 				pet.acc = acc
-				_save_outfit_change(ui, pet), 16))
-	options.add_child(ui.mk_btn("Spots on" if not pet.get("spots", false) else "Spots off", Color.WHITE, func():
+				_save_outfit_change(ui, pet), "", {"selected": pet.get("acc", "none") == acc, "preview": preview})
+	var spotted := pet.duplicate()
+	spotted.spots = not pet.get("spots", false)
+	room.put("spots", "Spots on" if not pet.get("spots", false) else "Spots off", func():
 		if is_same(pet, G.my_pet()):
 			pet["spots"] = not pet.get("spots", false)
-			_save_outfit_change(ui, pet), 16))
+			_save_outfit_change(ui, pet), "", {"preview": spotted})
 	for slot in range(1, OUTFIT_SLOTS + 1):
 		var row = ui.hbox()
-		body.add_child(row)
+		room.tools.add_child(row)
 		var key := str(slot)
 		var outfit = favorites.get(key, {})
 		var has_outfit: bool = typeof(outfit) == TYPE_DICTIONARY and _owns_accessory(outfit.get("acc"))
@@ -122,7 +125,6 @@ static func dress_up(ui, pet: Dictionary) -> void:
 				_save_outfit_change(ui, pet), 16)
 		wear.disabled = not has_outfit
 		row.add_child(wear)
-	body.add_child(ui.mk_btn("Done", Color.WHITE, ui.close, 17))
 
 
 static func _owns_accessory(acc) -> bool:

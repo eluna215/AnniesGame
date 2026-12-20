@@ -7,10 +7,12 @@ const TownPanel = preload("res://scripts/ui/town_panel.gd")
 
 
 static func index(ui) -> void:
-	var body = ui.open("Outings", true, Vector2(450, 370), "outings")
+	var room := preload("res://scripts/ui/venue.gd").new()
+	room.build(ui, "Outings", "outings", "outings", "Take a ticket or tap a destination.")
+	room.top(ui.mk_btn("Town map", Color.WHITE, ui.map_screen, 17))
+	var icons := {"garage": "🏎️", "dig": "🦴", "camp": "🌳", "space": "🚀", "sea": "🐟", "portal": "⭐"}
 	for id in Data.DESTINATIONS:
-		body.add_child(ui.mk_btn(Data.DESTINATIONS[id], ui.BLUE, func(): open(ui, id), 17))
-	body.add_child(ui.mk_btn("Town map", Color.WHITE, ui.map_screen, 17))
+		room.put(id, Data.DESTINATIONS[id], func(): open(ui, id), "", {"icon": icons.get(id, "")})
 
 
 static func open(ui, id: String, notice := "") -> void:

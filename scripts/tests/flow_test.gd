@@ -8,6 +8,10 @@ func run(arg: String) -> void:
 		await _flow_save_tools()
 		print("FLOW DONE")
 		main.quit_game(1 if failures > 0 else 0)
+	elif arg == "--flow=activities":
+		await _flow_activities()
+		print("FLOW DONE")
+		main.quit_game(1 if failures > 0 else 0)
 	elif arg == "--flow=outings":
 		await _flow_outings()
 		print("FLOW DONE")
@@ -686,10 +690,98 @@ func _flow() -> void:
 	await _flow_town_phase()
 	await _flow_outings()
 	await _flow_scoreboard()
+	await _flow_activities()
 	await _flow_multiple_homes()
 	await _flow_save_tools()
 	print("FLOW DONE")
 	main.quit_game(1 if failures > 0 else 0)
+
+
+func _flow_activities() -> void:
+	_demo_save()
+	main.start_city()
+	main.ui.arcade()
+	await _wait(0.1)
+	var room = main.ui.modal.find_child("ActivityRoom", true, false)
+	_check("the arcade floor is available after reopening", is_instance_valid(room))
+	if not is_instance_valid(room):
+		return
+	var floor_at: Transform2D = room.world.get_global_transform_with_canvas()
+	var token: Vector2 = floor_at * room._token()
+	await _drag_at(token, floor_at * Vector2(34, 44))
+	_check("a missed token returns to the arcade", main.ui._screen == "arcade" and room._held == -1)
+	await _drag_at(token, _find_btn(main.ui.modal, "Balloon Pop").get_global_rect().get_center())
+	_check("dropping the token into a cabinet opens that game", main.ui._screen == "intro_balloons")
+	main.ui.place_menu(G.place("jobs"))
+	await _wait(0.1)
+	room = main.ui.modal.find_child("ActivityRoom", true, false)
+	var target: Vector2 = room.world.get_global_transform_with_canvas() * Vector2(110, room.world.size.y * 0.91 - 95)
+	var look: Dictionary = G.me().duplicate(true)
+	await _drag_at(_find_btn(main.ui.modal, "Doctor").get_global_rect().get_center(), target)
+	_check("a locked job cannot be started by dragging its uniform", main.ui._screen == "venue_jobs" and G.me() == look)
+	await _drag_at(_find_btn(main.ui.modal, "Mail carrier").get_global_rect().get_center(), target)
+	_check("a uniform opens the right workbench without changing the saved outfit", main.ui._screen == "job_mail" and G.me() == look)
+	main.ui.vending()
+	await _wait(0.1)
+	G.save.goals = {"day": G.save.day, "list": []}
+	G.save.needs.food = 20.0
+	var balance: int = G.save.coins
+	room = main.ui.modal.find_child("ActivityRoom", true, false)
+	var apple: Vector2 = _find_btn(main.ui.modal, "Apple").get_global_rect().get_center()
+	floor_at = room.world.get_global_transform_with_canvas()
+	target = floor_at * Vector2(110, room.world.size.y * 0.91 - 95)
+	await _drag_at(apple, floor_at * Vector2(140, 30))
+	var touch := InputEventScreenTouch.new()
+	touch.position = apple
+	touch.pressed = true
+	get_viewport().push_input(touch, true)
+	touch.pressed = false
+	touch.canceled = true
+	get_viewport().push_input(touch, true)
+	_check("a missed or canceled snack costs nothing", G.save.coins == balance)
+	touch.canceled = false
+	touch.pressed = true
+	get_viewport().push_input(touch, true)
+	room.stage.resized.emit()
+	touch.pressed = false
+	get_viewport().push_input(touch, true)
+	_check("rotating during a drag cancels the purchase", room._held == -1 and G.save.coins == balance)
+	await _drag_at(apple, target)
+	_check("a snack dropped on the player is charged exactly once", G.save.coins == balance - 5 and absf(G.need("food") - 40) < 1)
+	await _touch_kitchen(apple)
+	_check("a touch and its emulated click buy only one snack", G.save.coins == balance - 10)
+	main.ui.book_list()
+	await _wait(0.1)
+	await _drag_at(_find_btn(main.ui.modal, "Three Little Pigs").get_global_rect().get_center(), target)
+	await _wait(0.1)
+	var book = main.ui.modal.find_child("Storybook", true, false)
+	_check("carrying a book opens its first page", is_instance_valid(book) and book.page == 0)
+	if is_instance_valid(book):
+		var page_at: Transform2D = book.get_global_transform_with_canvas()
+		await _drag_at(page_at * Vector2(795, 212), page_at * Vector2(116, 232))
+		await _wait(0.1)
+		book = main.ui.modal.find_child("Storybook", true, false)
+		_check("a left swipe turns just one page", is_instance_valid(book) and book.page == 1)
+		await _drag_at(page_at * Vector2(156, 234), page_at * Vector2(779, 221))
+		await _wait(0.1)
+		book = main.ui.modal.find_child("Storybook", true, false)
+		_check("a right swipe returns to the previous page", is_instance_valid(book) and book.page == 0)
+	main.ui._music_song("piano_twinkle")
+	await _wait(0.1)
+	var keys = main.ui.modal.find_child("SongKeyboard", true, false)
+	var key_at: Transform2D = keys.get_global_transform_with_canvas()
+	touch.pressed = true
+	touch.position = key_at * keys._rect(1).get_center()
+	get_viewport().push_input(touch, true)
+	_check("the raised piano key wins over the white keys", keys.pitch == 1)
+	var slide := InputEventScreenDrag.new()
+	slide.position = key_at * keys._rect(7).get_center() + Vector2(0, 37)
+	get_viewport().push_input(slide, true)
+	_check("sliding plays a new note without starting a scored game", keys.pitch == 7 and main.scene == "city")
+	touch.pressed = false
+	get_viewport().push_input(touch, true)
+	_check("lifting the finger releases the last note", keys.pitch == -1)
+	main.ui.close()
 
 
 ## The library: the what-comes-next game and the books to read.
@@ -2414,7 +2506,7 @@ func _flow_piano() -> void:
 	if last_song == null:
 		_check("the song list still includes Sharps and Flats", false)
 		return
-	main.ui._scroll.ensure_control_visible(last_song)
+	_check("the last songbook is reachable without scrolling", get_viewport().get_visible_rect().encloses(last_song.get_global_rect()))
 	await get_tree().process_frame
 	await _click("Sharps and Flats")
 	G.save.instruments = false

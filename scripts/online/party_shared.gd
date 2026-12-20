@@ -183,7 +183,7 @@ func _draw_project(ci: CanvasItem) -> void:
 			for i in 3:
 				var at := x - 91 + i * 91
 				Art.circ(ci, at, 197, 29, Color("#b8d5aa"))
-				Art.txt(ci, "?" if not s.placed[i] else ["🍃", "★", "💧"][i], at, 198, 25, Art.DARK)
+				Art.txt(ci, "?" if not s.placed[i] else ["🍃", "⭐", "💧"][i], at, 198, 25, Art.DARK)
 		"p_visit":
 			if s.placed[0]:
 				Art.txt(ci, "🍎", x - 72, 215, 32, Art.DARK)

@@ -200,7 +200,7 @@ class Quiz extends Game:
 						a = b
 						b = tmp
 					ans = a - b
-					op = "−"
+					op = "-"
 				var ch = [ans]
 				while ch.size() < 3:
 					var w = ans + [-3, -2, -1, 1, 2, 3].pick_random()

@@ -40,7 +40,7 @@ func gate(cb: Callable, back := Callable()) -> void:
 		keypad.add_child(ui.mk_btn(digit, Color.WHITE, func():
 			if le.text.length() < le.max_length:
 				le.text += digit, 21, Vector2(55, 47)))
-	keypad.add_child(ui.mk_btn("⌫", Color.WHITE, func(): le.text = le.text.left(-1), 21, Vector2(55, 47)))
+	keypad.add_child(ui.mk_btn("Del", Color.WHITE, func(): le.text = le.text.left(-1), 16, Vector2(55, 47)))
 	var ok = ui.mk_btn("OK", ui.GREEN, func():
 		if le.text.strip_edges() == str(a * b):
 			cb.call()

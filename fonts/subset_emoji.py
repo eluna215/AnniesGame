@@ -22,7 +22,14 @@ if "--check" in sys.argv:
     missing = (used & font.getBestCmap().keys()) - startup.getBestCmap().keys()
     if missing:
         raise SystemExit("Missing startup symbols " + ", ".join(f"U+{cp:04X}" for cp in sorted(missing)))
-    print("Startup font covers all game symbols in the source font.")
+    # Don't silently discard unsupported symbols when intersecting with Noto.
+    # Latin text and punctuation use the UI font. Icon ranges must have a
+    # bundled glyph or be drawn by the game instead.
+    icons = {cp for cp in used if 0x2190 <= cp <= 0x2BFF or 0x1F000 <= cp <= 0x1FAFF}
+    absent = icons - startup.getBestCmap().keys()
+    if absent:
+        raise SystemExit("Unsupported game symbols " + ", ".join(f"U+{cp:04X}" for cp in sorted(absent)))
+    print("Startup font covers the game icons.")
     sys.exit(0)
 
 options = subset.Options()

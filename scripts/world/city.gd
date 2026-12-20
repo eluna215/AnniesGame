@@ -1180,7 +1180,7 @@ func _draw_discoveries(ci: CanvasItem) -> void:
 		if not G.save.discovery.stickers.has(id) and not G.place_locked(G.place(info.place)):
 			var p := _discovery_spot(info, false)
 			Art.circ(ci, p.x, p.y, 14, Color("#fff0bb"))
-			Art.txt(ci, info.art, p.x, p.y, 17, Art.DARK)
+			Art.stamp(ci, id, p, 10)
 
 
 func _sky_light() -> float:

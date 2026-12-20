@@ -59,7 +59,7 @@ static func _train(ci: CanvasItem, state: Dictionary) -> void:
 		Art.circ(ci, 203, 78, 5, Art.DARK)
 		Art.circ(ci, 226, 78, 5, Art.DARK)
 	var station: Dictionary = G.place(Data.STATIONS[state.station])
-	Art.txt(ci, "Junction → %s" % station.name, 231, 31, 17, Art.DARK)
+	Art.txt(ci, "Train to %s" % station.name, 231, 31, 17, Art.DARK)
 
 
 static func _dig(ci: CanvasItem, state: Dictionary) -> void:

@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Everything that sits on top of the game: the HUD (coins, clock, mini map, arrows)
 ## and every menu (character creator, shops, pet shop, coin shop, results).
 
+const Venue = preload("res://scripts/ui/venue.gd")
 const Art = preload("res://scripts/draw/art.gd")
 const Preview = preload("res://scripts/draw/preview.gd")
 const Games = preload("res://scripts/minigames/games.gd")
@@ -1139,6 +1140,10 @@ func fade(cb: Callable) -> void:
 func enter_location(key: String, room: Control, notice: Label) -> void:
 	var arriving := key != _screen
 	for child in modal.get_children():
+		# queue_free runs at frame end. Re-entering a room immediately should
+		# keep its stable node name for focus and interaction lookups.
+		if child.name == room.name:
+			child.name = "Leaving%d" % child.get_instance_id()
 		child.hide()
 		child.queue_free()
 	for toast in toasts.get_children():
@@ -1650,53 +1655,52 @@ func _cr_finish() -> void:
 # ================================================================ places
 
 func place_menu(b: Dictionary) -> void:
-	var v = preload("res://scripts/ui/venue.gd").new().build(self, b, b.name, "venue_" + b.id, G.me())
+	var room := Venue.new()
+	var hint := "Tap an object or bring it to your character."
+	if b.id == "school": hint = "Pick up a book, paint at the easel or try the piano."
+	if b.id == "jobs": hint = "Drag a uniform onto your character to try a job."
+	if b.id == "cafe": hint = "Pick up the chef hat to work or buy a meal."
+	room.build(self, b.name, "venue_" + b.id, b.id, hint)
 	if b.id == "dance" and not G.is_night():
-		v.add_child(mk_lbl("The Dance Floor opens at 8 PM.\nCome back at night for the party! 🌙", 20, INK, 420.0))
+		room.notice.text = "The Dance Floor opens at 8 PM. Come back tonight!"
+		room.put("closed", "Back to town", close, "", {"icon": "🌙"})
 		return
-	var cols = [GREEN, YELLOW, BLUE]
 	if b.id == "school":
-		_school_menu(v, b)
+		room.put("lessons", "Lessons", _lessons.bind(b), "", {"furniture": "bookshelf"})
+		room.put("art", "Art Class", art_menu)
+		room.put("music", "Music Class", music_class, "", {"furniture": "piano"})
 		return
 	if b.id == "jobs":
-		# the Job Center lists every job in town
-		v.add_child(mk_lbl("Pick a job to earn coins!" + ("  😊 Happy bonus +25%" if G.is_happy() else ""), 17, Color("#8a8aa0")))
-		var f = flow()
-		f.custom_minimum_size.x = 560
-		v.add_child(f)
-		for i in G.JOBS.size():
-			var j = G.JOBS[i]
-			var gid: String = j[1]
-			if j[2] > G.save.cityLevel:
-				var dn: String = G.DISTRICTS[j[2]].name
-				var lb = mk_btn("🔒 " + j[0].substr(j[0].find(" ") + 1), Color("#dcdce4"), func(): G.say("🔒 That job is in %s. Open %s first!" % [dn, dn]), 20, Vector2(270, 50))
-				f.add_child(lb)
-			else:
-				f.add_child(mk_btn(j[0], cols[i % 3], func(): job_pick(j[0], gid), 20, Vector2(270, 50)))
+		for job in G.JOBS:
+			var locked: bool = job[2] > G.save.cityLevel
+			var title: String = job[0].get_slice(" ", 0)
+			var role: String = job[0].trim_prefix(title).strip_edges()
+			var start := job_pick.bind(job[0], job[1])
+			if locked:
+				start = G.say.bind("Open %s first to try this job." % G.DISTRICTS[job[2]].name)
+			room.put(job[1], "🔒 " + role if locked else role, start, role,
+				{"look": G.in_uniform(job[1]), "locked": locked})
 		return
-	var list = G.PLACE_GAMES.get(b.id, [])
 	if b.id == "park":
-		v.add_child(mk_btn("Playground", GREEN, func(): TownOutdoors.playground(self), 20, Vector2(430, 48)))
+		room.put("playground", "Playground", TownOutdoors.playground.bind(self), "", {"icon": "🎈"})
 	elif b.id == "farm":
-		v.add_child(mk_btn("Farm Garden", GREEN, func(): TownOutdoors.garden(self), 20, Vector2(430, 48)))
+		room.put("garden", "Farm Garden", TownOutdoors.garden.bind(self), "", {"icon": "🌱"})
 	elif b.id == "track":
 		var outings = load("res://scripts/ui/adventures.gd")
-		v.add_child(mk_btn(AdventureData.DESTINATIONS.garage, GREEN, func(): outings.open(self, "garage"), 20))
-		v.add_child(mk_btn(AdventureData.DESTINATIONS.train, BLUE, func(): outings.open(self, "train"), 20))
-	for i in list.size():
-		var gid = list[i][1]
-		v.add_child(mk_btn(list[i][0], cols[i % 3], func(): game_intro(gid), 21, Vector2(430, 58)))
+		for id in ["garage", "train"]:
+			room.put(id, AdventureData.DESTINATIONS[id], outings.open.bind(self, id), "", {"icon": "🏎️"} if id == "garage" else {})
+	for entry in G.PLACE_GAMES.get(b.id, []):
+		var text: String = entry[0]
+		var label := text.substr(text.find(" ") + 1)
+		room.put(entry[1], text, game_intro.bind(entry[1]), label, {"icon": text.get_slice(" ", 0)})
 	if b.id == "park" and not G.my_pet().is_empty():
-		# a pet is not needed in the park, but players who have one get two more games
-		var ph = hbox(8)
-		v.add_child(ph)
-		for pg in G.PET_GAMES:
-			var pid: String = pg[1]
-			ph.add_child(mk_btn(pg[0], Color.WHITE, func(): game_intro(pid), 18, Vector2(211, 50)))
+		for entry in G.PET_GAMES:
+			var label: String = entry[0]
+			room.put(entry[1], label, game_intro.bind(entry[1]), label.substr(label.find(" ") + 1), {"icon": label.get_slice(" ", 0)})
 	if b.id == "library":
-		v.add_child(mk_btn("📖 Read a book", PURPLE, func(): book_list(), 21, Vector2(430, 58)))
+		room.put("read", "Read a book", book_list)
 	if b.id == "cafe":
-		v.add_child(mk_btn("🍽️ Eat a meal  🪙 %d" % G.MEAL_COST, YELLOW, func(): main.eat_meal(), 24, Vector2(380, 62)))
+		room.put("meal", "Eat a meal · %d coins" % G.MEAL_COST, main.eat_meal, "", {"icon": "🍔"})
 
 
 # ---------------------------------------------------------------- library books
@@ -1704,19 +1708,15 @@ func place_menu(b: Dictionary) -> void:
 ## The shelf of books to read. A star marks the ones already read to the end.
 func book_list() -> void:
 	hush()
-	var v = open("📖 Pick a book to read")
-	var gg = GridContainer.new()
-	gg.columns = 4
-	gg.add_theme_constant_override("h_separation", 8)
-	gg.add_theme_constant_override("v_separation", 8)
-	v.add_child(gg)
+	var room := Venue.new()
+	room.build(self, "Library", "books", "books", "Take a book off the shelf. A star marks a story you finished.")
 	var read: Array = G.save.get("read", [])
 	for i in Books.LIST.size():
-		var bk = Books.LIST[i]
-		var b = mk_btn("%s%s\n%s" % [bk.icon, "  ⭐" if read.has(bk.id) else "", bk.title], Color(bk.col), func(): book_page(i, 0), 17, Vector2(168, 104))
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		gg.add_child(b)
-	v.add_child(mk_lbl("⭐ = you read it to the end.  These are very old stories, told again in short.", 15, Color("#8a8aa0")))
+		var book: Dictionary = Books.LIST[i]
+		var done := read.has(book.id)
+		room.put(book.id, ("⭐ " if done else "") + book.title, book_page.bind(i, 0), book.title,
+			{"read": done, "color": book.col, "icon": book.icon})
+
 
 ## "Read to me" uses the voice built into the tablet or computer. The game asks for a
 ## gentle woman's voice by name (the names differ on every kind of device) and makes it
@@ -1774,34 +1774,15 @@ func _toggle_read(bi: int, p: int) -> void:
 	book_page(bi, p)
 
 
-## One page of a book: a picture, a few words, and buttons to turn the page.
 func book_page(bi: int, p: int) -> void:
-	var bk = Books.LIST[bi]
-	var n = bk.pages.size()
-	var v = open(bk.title)
+	hush()
+	var bk: Dictionary = Books.LIST[bi]
+	var previous := book_page.bind(bi, p - 1) if p > 0 else book_list
+	var next := book_page.bind(bi, p + 1) if p < bk.pages.size() - 1 else _book_done.bind(bi)
+	var story := preload("res://scripts/ui/storybook.gd").new()
+	story.setup(self, bi, p, previous, next)
 	if read_aloud:
 		speak(("%s. %s. " % [bk.title, bk.by] if p == 0 else "") + bk.pages[p][1])
-	var pic = PanelContainer.new()
-	pic.add_theme_stylebox_override("panel", sbox(Color(bk.col).lerp(Color.WHITE, 0.45), 20, 6, false))
-	pic.custom_minimum_size = Vector2(640, 120)
-	pic.add_child(mk_lbl(bk.pages[p][0], 62))
-	v.add_child(pic)
-	v.add_child(mk_lbl("Page %d of %d" % [p + 1, n] if p > 0 else bk.by, 15, Color("#8a8aa0")))
-	var words = mk_lbl(bk.pages[p][1], 25, INK, 640.0)
-	words.custom_minimum_size.y = 132
-	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	v.add_child(words)
-	var h = hbox(12)
-	v.add_child(h)
-	if p > 0:
-		h.add_child(mk_btn("◀ Back", Color.WHITE, func(): book_page(bi, p - 1), 20, Vector2(150, 54)))
-	else:
-		h.add_child(mk_btn("📚 Books", Color.WHITE, func(): book_list(), 20, Vector2(150, 54)))
-	h.add_child(mk_btn("🔇 Stop reading" if read_aloud else "🔊 Read to me", PURPLE if read_aloud else Color("#e0c3fc"), func(): _toggle_read(bi, p), 20, Vector2(250, 54)))
-	if p < n - 1:
-		h.add_child(mk_btn("Next ▶", GREEN, func(): book_page(bi, p + 1), 20, Vector2(150, 54)))
-	else:
-		h.add_child(mk_btn("The End ⭐", YELLOW, func(): _book_done(bi), 20, Vector2(150, 54)))
 
 
 func _book_done(bi: int) -> void:
@@ -1824,61 +1805,55 @@ func job_pick(label: String, gid: String) -> void:
 	if tasks.size() < 2:
 		game_intro(gid)
 		return
-	var v = open(label)
-	v.add_child(mk_lbl("What would you like to do today?", 18, Color("#8a8aa0")))
-	var cols = [GREEN, YELLOW, BLUE]
-	for i in tasks.size():
-		var t: String = tasks[i]
-		v.add_child(mk_btn(Games.make(t).title, cols[i % 3], func(): game_intro(t), 24, Vector2(380, 62)))
-
-
-## School offers three subjects at the selected difficulty.
-func _school_menu(v: VBoxContainer, b: Dictionary) -> void:
-	v.add_child(mk_lbl("What would you like to do?", 21))
-	v.add_child(mk_btn("📚 Lessons", GREEN, func(): _lessons(b), 23, Vector2(410, 74)))
-	v.add_child(mk_btn("🎨 Art Class", YELLOW, art_menu, 23, Vector2(410, 74)))
-	v.add_child(mk_btn("🎹 Music Class", BLUE, music_class, 23, Vector2(410, 74)))
+	var room := Venue.new()
+	room.build(self, label, "job_" + gid, "work", "Tap a tool or drag it to your character.", G.in_uniform(gid))
+	for task in tasks:
+		room.put(task, Games.make(task).title, game_intro.bind(task), "", _gear(task))
 
 
 func _lessons(b: Dictionary) -> void:
-	var v := open("Lessons", true, Vector2.ZERO, "lessons", mk_btn("Back to School", Color.WHITE, func(): place_menu(b), 17))
+	var room := Venue.new()
 	var lv = G.school_level()
-	if lv == "":
-		v.add_child(mk_lbl("Choose a difficulty.", 22))
-		for L in G.SCHOOL_LEVELS:
-			var id: String = L[0]
-			v.add_child(mk_btn("%s\n%s" % [L[1], L[2]], {"easy": GREEN, "medium": YELLOW, "hard": BLUE}[id], func(): _set_school(id, b), 20, Vector2(460, 72)))
-		return
-	var h = hbox(8)
-	v.add_child(h)
-	for L in G.SCHOOL_LEVELS:
-		var id: String = L[0]
-		h.add_child(mk_btn(L[1], YELLOW if id == lv else Color.WHITE, func(): _set_school(id, b), 18, Vector2(150, 46)))
-	for L in G.SCHOOL_LEVELS:
-		if L[0] == lv:
-			v.add_child(mk_lbl(L[2], 17, Color("#8a8aa0")))
-	var cols = [GREEN, BLUE, PURPLE]
-	var list = G.SCHOOL[lv]
-	for i in list.size():
-		var gid: String = list[i][2]
-		v.add_child(mk_btn("%s  ·  %s" % [list[i][0], list[i][1]], cols[i], func(): game_intro(gid), 21, Vector2(460, 56)))
-	v.add_child(mk_btn("✏️ Do homework", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 19, Vector2(226, 50)))
+	var hint := "Pick a difficulty to start."
+	for level in G.SCHOOL_LEVELS:
+		if level[0] == lv:
+			hint = level[2]
+	room.build(self, "Lessons", "lessons", "school", hint)
+	room.top(mk_btn("Back to School", Color.WHITE, place_menu.bind(b), 17))
+	for level in G.SCHOOL_LEVELS:
+		var choose := _set_school.bind(level[0], b)
+		if lv == "":
+			room.put(level[0], level[1], choose, level[1].split(" ")[1], {"icon": level[1].get_slice(" ", 0)})
+		else:
+			room.tools.add_child(mk_btn(level[1], YELLOW if level[0] == lv else Color.WHITE, choose, 18, Vector2(150, 46)))
+	if lv != "":
+		for i in G.SCHOOL[lv].size():
+			var entry: Array = G.SCHOOL[lv][i]
+			room.put(["numbers", "letters", "shapes"][i], entry[0] + " · " + entry[1], game_intro.bind(entry[2]), entry[0].get_slice(" ", 1) + " · " + entry[1])
+		room.tools.add_child(mk_btn("✏️ Do homework", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 18))
 
 
 func music_class() -> void:
-	var back := mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17)
-	var v = open("🎹 Music Class", true, Vector2(500, 345), "music_class", back)
-	v.add_child(mk_lbl("Choose a song", 20))
+	var room := Venue.new()
+	room.build(self, "Music Class", "music_class", "music_class", "Take a songbook to your character or tap one to play.")
+	room.top(mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17))
 	for id: String in G.PIANO:
 		var song: Dictionary = G.PIANO[id]
-		v.add_child(mk_btn("%s  ·  %s" % [song.title, song.description], BLUE,
-			_music_song.bind(id), 20, Vector2(460, 54)))
+		room.put(id, song.title + " · " + song.description, _music_song.bind(id), song.title)
 
 
 func _music_song(id: String, easy_override = null) -> void:
 	var song = Games.make(id)
-	var v := open(song.title, true, Vector2.ZERO, "piano_song")
-	v.add_child(mk_lbl(song.how, 18, INK, 460.0))
+	var room := preload("res://scripts/ui/play_floor.gd").new()
+	var keyboard := preload("res://scripts/ui/song_keyboard.gd").new()
+	room.mount(self, song.title, "piano_song", keyboard, Vector2(890, 390), "Try the keys here. In the song, play each note at the gold line.", false)
+	room.stage.resized.connect(keyboard.release)
+	room.footer.add_child(mk_btn("✖", RED, close, 18))
+	var v := VBoxContainer.new()
+	v.position = Vector2(230, 14)
+	v.size.x = 632
+	v.add_theme_constant_override("separation", 9)
+	keyboard.add_child(v)
 	var preview := Snd.piano_preview_player()
 	preview.name = "SongPreview"
 	v.add_child(preview)
@@ -1927,8 +1902,8 @@ func _music_song(id: String, easy_override = null) -> void:
 				listen.text = "Stop preview")
 	row.add_child(mk_btn("Play this song", GREEN, func(): _play_song(id, easy.button_pressed), 22, Vector2(200, 56)))
 	if listen.disabled:
-		v.add_child(mk_lbl("Turn on instruments and audio to listen.", 16))
-	v.add_child(mk_btn("Back to songs", Color.WHITE, music_class))
+		room.actions.add_child(mk_lbl("Turn on instruments and audio to listen.", 16))
+	room.actions.add_child(mk_btn("Back to songs", Color.WHITE, music_class))
 
 
 func _play_song(id: String, easy: bool) -> void:
@@ -1940,14 +1915,11 @@ func _play_song(id: String, easy: bool) -> void:
 # ------------------------------------------------- art class and the scrapbook
 
 func art_menu() -> void:
-	var back := mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17)
-	var v = open("🎨 Art Class", true, Vector2.ZERO, "art_class", back)
-	v.add_child(mk_lbl("What would you like to make today?", 18, Color("#8a8aa0")))
-	var cols = [GREEN, YELLOW, BLUE]
-	for i in G.ART.size():
-		var gid: String = G.ART[i][2]
-		v.add_child(mk_btn("%s  ·  %s" % [G.ART[i][0], G.ART[i][1]], cols[i], func(): game_intro(gid), 21, Vector2(460, 58)))
-	v.add_child(mk_lbl("When a picture is finished you can keep it in your scrapbook at home.\n📒 %d of %d pages used" % [G.scrap().size(), G.SCRAP_MAX], 15, Color("#8a8aa0"), 460.0))
+	var room := Venue.new()
+	room.build(self, "Art Class", "art_class", "art_class", "Choose an easel. Scrapbook · %d of %d pages" % [G.scrap().size(), G.SCRAP_MAX])
+	room.top(mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17))
+	for project in G.ART:
+		room.put(project[2], project[0] + " · " + project[1], game_intro.bind(project[2]), project[0].substr(project[0].find(" ") + 1))
 
 
 ## A picture on a little mount, for the menus.
@@ -2141,51 +2113,70 @@ func _set_school(id: String, b: Dictionary) -> void:
 # ========================================= mall: vending machines, arcade
 
 func vending() -> void:
-	var v = open("🥤 Vending Machines")
-	v.add_child(mk_lbl("Hungry? Grab a snack!", 17, Color("#8a8aa0")))
-	var cols = [GREEN, YELLOW, BLUE]
+	var room := Venue.new()
+	room.build(self, "Snacks", "vending", "vending", "Drop food on your character or tap to buy. %d coins" % G.save.coins)
 	for i in G.VEND.size():
-		var item = G.VEND[i]
-		v.add_child(mk_btn("%s   🪙 %d" % [item[0], item[1]], cols[i % 3], func(): main.buy_snack(item), 22, Vector2(360, 54)))
+		var snack: Array = G.VEND[i]
+		var label: String = snack[0]
+		room.put("snack%d" % i, label, func():
+			if main.buy_snack(snack):
+				room.notice.text = "Yum! %d coins left." % G.save.coins
+			else:
+				room.cancel_toss(), "%s · %d coins" % [label.substr(label.find(" ") + 1), snack[1]], {"icon": label.get_slice(" ", 0)})
 
 
 func arcade() -> void:
-	var scores := mk_btn("🏆 High Scores", YELLOW, func(): high_scores("arcade", arcade), 17)
-	var v = open("🕹️ Arcade", true, Vector2.ZERO, "arcade", scores)
-	v.add_child(mk_lbl("Play for fun and win a few coins!", 17, Color("#8a8aa0")))
-	var gg = GridContainer.new()
-	gg.columns = 2
-	gg.add_theme_constant_override("h_separation", 8)
-	gg.add_theme_constant_override("v_separation", 8)
-	gg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(gg)
-	var cols = [PURPLE, BLUE, GREEN, YELLOW]
-	for i in G.ARCADE.size():
-		var a = G.ARCADE[i]
-		var gid: String = a[1]
-		gg.add_child(mk_btn(a[0] + ("  👫" if a[2] != "" else ""), cols[(i + i / 2) % 4], func(): game_intro(gid), 20, Vector2(250, 54)))
-	v.add_child(mk_lbl("👫 Play these together from More > Friends", 15, Color("#8a8aa0"), 500.0))
+	var room := Venue.new()
+	room.build(self, "Arcade", "arcade", "arcade", "Drag the free token to a machine, or tap a game.")
+	room.top(mk_btn("🏆 High Scores", YELLOW, func(): high_scores("arcade", arcade), 17))
+	for game in G.ARCADE:
+		var title: String = game[0]
+		var display := title.substr(title.find(" ") + 1)
+		if game[2] != "": display += "  👫"
+		room.put(game[1], title, game_intro.bind(game[1]), display, {"icon": title.get_slice(" ", 0)})
+
+
+# The game object matches its cabinet, job tool or school subject. Previewing
+# a lesson must not initialize the round or consume its saved tracing queue.
+func _gear(gid: String) -> Dictionary:
+	for game in G.ARCADE:
+		if game[1] == gid:
+			return {"style": "arcade", "icon": game[0].get_slice(" ", 0)}
+	for place in G.PLACE_GAMES:
+		for game in G.PLACE_GAMES[place]:
+			if game[1] == gid:
+				return {"style": place, "icon": game[0].get_slice(" ", 0)}
+	for level in G.SCHOOL.values():
+		for i in level.size():
+			if level[i][2] == gid:
+				return {"style": "school", "prop": ["numbers", "letters", "shapes"][i]}
+	for job in G.JOBS:
+		if job[1] == gid:
+			return {"style": "work", "icon": job[0].get_slice(" ", 0)}
+	for game in G.PET_GAMES:
+		if game[1] == gid:
+			return {"style": "park", "icon": game[0].get_slice(" ", 0)}
+	return {"style": "art_class"}
 
 
 func game_intro(gid: String) -> void:
 	var g = Games.make(gid)
-	var venue = preload("res://scripts/ui/venue.gd").new()
-	venue.width = 352.0
-	var v = venue.build(self, {"id": "intro", "color": "#cbe6fa"}, g.title, "intro_" + gid, G.in_uniform(gid))
-	if g.pet:
-		v.add_child(mk_pic(Vector2(180, 130), func(ci): Art.draw_pet(ci, G.my_pet(), Art.xf(90, 118, 1.5))))
-	v.add_child(mk_lbl(g.how, 18 if g.how.length() > 150 else 20, INK, 470.0))
-	# some games ask how hard they should be
+	var room := Venue.new()
+	var animal: Dictionary = G.my_pet() if g.pet else {}
+	var gear := _gear(gid)
+	gear.start = true
+	room.build(self, g.title, "intro_" + gid, gear.style, "Tap to start or drag the object to your character.", G.in_uniform(gid), animal)
+	room.put(gear.get("prop", gid), "Start!", main.start_game.bind(gid), "", gear)
+	var instructions := mk_lbl(g.how, 19, INK, 810)
+	instructions.add_theme_stylebox_override("normal", sbox(CREAM, 16, 9, false))
+	room.tools.add_child(instructions)
 	if G.LEVELED.has(gid):
-		var lh = hbox(8)
-		v.add_child(lh)
+		var row := hbox()
+		room.tools.add_child(row)
 		for i in 3:
-			lh.add_child(mk_btn(G.LEVEL_NAMES[i], YELLOW if G.level(gid) == i else Color.WHITE, func():
+			row.add_child(mk_btn(G.LEVEL_NAMES[i], YELLOW if G.level(gid) == i else Color.WHITE, func():
 				G.set_level(gid, i)
 				game_intro(gid), 18, Vector2(150, 46)))
-	var b = mk_btn("▶ Start!", GREEN, func(): main.start_game(gid), 26, Vector2(220, 60))
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(b)
 
 
 func result(gid: String, g, coins: int, bonus := 0) -> void:

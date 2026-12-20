@@ -7,9 +7,9 @@ const DOORS := {
 	"pearl": {"place": "beach", "offset": -96, "name": "Pearldrop", "food": "Apple", "habitat": "Shell nook", "color": "#96c9eb"},
 }
 const STICKERS := {
-	"book": {"place": "library", "offset": 75, "art": "📖"},
-	"note": {"place": "studio", "offset": -79, "art": "♫"},
-	"leaf": {"place": "farm", "offset": 81, "art": "🌱"},
+	"book": {"place": "library", "offset": 75},
+	"note": {"place": "studio", "offset": -79},
+	"leaf": {"place": "farm", "offset": 81},
 }
 const WEATHER := ["Clear", "Rain", "Snow"]
 const TIMES := ["Town clock", "Day", "Dusk", "Night"]

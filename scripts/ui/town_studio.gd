@@ -4,7 +4,6 @@ extends RefCounted
 const TownPanel = preload("res://scripts/ui/town_panel.gd")
 const TownPlay = preload("res://scripts/world/town_play.gd")
 const Art = preload("res://scripts/draw/art.gd")
-const MARKS := ["", "★", "✿", "♥"]
 const MARK_COLORS := [Color.WHITE, Color("#dd9d36"), Color("#7d65b2"), Color("#d76187")]
 
 
@@ -51,8 +50,16 @@ static func _draw_collage(ci: CanvasItem, board: Array) -> void:
 		var square := _square(i)
 		Art.rr(ci, square.position.x, square.position.y, square.size.x, square.size.y, 12, Color("#fffaf3"))
 		var stamp: int = board[i]
-		Art.txt(ci, str(i + 1) if stamp == 0 else MARKS[stamp], square.get_center().x, square.get_center().y,
-			18 if stamp == 0 else 37, Color("#77718b") if stamp == 0 else MARK_COLORS[stamp])
+		var p := square.get_center()
+		match stamp:
+			0: Art.txt(ci, str(i + 1), p.x, p.y, 18, Color("#77718b"))
+			1: Art.star(ci, p.x, p.y, 22, MARK_COLORS[1])
+			2:
+				for petal in 6:
+					var at := p + Vector2.from_angle(petal * PI/3) * 13
+					Art.circ(ci, at.x, at.y, 8, MARK_COLORS[2])
+				Art.circ(ci, p.x, p.y, 8, Color("#ffca62"))
+			3: Art.heart(ci, p.x, p.y, 1.75, MARK_COLORS[3])
 
 
 static func music(ui) -> void:

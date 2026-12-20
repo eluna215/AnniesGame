@@ -15,10 +15,22 @@ static func book(ui) -> void:
 		for id in Data.STICKERS:
 			var x := 78 + i * 132
 			Art.circ(ci, x, 75, 36, Color("#fffbeb"))
-			Art.txt(ci, Data.STICKERS[id].art if saved.stickers.has(id) else "?", x, 76, 33, Art.DARK)
+			if saved.stickers.has(id):
+				Art.stamp(ci, id, Vector2(x, 76), 22)
+			else:
+				Art.txt(ci, "?", x, 76, 33, Art.DARK)
 			Art.txt(ci, G.place(Data.STICKERS[id].place).name, x, 136, 15, Art.DARK)
 			i += 1,
-		"Look near the Library, Art and Music Studio, and Farm for stickers. Tiny doors hide near the Park, Bakery, and Beach.")
+		"Tap a sticker space to visit its street. Look near the Park, Bakery and Beach for tiny doors.")
+	panel.interact = func(_start: Vector2, finish: Vector2):
+		var index := clampi(roundi((finish.x - 78) / 132), 0, 2)
+		var id: String = Data.STICKERS.keys()[index]
+		var place: Dictionary = G.place(Data.STICKERS[id].place)
+		if G.place_locked(place):
+			panel.show_message("Open %s to visit %s." % [G.DISTRICTS[place.lvl].name, place.name])
+			return
+		ui.close()
+		ui.main.travel(place)
 	for id in Data.DOORS:
 		var info: Dictionary = Data.DOORS[id]
 		if saved.found.has(id):

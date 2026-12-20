@@ -367,16 +367,18 @@ func eat_meal() -> void:
 		G.say("Yum! That was delicious. 😋")
 
 
-func buy_snack(item: Array) -> void:
+func buy_snack(item: Array) -> bool:
 	if G.need("food") > 95.0 and item[3] == 0:
 		G.say("You're too full to eat right now!")
-		return
+		return false
 	if G.spend(item[1]):
 		G.need_add("food", item[2])
 		G.need_add("fun", item[3])
 		G.event("eat")
 		G.save_game()
 		G.say("Yum! %s" % item[0])
+		return true
+	return false
 
 
 func leave_home() -> void:

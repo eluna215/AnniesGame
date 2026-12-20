@@ -1517,6 +1517,37 @@ static func draw_place(ci: CanvasItem, b: Dictionary, locked: bool, show_sign :=
 
 
 ## A shared roof sign and map icon let players recognize a shop from either view.
+## Discovery stamps are also painted on the street before a player finds them.
+## Use the same silhouettes on devices with different system fonts.
+static func stamp(ci: CanvasItem, id: String, p: Vector2, radius: float) -> void:
+	var s := radius / 10.0
+	var x := p.x
+	var y := p.y
+	match id:
+		"note":
+			var ink := Color("#6543a2")
+			for side in [-1, 1]:
+				var cx: float = x + side * 5 * s
+				var cy: float = y + (4.0 - side) * s
+				ell(ci, cx - 1.5*s, cy, 3.8*s, 3.0*s, ink)
+				line(ci, cx + 1*s, cy, cx + 1*s, cy - 12*s, ink, 2.4*s)
+			line(ci, x - 5*s, y - 6*s, x + 7*s, y - 9*s, ink, 4*s)
+		"book":
+			for side in [-1, 1]:
+				var dx: float = side * s
+				rr(ci, minf(x, x+dx*11), y-7*s, 11*s, 15*s, 2*s, Color("#467fa7"))
+				polyf(ci, [x, y-5*s, x+9*dx, y-8*s, x+9*dx, y+4*s, x, y+7*s], Color("#fffaf1"))
+				line(ci, x+2*dx, y, x+7*dx, y-2*s, Color("#bd7553"), 1.5*s)
+			line(ci, x, y-5*s, x, y+7*s, Color("#467fa7"), 1.5*s)
+		"leaf":
+			line(ci, x, y+8*s, x, y-2*s, Color("#35755d"), 2.6*s)
+			for side in [-1, 1]:
+				var dx: float = side * s
+				var cy: float = y - (side+1)*2*s
+				ell(ci, x+5*dx, cy, 5.4*s, 3.6*s, Color("#4ba66d") if side == 1 else Color("#79ba55"))
+				line(ci, x, y+3*s, x+7*dx, cy-s, Color("#35755d"), 1.5*s)
+
+
 static func shop_emblem(ci: CanvasItem, id: String, p: Vector2, s: float) -> void:
 	var x := p.x
 	var y := p.y

@@ -1800,6 +1800,69 @@ func _flow_sports() -> void:
 	await _end_game()
 
 
+func _check_music() -> void:
+	var music = preload("res://scripts/core/music.gd")
+	var band = preload("res://scripts/core/score_player.gd").new()
+	var valid := true
+	var districts := {}
+	for level in range(1, 6):
+		for night in [false, true]:
+			var id = music.song_for("city", level, "", night, false)
+			districts[id] = true
+	_check("all five districts have distinct daytime and night arrangements", districts.size() == 10)
+	var themes = music.SONGS.keys() + music.Areas.THEMES.keys()
+	for id in themes:
+		var song: Dictionary = music.score(id)
+		valid = valid and song.lead.size()%8 == 0 and song.bass.size()*4 == song.lead.size() \
+			and band.ROOTS.has(song.solo) and band.ROOTS.has(song.reply) and band.GROOVES.has(song.style) \
+			and band._harmony(song).size() == song.lead.size()/8 and song.pulse > 0
+	_check("all %d background scores have full bars, instruments and matching harmonies" % themes.size(), valid)
+	valid = true
+	for voice in band.ROOTS:
+		var audio = band.sample(voice)
+		valid = valid and audio != null and audio.get_length() > 0 and audio.loop_mode == AudioStreamWAV.LOOP_DISABLED
+		if band.ALTERNATES.has(voice): valid = valid and band.sample(voice+"_alt") != null
+	_check("all sampled instruments and registers load", valid)
+	for name in preload("res://scripts/world/home_play.gd").ROOMS:
+		_check("room music for " + name, music.song_for("home",1,"",false,false,"room_"+name) == name)
+	for name in preload("res://scripts/world/adventure_data.gd").DESTINATIONS:
+		_check("outing music for " + name, music.song_for("city",1,"",false,false,"outing_"+name) == name)
+	for name in ["bakery","grocery","salon","daycare","greenhouse","garden","playground"]:
+		_check("shop or outdoor music for " + name, music.song_for("city",1,"",false,false,"town_"+name) == name)
+	for name in G.PLACE_GAMES:
+		_check("music follows the player inside " + name, music.song_for("city",1,"",false,false,"venue_"+name) == name)
+	for name in ["house1","house2","house3","house4","cottage","mansion","garden_house","hilltop_estate"]:
+		_check("own music at " + name, music.song_for("home",1,"",false,false,"",name) == name)
+	for game in ["grocery","chef","farm","fish"]:
+		var expected = music.ACTIVITIES[game]
+		_check("a consistent tune for " + game + " and its shared game",
+			music.song_for("mini",1,game,false,false) == expected and music.song_for("mini",1,"p_"+game,false,false) == expected)
+	_check("piano and recording activities have a quiet backing", music.song_for("mini",1,"piano_twinkle",false,false) == music.SILENT
+		and music.song_for("city",1,"",false,false,"town_music") == music.SILENT)
+	# Exercise the real voice pool with a deterministic clock, including several
+	# entrances close together. Use isolated voices so the live mix stays intact.
+	band.setup(Snd, Snd._audio_player)
+	for i in 80: band.tick(1.0 / 60, "downtown", 0)
+	var street = band.parts[band.active]
+	var position: int = street.step
+	for i in 15: band.tick(1.0 / 60, "downtown", 0)
+	_check("refreshing the same location continues its melody", street.step > position)
+	for i in 39: band.tick(1.0 / 60, "grocery", 0)
+	var room = band.parts[band.active]
+	_check("entering Grocery crossfades both scores", street.volume > 0 and street.volume < 1 and room.volume > 0 and room.volume < 1)
+	for i in 60: band.tick(1.0 / 60, "grocery", 0.9)
+	_check("old part goes quiet while a fanfare lowers the new backing", street.volume == 0 and room.fade == 1 and room.volume < 0.4)
+	for name in ["bakery","farm","cafe","hilltop","kitchen"]:
+		for i in 8: band.tick(1.0 / 60, name, 0)
+	for i in 100: band.tick(1.0 / 60, "kitchen", 0)
+	_check("rapid travel settles at the final room using the same players", band.parts[band.active].id == "kitchen"
+		and band.parts[band.active].fade == 1 and band.voices.size() == band.VOICES and band.duck_gain == 1)
+	for i in 30: band.tick(1.0 / 60, music.SILENT, 0)
+	_check("entering piano practice fades every music voice out", band.voices.all(func(p): return not p.playing))
+	band.silence()
+	for voice in band.voices: voice.queue_free()
+
+
 func _check_jingles() -> void:
 	var valid := true
 	for key in Snd.JINGLES:
@@ -1884,6 +1947,7 @@ func _check_instrument_routing() -> void:
 
 
 func _flow_settings() -> void:
+	_check_music()
 	_check_instrument_routing()
 	var old_save_path = G.save_path
 	var old_device_path = G.device_settings_path
@@ -2002,6 +2066,7 @@ func _flow_kitchen() -> void:
 	main.open_kitchen()
 	await _wait(0.15)
 	var room = main.ui.modal.find_child("KitchenRoom", true, false)
+	_check("entering the worktop selects kitchen music", Snd.song_id == "kitchen")
 	_check("the player's home opens the free kitchen", room != null and main.scene == "home")
 	if room == null:
 		return
@@ -2081,6 +2146,7 @@ func _flow_bubble_bath() -> void:
 	await _click_at(panel.board.inside.get_global_transform_with_canvas()*Vector2(266,120))
 	await _wait(0.15)
 	var bath = main.ui.modal.find_child("BubbleBath",true,false)
+	_check("the bath keeps the bathroom theme", Snd.song_id == "bathroom")
 	_check("tapping the bathroom tub opens the face and hands wash",bath != null)
 	if bath == null:
 		main.ui.close()
@@ -2694,6 +2760,7 @@ func _flow_piano() -> void:
 	preview = main.ui.modal.find_child("SongPreview", true, false) as AudioStreamPlayer
 	await _click("Listen")
 	var easy_button = _find_btn(main.ui.modal, "Easy mode")
+	_check("the piano lesson leaves space for the keys", Snd.song_id == "piano")
 	_check("first piano lesson offers waiting mode", easy_button != null and easy_button.button_pressed)
 	await _click("Easy mode")
 	await _click("Play this song")

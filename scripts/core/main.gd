@@ -206,7 +206,6 @@ func go(s: String, fresh := true) -> void:
 	ui.set_actions("", [])
 	ui.show_tray(false)
 	ui.set_mode("menu" if s == "title" else s)
-	_update_music()
 	if s == "city":
 		city.refresh_all()
 		G.remember_character_place(G.save.active, "city")
@@ -218,6 +217,7 @@ func go(s: String, fresh := true) -> void:
 		_visit_place = "home"
 	elif s == "mall":
 		mall.enter(fresh)
+	_update_music()
 	G.changed.emit()
 
 
@@ -227,7 +227,8 @@ func _update_music() -> void:
 		for gate in G.gates:
 			if city.px >= gate.x:
 				district = gate.lvl
-	Snd.update_music(scene, district, mini.gid)
+	var address: String = home.place_id if scene == "home" else "home"
+	Snd.update_music(scene, district, mini.gid, ui._screen, address)
 
 
 ## Call after the character, pet, home or city level changes, wherever the player is.

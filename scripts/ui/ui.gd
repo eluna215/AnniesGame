@@ -1138,7 +1138,6 @@ func fade(cb: Callable) -> void:
 ## The street remains paused underneath. The location owns input, sound and
 ## transitions until it is replaced or the player walks back outside.
 func enter_location(key: String, room: Control, notice: Label) -> void:
-	var arriving := key != _screen
 	for child in modal.get_children():
 		# queue_free runs at frame end. Re-entering a room immediately should
 		# keep its stable node name for focus and interaction lookups.
@@ -1159,7 +1158,8 @@ func enter_location(key: String, room: Control, notice: Label) -> void:
 	_update_mall_hint()
 	modal.add_child(room)
 	room.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	Snd.location(room, key, arriving)
+	Snd.location(room, key)
+	main._update_music()
 
 
 func open(title: String, closable := true, scroll := Vector2.ZERO, key := "", header_action: Control = null) -> VBoxContainer:
@@ -1169,6 +1169,7 @@ func open(title: String, closable := true, scroll := Vector2.ZERO, key := "", he
 	if key != "" and key == _screen and is_instance_valid(_scroll):
 		keep = _scroll.scroll_vertical
 	_screen = key
+	main._update_music()
 	_scroll = null
 	for c in modal.get_children():
 		c.hide()
@@ -1257,6 +1258,7 @@ func close() -> void:
 	G.modal = false
 	_update_mall_hint()
 	_screen = ""
+	main._update_music()
 	if _hint != "":
 		var pending := _hint
 		_hint = ""

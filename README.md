@@ -18,6 +18,8 @@ Open the fridge or cupboard and turn the cookbook pages to see 13 recipes. Match
 
 Open **Grown-up settings** from the title screen or Help to choose relaxed play, adjust music and sound effects, reduce motion, or turn off online access for the device.
 
+Each district has its own daytime and nighttime theme. Walk into a shop, home room or activity to hear the music change. The backing fades out for Music Studio recording and piano practice. **Music** controls the backing, **Effects** controls jingles, and **Instruments** controls the keys you play.
+
 Explore the new home rooms, neighborhood shops, playground, garden, discovery book, and outings. Friends in a code-based room can build a fort, decorate a cake, hunt for objects, or visit a home or birthday party together.
 
 In **Grown-up settings → Save tools**, export or restore a backup, recover the previous progress, or choose between conflicting device and cloud copies.
@@ -227,6 +229,8 @@ Gameplay uses GDScript for Godot 4. There is one scene (`main.tscn`) and all the
 | `core/main.gd` | The root of the game. Owns the city, home, mall, mini-game runner and menus, and switches between them |
 | `core/game.gd` | Autoload `G`: the saved game, prices, item lists, the list of places and jobs |
 | `core/sound.gd` | Autoload `Snd` plays the songs, instruments and jingles and controls the mix |
+| `core/music.gd`, `core/area_themes.gd` | Location choices and scores. Each bar holds eight steps. In the short themes, dots are rests and numbers are scale degrees |
+| `core/score_player.gd` | Plays the arrangement, trades phrases between instruments and crossfades locations. Regenerate `assets/music/` with `python scripts/tools/render_instruments.py` and reimport in Godot. Add `--check` to verify the files |
 | **`scripts/draw/`** | **Drawing** |
 | `draw/art.gd` | All the drawings (people, pets, furniture, buildings) and the small drawing helpers |
 | `draw/actor.gd` | A character, pet or car standing in the world |

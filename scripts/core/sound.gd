@@ -2,6 +2,7 @@ extends Node
 ## Synthesizes short notes and effects and plays the songs in music.gd.
 
 const Music = preload("res://scripts/core/music.gd")
+const ScorePlayer = preload("res://scripts/core/score_player.gd")
 const RATE := 22050
 const PIANO_NOTE_SECONDS := 0.36
 const PIANO_VOLUME := 0.42
@@ -26,17 +27,12 @@ var _featured_name := ""
 var players := []
 var idx := 0
 var cache := {}
-var step := 0
-var acc := 0.0
+var band := ScorePlayer.new()
 var song_id := "title"
-var song: Dictionary = Music.SONGS["title"]
 var _stopping := false
 var _use_stream_playback := false
 var _piano_preview: AudioStreamPlayer
-var _district := 1
-var _phrase := 0
 var _duck := 0.0
-var _fade := 1.0
 var _last_step := 0
 
 
@@ -58,6 +54,7 @@ func _ready() -> void:
 		var p := _audio_player()
 		add_child(p)
 		players.append(p)
+	band.setup(self, _audio_player)
 	G.changed.connect(_stop_muted)
 
 
@@ -75,7 +72,8 @@ func _on() -> bool:
 func stop_for_exit() -> void:
 	_stopping = true
 	set_process(false)
-	var active := players.filter(func(player): return player.playing)
+	var all_players := players + band.voices
+	var active := all_players.filter(func(player): return player.playing)
 	if is_instance_valid(_piano_preview) and _piano_preview.playing:
 		active.append(_piano_preview)
 	if not active.is_empty():
@@ -92,8 +90,9 @@ func stop_for_exit() -> void:
 		var deadline := Time.get_ticks_msec() + 120
 		while Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
-	for player in players:
+	for player in all_players:
 		player.stream = null
+	band.samples.clear()
 	_featured = null
 	_last_hit.clear()
 	cache.clear()
@@ -130,12 +129,12 @@ func _make(freq: float, dur: float, kind: String, vol: float) -> AudioStreamWAV:
 
 func tone(freq: float, dur := 0.2, kind := "sine", vol := 0.3) -> void:
 	if _on() and G.audio_enabled("effects"):
-		_play(freq, dur, kind, vol, false)
+		_play_stream(_tone_stream(freq, dur, kind, vol))
 
 
 func instrument_note(freq: float, dur: float, kind: String, vol: float) -> void:
 	if _on() and G.audio_enabled("instruments"):
-		_play_stream(_tone_stream(freq, dur, kind, vol), false, true)
+		_play_stream(_tone_stream(freq, dur, kind, vol), true)
 
 
 func piano_note(semitones: int) -> void:
@@ -162,9 +161,7 @@ func play_piano_preview(player: AudioStreamPlayer, melody: Array, beat: float) -
 			# Pad each note to the next beat, using the same timing as its falling cue.
 			data.resize(maxi(data.size(), roundi(elapsed * RATE) * 2))
 		player.stream = _wav(data)
-	for voice in players:
-		if voice.playing and voice.get_meta("music", false):
-			voice.stop()
+	band.silence()
 	_piano_preview = player
 	player.play()
 
@@ -224,7 +221,7 @@ func _play_jingle(key: String) -> void:
 				_streak_step = (_streak_step + 1) % STREAK.size()
 			else:
 				_streak_step = 0
-		_play_stream(clip, false, false, -5.0 if busy else 0.0, accent_pitch)
+		_play_stream(clip, false, -5.0 if busy else 0.0, accent_pitch)
 		return
 	if busy:
 		# A special finish (or a daily goal earned on that move) can land
@@ -239,7 +236,7 @@ func _play_jingle(key: String) -> void:
 		pitch = pow(2.0, 2.0 / 12.0)
 	_duck = clip.get_length() / pitch
 	_featured_name = key
-	_featured = _play_stream(clip, false, false, 0.0, pitch)
+	_featured = _play_stream(clip, false, 0.0, pitch)
 
 
 func _wav(data: PackedByteArray) -> AudioStreamWAV:
@@ -250,122 +247,52 @@ func _wav(data: PackedByteArray) -> AudioStreamWAV:
 	return stream
 
 
-## Short, quiet environmental calls. Lifetime follows the room, including
-## cancellation of delayed notes when the player leaves mid-phrase.
-func location(room: Control, key: String, arriving: bool) -> void:
+# Rooms have their own scores. Leave occasional ambient replies outdoors,
+# but a doorway no longer plays a separate scale over the crossfade.
+func location(room: Control, key: String) -> void:
 	var notes: Array
-	var interval := 0.0
+	var interval: float
 	match key:
-		"town_music", "piano_practice", "piano_song", "reading": return
-		"arcade": notes = [392, 784, 988, 1175]
-		"vending": notes = [523, 1046]
-		"books": notes = [330, 392]
-		"pet_care", "pet_dress_up": notes = [659, 784, 659]
-		"venue_school": notes = [659, 523, 659, 784]
-		"venue_library", "room_study": notes = [392, 494]
-		"venue_hospital", "venue_dentist": notes = [784, 784, 1046]
-		"venue_bank", "venue_post", "venue_jobs": notes = [880, 1046, 1319]
-		"venue_police", "venue_fire", "venue_track": notes = [294, 440, 349]
-		"venue_cafe", "venue_icecream": notes = [523, 587, 659, 784]
-		"town_grocery": notes = [784, 1046]
-		"town_bakery", "kitchen": notes = [659, 880, 1319]
-		"town_daycare", "home_toys": notes = [392, 523, 659, 523]
-		"town_salon": notes = [988, 1175, 1480]
 		"venue_park", "venue_farm", "venue_fern_trail", "town_garden", "town_greenhouse", "town_playground", "kite_meadow", "outing_camp", "room_yard":
 			notes = [1318, 1760, 1568]
 			interval = 13.0
-		"outing_train", "outing_garage": notes = [196, 294, 392]
 		"venue_beach", "pet_grooming", "outing_sea", "room_bathroom":
 			notes = [294, 494, 740]
 			interval = 11.0
 		"star_lookout", "outing_portal", "outing_space", "room_attic":
 			notes = [1046, 784, 1318, 1568]
 			interval = 16.0
-		_: notes = [523, 659 if key.hash() % 2 else 784]
-	var call_sound := func():
+		_: return
+	var timer := Timer.new()
+	room.add_child(timer)
+	timer.timeout.connect(func():
 		if not room.is_visible_in_tree() or not G.audio_enabled("effects"):
 			return
 		var phrase := room.create_tween()
 		for note in notes:
-			phrase.tween_callback(tone.bind(float(note), 0.16, "sine", 0.08))
-			phrase.tween_interval(0.105)
-	if arriving:
-		call_sound.call()
-	if interval > 0:
-		var timer := Timer.new()
-		room.add_child(timer)
-		timer.timeout.connect(call_sound)
-		timer.start(interval)
+			phrase.tween_callback(tone.bind(float(note), 0.16, "sine", 0.047))
+			phrase.tween_interval(0.105))
+	timer.start(interval)
 
 
-func update_music(scene: String, district: int, activity: String) -> void:
-	_district = district
-	var arcade = scene == "mini" and G.is_arcade(activity)
-	var next = Music.song_for(scene, district, activity, G.daylight() < 0.3, arcade)
-	if song_id == next:
-		return
-	_phrase = 0
-	_fade = 0.0
-	song_id = next
-	song = Music.SONGS[song_id]
-	step = 0
-	# Let the last note decay briefly before the next theme comes in.
-	acc = song.pulse - 0.12
+func update_music(scene: String, district: int, activity: String, room := "", address := "home") -> void:
+	var arcade := G.is_arcade(activity) if scene == "mini" else (room.begins_with("intro_") and G.is_arcade(room.trim_prefix("intro_")))
+	song_id = Music.song_for(scene, district, activity, G.is_night(), arcade, room, address)
 
 
 func _process(dt: float) -> void:
 	_duck = maxf(0, _duck - dt)
-	_fade = minf(1, _fade + dt * 1.8)
 	if not _on() or not G.audio_enabled("music") or (is_instance_valid(_piano_preview) and _piano_preview.playing):
 		return
-	var pulse: float = song.pulse
-	acc += dt
-	if acc < pulse:
-		return
-	acc = fmod(acc, pulse)
-	# After a stalled frame, continue the melody one step at a time.
-	var gain: float = song.get("gain", 0.10)
-	var lead: int = song.lead[step]
-	var voice: String = song.voice
-	if song_id == "town_night":
-		voice = ["sine", "bell", "sine", "tri", "bell"][clampi(_district - 1, 0, 4)]
-	# Vary the lead over a fixed harmonic pattern. Leave room for ambient replies.
-	if song_id in ["downtown", "uptown", "seaside", "greenwood", "hilltop", "town_night"]:
-		match _phrase:
-			1:
-				if step % 8 >= 5:
-					lead = 0
-				voice = "bell"
-			2:
-				lead = 0
-			3:
-				if lead > 0 and step % 4 == 0:
-					lead -= 12
-			4:
-				voice = "sine"
-				if step % 8 < 4:
-					lead = 0
-			5:
-				if step % 8 >= 4:
-					lead = 0
-		if step == 27 and _phrase == 2 and song_id in ["greenwood", "seaside", "hilltop"]:
-			tone(1318 if song_id == "greenwood" else 880, 0.18, "sine", 0.055)
-			_later(0.16, 1046 if song_id == "greenwood" else 1175, 0.23, "sine", 0.045)
-	if lead > 0:
-		_play(midi(lead), 0.48 if pulse >= 0.30 else 0.32, voice, gain, true)
-	if step % 4 == 0:
-		var bass: int = song.bass[step / 4]
-		if bass > 0:
-			_play(midi(bass), 0.60, "sine", gain, true)
-	step = (step + 1) % song.lead.size()
-	if step == 0:
-		_phrase = (_phrase + 1) % 6
+	band.tick(minf(dt, .18), song_id, _duck)
 
 
 func _stop_muted() -> void:
 	var music = G.audio_enabled("music")
 	var effects = G.audio_enabled("effects")
 	var instruments := G.audio_enabled("instruments")
+	if not music:
+		band.silence()
 	if not effects:
 		_duck = 0.0
 		_last_hit.clear()
@@ -376,7 +303,7 @@ func _stop_muted() -> void:
 		_piano_preview.finished.emit()
 	for player in players:
 		var enabled: bool = instruments if player.get_meta("instrument", false) else effects
-		if player.playing and not (music if player.get_meta("music", false) else enabled):
+		if player.playing and not enabled:
 			player.stop()
 
 
@@ -387,12 +314,8 @@ func _tone_stream(freq: float, dur: float, kind: String, vol: float) -> AudioStr
 	return cache[key]
 
 
-func _play(freq: float, dur: float, kind: String, vol: float, music: bool) -> void:
-	_play_stream(_tone_stream(freq, dur, kind, vol), music)
-
-
-func _play_stream(stream: AudioStreamWAV, music: bool, instrument := false, gain_db := 0.0, pitch := 1.0) -> AudioStreamPlayer:
-	# Keep a long phrase intact when music and rapid actions wrap the pool.
+func _play_stream(stream: AudioStreamWAV, instrument := false, gain_db := 0.0, pitch := 1.0) -> AudioStreamPlayer:
+	# Keep a long phrase intact when rapid actions wrap the pool.
 	if players[idx] == _featured and _featured.playing:
 		idx = (idx + 1) % players.size()
 	var p: AudioStreamPlayer = players[idx]
@@ -401,8 +324,7 @@ func _play_stream(stream: AudioStreamWAV, music: bool, instrument := false, gain
 	idx = (idx + 1) % players.size()
 	p.set_meta("instrument", instrument)
 	p.pitch_scale = pitch
-	p.volume_db = (-9.0 * (1.0 - _fade) - 11.0 * minf(_duck * 3, 1)) if music else gain_db
-	p.set_meta("music", music)
+	p.volume_db = gain_db
 	p.stream = stream
 	p.play()
 	return p

@@ -32,6 +32,7 @@ func _report_shot(args: Array) -> void:
 		result.washed = bath.clean.count(true)
 		result.rinsed = bath.rinse >= 1
 	result.room = main.ui._screen
+	result.theme = Snd.song_id
 	result.coins = G.save.coins
 	if main.scene == "mini" and main.mini.game != null:
 		result.points = main.mini.game.score

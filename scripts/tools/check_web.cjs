@@ -60,6 +60,12 @@ async function check() {
     page.on("console", msg => {
       if (/SCRIPT ERROR|ERROR:|FLOW FAIL|WebGL.*fail/i.test(msg.text())) errors.push(msg.text());
     });
+    const themes = {
+      menu_arcade: "arcade", game_mailsort: "post", game_chef: "cafe", p_chef: "cafe",
+      p_grocery: "grocery", town_grocery: "grocery", town_bakery: "bakery",
+      kitchen: "kitchen", cupboard: "kitchen", house_walk: "kitchen", bubble_bath: "bathroom",
+      p_farm: "farm", p_fish: "beach", game_bank: "bank", town_daycare: "daycare",
+    };
     for (const [width, height, scenes] of [
       [1180, 820, ["map", "menu_arcade", "game_mailsort", "game_chef", "p_cake", "p_goal", "p_grocery", "p_chef", "kitchen", "bubble_bath", "studio_marker", "gate", "town_bakery", "town_grocery", "house_walk", "town_daycare", "game_art_paint"]],
       [820, 1180, ["map", "menu_vending", "game_bank", "p_hunt", "p_farm", "p_fish", "cupboard", "night", "town_grocery", "home", "game_art_dots"]],
@@ -81,6 +87,7 @@ async function check() {
         ]);
         assert.equal(await page.locator("#timing").isVisible(), scene === "home");
         await capture(scene);
+        if (themes[scene]) await expectShot(page, "theme", themes[scene]);
         if (scene === "kitchen") {
           await page.touchscreen.tap(790, 363);
           await expectShot(page, "recipe", 1);
@@ -180,6 +187,7 @@ async function check() {
         if (scene === "house_walk") {
           await page.touchscreen.tap(1102, 511);
           await expectShot(page, "room", "room_bedroom");
+          await expectShot(page, "theme", "bedroom");
           await capture("upstairs");
         }
         if (scene === "map" && width === 1180) {

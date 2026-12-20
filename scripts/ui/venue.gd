@@ -33,6 +33,7 @@ var _walk := 0.0
 var _face := 1
 var _hand := 0.0
 var _flight := 0.0
+var _eating := 0.0
 var _toss: Dictionary
 var _from: Vector2
 var _hint := ""
@@ -121,7 +122,7 @@ func put(id: String, label: String, callback: Callable, display := "", extra := 
 	for signal_name in ["focus_entered", "focus_exited"]:
 		button.connect(signal_name, drawing.queue_redraw)
 	button.pressed.connect(func():
-		if is_visible_in_tree() and not button.disabled:
+		if is_visible_in_tree() and not button.disabled and _eating <= 0:
 			_select(item)
 			callback.call())
 	if objects.size() == 1:
@@ -135,15 +136,25 @@ func _fit() -> void:
 	_reset()
 	_zoom = minf(stage.size.x / WIDTH, stage.size.y / 399.0)
 	world.scale = Vector2.ONE * _zoom
-	world.size = Vector2(WIDTH, minf(stage.size.y / _zoom, 950))
+	# Keep the glass cabinet and pickup slot together at thumb height on tall screens.
+	world.size = Vector2(WIDTH, minf(stage.size.y / _zoom, 485 if theme_id == "vending" else 950))
 	world.position = (stage.size - world.size * _zoom) * 0.5
 	background.clip_contents = false
 	background.size = world.size
 	foreground.size = world.size
+	if theme_id == "vending":
+		for item in objects:
+			item.button.position = Vector2(242 + item.index*104, world.size.y*.91 - 282)
+			item.button.size = Vector2(97, 159)
+			item.button.get_child(0).queue_redraw()
+		background.queue_redraw()
+		foreground.queue_redraw()
+		queue_redraw()
+		return
 	var count := objects.size()
 	_cols = mini(count, 4)
 	if count == 5 or count == 6:
-		_cols = 5 if theme_id == "vending" and world.size.y < 700 else 3
+		_cols = 3
 	if count == 10:
 		_cols = 5
 	_shelves.clear()
@@ -189,19 +200,31 @@ func _token() -> Vector2:
 	return Vector2(105, world.size.y * 0.24)
 
 
+func _draw_pet(ci: CanvasItem, pos: Vector2) -> void:
+	Art.draw_pet(ci, pet, Art.xf(pos.x, pos.y, 1.17), {"asleep": pet.get("asleep", false)})
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
 func _actors(ci: CanvasItem) -> void:
 	var floor_y := world.size.y * 0.91
 	var scale_factor := clampf(world.size.y / 420.0, 0.99, 1.32)
 	if not pet.is_empty():
-		Art.draw_pet(ci, pet, Art.xf(187, floor_y + 14, 1.17), {"asleep": pet.get("asleep", false)})
+		_draw_pet(ci,Vector2(187, floor_y+14))
 		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	var reach := 0.82 if _drag or _hand > 0 else 0.0
 	if _drag and _held >= 0:
 		var aim := Vector2(_x, floor_y - 93)
 		if theme_id in ["pet_care", "pet_dress_up"]: aim = Vector2(187, floor_y - 38)
 		ci.draw_arc(aim, 86 if pet.is_empty() else 63, 0, TAU, 48, Color("#ffdb73") if _recipient(_point) else Color(1, 1, 1, 0.75), 6, true)
+	var diner := person
+	var chew := 0.0
+	if _eating > 0:
+		diner = person.duplicate()
+		chew = 0 if G.reduced_motion() else sin(PI*clampf((1.0-_eating)*2.0,0,2))
+		diner.mouth = "grin" if _eating < .29 else ("tiny" if chew < 0 else "open")
+		reach = lerpf(.9,1.73,smoothstep(.98,.73,_eating)) * smoothstep(0,.26,_eating)
 	if not person.is_empty():
-		Art.draw_char(ci, person, Art.xf(_x, floor_y, scale_factor, _face),
+		Art.draw_char(ci, diner, Art.xf(_x, floor_y + chew*3, scale_factor, _face),
 			{"walk": _walk if _x != _goal and not G.reduced_motion() else 0.0, "reach": reach, "push": true})
 		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if _token_enabled and _held != TOKEN:
@@ -215,10 +238,39 @@ func _actors(ci: CanvasItem) -> void:
 			for i in 5:
 				var p := _point + Vector2.from_angle(PI * i / 4.0 + PI) * 57
 				Art.star(ci, p.x, p.y, 6, Color("#ffde61"))
+	elif _eating > 0 and not G.reduced_motion():
+		var mouth := Vector2(_x + _face*9*scale_factor, floor_y - 93*scale_factor)
+		var grip := mouth + Vector2(_face*49, 16)*scale_factor
+		var k := smoothstep(1.54, .96, _eating)
+		var pos := _from.lerp(grip,k) - Vector2(0,44*sin(PI*k))
+		if theme_id == "vending":
+			var slot := Vector2(498,floor_y-52)
+			if k < .46:
+				pos = _from.lerp(slot, pow(k/.46,2))
+			else:
+				pos = slot.lerp(grip,(k-.46)/.54)-Vector2(0,45*sin(PI*(k-.46)/.54))
+		if _eating < .96:
+			pos = grip.lerp(mouth, smoothstep(.96,.78,_eating) * (.88+.12*chew))
+		var radius := 32*scale_factor*smoothstep(.27,.81,_eating)
+		if radius > 4: Props._symbol(ci,_toss,pos,radius)
+		if _eating < .78:
+			for j in 5:
+				var a := 1.0-_eating/.78
+				var p := mouth + Vector2((j-2)*19*a, 76*a*a - sin(j*2.2)*18*a)
+				Art.circ(ci,p.x,p.y,4*(1-a),Color("#e2a043"))
 	elif _flight > 0.0:
 		var end := Vector2(_x + 27, floor_y - 114 * scale_factor)
 		var at := _from.lerp(end, 1.0 - _flight) - Vector2(0, sin(PI * _flight) * 74)
 		Props.carried(ci, _toss, at)
+
+
+func eat() -> void:
+	_flight = 0
+	_eating = .45 if G.reduced_motion() else 1.54
+	if theme_id == "vending": Snd.sfx("vend")
+	if G.reduced_motion(): Snd.sfx("bite")
+	_goal = _x
+	foreground.queue_redraw()
 
 
 func cancel_toss() -> void:
@@ -240,6 +292,13 @@ func _select(item: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
+		return
+	if _eating > 0:
+		var before := _eating
+		_eating = maxf(0,_eating-delta)
+		if before > .78 and _eating <= .78: Snd.sfx("bite")
+		foreground.queue_redraw()
+		if _eating == 0 and theme_id == "cafe": ui.close()
 		return
 	if _x == _goal and _hand <= 0 and _flight <= 0:
 		return
@@ -267,7 +326,7 @@ func _recipient(at: Vector2) -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or event.device == InputEvent.DEVICE_ID_EMULATION:
+	if not is_visible_in_tree() or _eating > 0 or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	var finger := MOUSE
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:

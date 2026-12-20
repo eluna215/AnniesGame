@@ -788,7 +788,7 @@ func _chirp_bird() -> void:
 	if G.has_town_sticker("shell_song"):
 		Snd.sfx("shell_song")
 	else:
-		Snd.tone(1480, 0.12, "sine", 0.115)
+		Snd.sfx("warble")
 	if main.ui.reduced_motion():
 		return
 	if _bird_tween != null:

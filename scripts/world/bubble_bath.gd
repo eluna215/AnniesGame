@@ -69,7 +69,7 @@ func _gui_input(e: InputEvent) -> void:
 		if was.distance_to(SHOWER) < 70:
 			if not false in clean and rinse < 0:
 				rinse = 0
-				Snd.sfx("good")
+				Snd.sfx("splash")
 				scene.label.text = "All clean! Tap the duck to play again."
 			else: Snd.sfx("pop")
 		elif was.distance_to(Vector2(120,220))<62:

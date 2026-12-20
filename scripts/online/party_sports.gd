@@ -14,6 +14,7 @@ static func make(id: String):
 	match id:
 		"p_bowl":
 			return PBowl.new()
+		"p_pool": return PPool.new()
 		"p_hockey":
 			return PHockey.new()
 		"p_goal":
@@ -553,6 +554,10 @@ class PGoal extends PartyGames.PGame:
 		Art.draw_char(ci,Party.char_of(players[1-kick]),Art.xf(keeper_x,306-49*dive,0.69,-1 if s.g == 0 else 1),
 			{"reach":dive,"jump":dive,"walk":dive*3.0})
 		var bp := Vector2(cx(),420).lerp(Vector2(zone_x(s.k),222),k)-Vector2(0,47*dive)
+		if reveal and s.k == s.g and k >= .94:
+			var grab := clampf((anim-.66)/.48,0,1)
+			bp.y += 23*smoothstep(0,1,grab)
+			Sports.Tools.gloves(ci,bp,grab)
 		var radius := lerpf(22,14,k)
 		Art.circ(ci,bp.x,bp.y,radius,Color.WHITE)
 		Art.circ(ci,bp.x,bp.y,radius*0.36,Art.DARK)
@@ -719,3 +724,82 @@ class PKart extends NGame:
 		var seat := center-Vector2.from_angle(angle)*6
 		Art.draw_char(ci,Party.char_of(players[i]),Art.xf(seat.x,seat.y+3,0.18,1 if cos(angle)>=0 else -1),
 			{"seated":true,"shadow":false})
+
+
+# Only the host advances the table. Aim coordinates are table-relative across devices.
+class PPool extends PartyGames.PGame:
+	var table := Sports.Pool.new()
+	var send_in := 0.0
+
+	func _init() -> void:
+		super()
+		title = "Billiards"
+		table.init()
+		table.two_players()
+
+	func setup() -> void:
+		_snapshot()
+
+	func _snapshot() -> void:
+		var balls := []
+		for b in table.balls:
+			balls.append([roundi(b.p.x),roundi(b.p.y),int(b.inp)])
+		s = {"balls":balls,"turn":table.turn,"win":-1 if table.in_shot else table.winner,
+			"busy":int(table.in_shot),"shots":table.shots}
+
+	func valid(st: Dictionary) -> bool:
+		if not ints([st.get("turn"),st.get("busy")],2,0,1) or not ints([st.get("win")],1,-1,1): return false
+		if not ints([st.get("shots")],1,0,100000) or not st.get("balls") is Array or st.balls.size()!=16: return false
+		for b in st.balls:
+			if not ints(b,3,-16,660) or b[1]>350 or b[2] not in [0,1]: return false
+		return true
+
+	func changed() -> void:
+		if table.shots != s.shots: Snd.sfx("pop")
+		table.shots = s.shots
+		table.turn = s.turn
+		for i in table.balls.size():
+			var b: Array = s.balls[i]
+			table.balls[i].p = Vector2(b[0],b[1])
+			table.balls[i].inp = b[2]==1
+		if s.win >= 0: result_for(s.win)
+
+	func update(dt: float) -> void:
+		tick(dt)
+		table.vw = vw
+		if not host or not table.in_shot or end_t >= 0: return
+		table.update(dt)
+		send_in -= dt
+		if send_in <= 0 or not table.in_shot:
+			send_in = .05
+			_snapshot()
+			push()
+			if s.win >= 0: result_for(s.win)
+
+	func on_input(from: int, a: Dictionary) -> void:
+		if not host or idx(from)!=table.turn or table.in_shot or end_t>=0: return
+		if a.get("shot") != table.shots or not ints(a.get("aim"),2,-2000,2000): return
+		table.shoot(Vector2(a.aim[0],a.aim[1]))
+		_snapshot()
+		push()
+
+	func down(x: float,y: float) -> void:
+		if not my_turn() or s.busy or y < 80: return
+		var aim := Vector2(x,y)-table.org()
+		act({"shot":s.shots,"aim":[roundi(aim.x),roundi(aim.y)]})
+
+	func drop(_start: Vector2, at: Vector2) -> void:
+		down(at.x,at.y)
+
+	func guide(ci: CanvasItem, _start: Vector2, at: Vector2) -> void:
+		if not my_turn() or s.busy: return
+		var start: Vector2 = table.org()+table.cue().p
+		ci.draw_dashed_line(start,at,Color.WHITE,3,10,true)
+
+	func draw(ci: CanvasItem) -> void:
+		if s.is_empty(): return
+		table.vw = vw
+		table.draw(ci)
+		var label := "You are P%d   ·   %s" % [idx(me)+1, "Your turn" if my_turn() else "Watch your friend"]
+		Art.txt(ci,label,cx(),524,17,Color.WHITE)
+		end_banner(ci)

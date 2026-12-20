@@ -162,6 +162,10 @@ func _party_bot(g) -> void:
 			if g.s.ph == "pick" and g.s.picked[i] == 0:
 				var b: Dictionary = g._btn((g.s.round+i)%3)
 				_party_gesture(Vector2(b.x+50,b.y+40),Vector2(g.cx(),225))
+		"p_pool":
+			if g.my_turn() and not g.s.busy:
+				var origin: Vector2 = g.table.org()
+				_party_gesture(origin+Vector2(520,210), origin+Vector2(600,290))
 		"p_goal":
 			if g.s.ph == "pick" and g.s.picked[i] == 0:
 				var z: int = (g.s.round/2+i*g.s.round)%3
@@ -259,6 +263,15 @@ func _party_test(is_host: bool, arg: String) -> void:
 	var home_before: Dictionary = G.save.home.duplicate(true)
 	waited = 0.0
 	_party_idle = arg.contains("idle")
+	if is_host and g == "p_pool":
+		# A one-shot finish. Only the eight and the cue are left.
+		for ball in game.table.balls:
+			ball.inp = ball.c not in [-1,7]
+			if ball.c == 7: ball.p = Vector2(600,290)
+		game.table.cue().p = Vector2(520,210)
+		game.table.turn = 1
+		game._snapshot()
+		game.push()
 	if is_host and g == "p_hockey":
 		game.s.t = 40.0   # a short match is enough for the test
 	if is_host and arg.contains("swap") and g == "p_hide":
@@ -315,6 +328,8 @@ func _party_test(is_host: bool, arg: String) -> void:
 			_check("%s: hiding furniture gave itself away by shaking (%d shakes)" % [who, game.shakes_seen], game.shakes_seen >= 1)
 		"p_bowl":
 			_check("%s: everyone bowled 3 turns and pins fell (scores %s)" % [who, str(game.s.sc)], game.s.win != -1 and game.s.frame == 4 and game.s.sc.max() > 0)
+		"p_pool":
+			_check("%s: the guest pocketed the eight to win" % who, game.s.win == 1 and game.s.shots == 1)
 		"p_hockey":
 			_check("%s: goals were scored (%s), and both copies agree where the pads are" % [who, str(game.s.sc)], game.s.win != -1 and game.s.sc[0] + game.s.sc[1] >= 1
 				and game.rink.pads[0].distance_to(Vector2(game.s.pads[0][0], game.s.pads[0][1])) < 60.0 and game.rink.pads[1].distance_to(Vector2(game.s.pads[1][0], game.s.pads[1][1])) < 60.0)

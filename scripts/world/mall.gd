@@ -6,15 +6,16 @@ const Canvas = preload("res://scripts/draw/canvas.gd")
 const Actor = preload("res://scripts/draw/actor.gd")
 
 const FY := 430.0     # floor line
-const W := 2360.0     # how long the mall is
+const W := 2410.0     # how long the mall is
 
 const SPOTS := [
 	{"id": "exit", "x": 100.0, "w": 130.0, "label": "🚪 Town"},
 	{"id": "clothes", "x": 440.0, "w": 300.0, "label": "👕 Clothes Shop", "color": "#ff9ecb"},
 	{"id": "furn", "x": 810.0, "w": 300.0, "label": "🛋️ Home Store", "color": "#9be3b0"},
-	{"id": "pets", "x": 1180.0, "w": 300.0, "label": "🐾 Pet Shop", "color": "#c9a6ff"},
+	{"id": "pets", "x": 1180.0, "w": 300.0, "label": "🐾 Pet Adoption", "color": "#c9a6ff"},
 	{"id": "vend", "x": 1510.0, "w": 230.0, "label": "🥤 Vending Machines"},
 	{"id": "arcade", "x": 1950.0, "w": 460.0, "label": "🕹️ Arcade"},
+	{"id": "exit", "x": 2310.0, "w": 160.0, "label": "🚪 Town"},
 ]
 const MANNEQUIN := {"skin": "#f6c8a0", "hair": "bob", "hairColor": "#5a3a1e", "eyes": "happy", "mouth": "smile",
 	"top": "hoodie", "topColor": "#9b5de5", "bottom": "skirt", "bottomColor": "#ffd93d", "shoes": "#ff6b6b",
@@ -164,6 +165,10 @@ func _process(dt: float) -> void:
 		var step = 270.0 * (0.6 if G.is_worn_out() else 1.0) * dt
 		var destination = target if target != null else px + dir * step
 		px = clampf(move_toward(px, destination, step), 70.0, W - 60.0)
+		if previous_x < W - 60.0 and px == W - 60.0:
+			target = null
+			goto = null
+			main.leave_mall()
 		face = dir
 		walk = walk + absf(px - previous_x) / 27.0 if px != previous_x else 0.0
 	else:
@@ -262,15 +267,18 @@ func _draw_room(ci: CanvasItem) -> void:
 		Art.polyf(ci, [130 + i * 300.0, 86, 200 + i * 300.0, 86, 250 + i * 300.0, 190, 80 + i * 300.0, 190], Color(1, 1, 0.8, 0.12))
 
 	# the door back to town
-	Art.dome(ci, 100, FY - 150, 50, Color("#8d6748"))
-	Art.rr(ci, 50, FY - 152, 100, 152, 4, Color("#8d6748"))
-	Art.dome(ci, 100, FY - 138, 38, Color("#bfe9ff"))
-	Art.rr(ci, 62, FY - 140, 76, 140, 4, Color("#bfe9ff"))
-	ci.draw_rect(Rect2(97, FY - 174, 6, 165), Color("#8d6748"))
-	ci.draw_rect(Rect2(62, FY - 130, 76, 6), Color("#8d6748"))
-	Art.rr(ci, 68, FY - 76, 64, 7, 3, Color("#667887"))
-	ci.draw_rect(Rect2(62, FY - 16, 76, 16), Color("#8d6748"))
-	Art.sign_board(ci, 100, FY - 226, "🚪 Town", 15)
+	for door in [SPOTS[0], SPOTS[-1]]:
+		ci.draw_set_transform(Vector2(door.x - 100, 0))
+		Art.dome(ci, 100, FY - 150, 50, Color("#8d6748"))
+		Art.rr(ci, 50, FY - 152, 100, 152, 4, Color("#8d6748"))
+		Art.dome(ci, 100, FY - 138, 38, Color("#bfe9ff"))
+		Art.rr(ci, 62, FY - 140, 76, 140, 4, Color("#bfe9ff"))
+		ci.draw_rect(Rect2(97, FY - 174, 6, 165), Color("#8d6748"))
+		ci.draw_rect(Rect2(62, FY - 130, 76, 6), Color("#8d6748"))
+		Art.rr(ci, 68, FY - 76, 64, 7, 3, Color("#667887"))
+		ci.draw_rect(Rect2(62, FY - 16, 76, 16), Color("#8d6748"))
+		Art.sign_board(ci, 100, FY - 226, "🚪 Town", 15)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 	for s in SPOTS:
 		match s.id:

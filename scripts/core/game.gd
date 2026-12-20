@@ -182,7 +182,7 @@ const JOB_OF := {"mailsort": "mail", "shelf": "pairs", "coinsort": "bank", "heal
 const LEVELED := ["teacher", "rhythm"]
 ## The arcade's games, and the play-together game (party.gd) that goes with some of them.
 const ARCADE := [["🎈 Balloon Pop", "balloons", ""], ["🔨 Whack the Mole", "mole", ""], ["🎳 Bowling", "bowl", "p_bowl"],
-	["🎱 Billiards", "pool", ""], ["🏀 Basketball", "hoops", ""], ["⚽ Soccer Kicks", "goal", "p_goal"],
+	["🎱 Billiards", "pool", "p_pool"], ["🏀 Basketball", "hoops", ""], ["⚽ Soccer Kicks", "goal", "p_goal"],
 	["🏒 Air Hockey", "hockey", "p_hockey"], ["🏎️ Mini Racers", "kart", "p_kart"]]
 ## Extra park games for players who have a pet.
 const PET_GAMES := [["🦴 Treat catch", "treats"], ["🐾 Pet hide and seek", "pethide"]]
@@ -192,7 +192,8 @@ func is_arcade(gid: String) -> bool:
 	return ARCADE.any(func(a): return a[1] == gid)
 const LEVEL_NAMES := ["🌱 Easy", "🌟 Medium", "🚀 Hard"]
 
-# Every job, listed at the Job Center: [button label, mini game id, city level needed]
+# The Job Center offers starter jobs. Career Hall keeps all district jobs as they unlock.
+# [button label, mini game id, city level needed]
 const JOBS := [
 	["🍎 Teacher", "teacher", 1], ["📬 Mail carrier", "mail", 1], ["🍔 Chef", "chef", 1], ["📚 Librarian", "pairs", 1],
 	["🏦 Bank teller", "bank", 1], ["🏗️ Architect", "architect", 1],
@@ -341,6 +342,7 @@ var places := [
 	{"id": "daycare", "name": "Daycare", "icon": "🧸", "w": 290, "h": 208, "color": "#f5d593", "roof": "tri", "lvl": 1},
 	{"id": "cottage", "name": "Cottage", "icon": "🏡", "w": 270, "h": 200, "color": "#ffe08a", "roof": "tri", "lvl": 1, "property": "cottage"},
 	{"id": "mansion", "name": "Mansion", "icon": "🏡", "w": 370, "h": 260, "color": "#f3d9ff", "roof": "tri", "lvl": 1, "property": "mansion"},
+	{"id": "careers", "name": "Career Hall", "icon": "💼", "w": 320, "h": 248, "color": "#84c9bf", "roof": "tri", "lvl": 1},
 	{"id": "hospital", "name": "Hospital", "icon": "🏥", "w": 340, "h": 260, "color": "#f4f7fb", "roof": "flat", "lvl": 2},
 	{"id": "dentist", "name": "Dentist", "icon": "🦷", "w": 250, "h": 200, "color": "#a8ecf0", "roof": "tri", "lvl": 2},
 	{"id": "house3", "name": "Juno's House", "icon": "🏡", "w": 250, "h": 200, "color": "#d6c2ff", "roof": "tri", "lvl": 2, "house": "juno"},

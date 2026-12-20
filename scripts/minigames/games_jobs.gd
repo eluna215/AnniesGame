@@ -14,7 +14,8 @@ static func make(id: String):
 			return Rhythm.new()
 		"shelf":
 			return Shelf.new()
-		"mailsort", "healthy", "coinsort":
+		"coinsort": return CoinCatch.new()
+		"mailsort", "healthy":
 			return Sort.new(id)
 		"clue", "cavity", "chick":
 			return OddOne.new(id)
@@ -475,15 +476,64 @@ class Shelf extends Games.Game:
 			thing(ci, choices[i], r.x + r.w * 0.5, r.y + r.h * 0.5, 70.0)
 
 
-# ------------------------------------------------ sorting: tap the right bin
-# Used by the mail carrier (letters), the doctor (food) and the bank teller (coins).
+class CoinCatch extends Games.Game:
+	const VALUES := [1,2,5,10]
+	const COIN_COL := {1: "#d99a5b", 2: "#99b1cd", 5: "#ffd23f", 10: "#87d99e"}
+	var target := 0
+	var height := 0.0
+	var drops := []
+	var delay := 0.0
+
+	func _init() -> void:
+		title = "Coin Sorting"
+		how = "Slide the jar or tap a lane. Catch only the number shown on your jar! Watch for a new target each round. A wrong coin costs two seconds."
+		time = 45.0
+		pay = 3.0
+
+	func init() -> void:
+		var choices := VALUES.duplicate()
+		choices.erase(target)
+		target = choices.pick_random()
+		var lanes := [-308,-154,0,154,308]
+		lanes.shuffle()
+		drops = [{"x": lanes.pop_back(), "value": target, "gone": false}]
+		choices = VALUES.duplicate()
+		choices.erase(target)
+		for i in mini(4, 2+int(score/4.0)):
+			drops.append({"x":lanes.pop_back(),"value":choices.pick_random(),"gone":false})
+		delay = .42
+		height = 130
+
+	func update(dt: float) -> void:
+		if delay > 0: delay -= dt
+		else: height += dt * minf(229, 128+score*8)
+
+	func catch_at(x: float, rim: float, width: float) -> void:
+		if height < rim: return
+		for drop in drops:
+			if drop.gone: continue
+			drop.gone = true
+			if absf(x-drop.x) <= width:
+				if drop.value == target: good(cx()+x,rim-24,"coin")
+				else:
+					time = maxf(0,time-2)
+					bad(cx()+x,rim-24,"Wrong coin! -2s")
+		init()
+
+	func coin(ci: CanvasItem, v: int, x: float, y: float, r: float) -> void:
+		var c = Color(COIN_COL[v])
+		Art.circ(ci, x, y + r * 0.1, r, c.darkened(0.3))
+		Art.circ(ci, x, y, r, c)
+		Art.circ(ci, x, y, r * 0.78, c.lightened(0.25))
+		Art.txt(ci, str(v), x, y, int(r * 0.95), Color("#5a4420"))
+
 
 class Sort extends Games.Game:
 	const MAIL_COLS := ["#ff6b6b", "#4d96ff", "#ffd93d", "#6bcb77"]
 	const GOOD_FOOD := ["🍎", "🥕", "🥦", "🍌", "🍇", "🥛", "🍓", "🥬", "🍊", "🥚", "🐟", "🍅"]
 	const TREATS := ["🍩", "🍭", "🍬", "🍫", "🍰", "🧁", "🍪", "🍦"]
-	const COINS := [1, 2, 5, 10]
-	const COIN_COL := {1: "#d99a5b", 2: "#c9d3e0", 5: "#ffd23f", 10: "#ffb400"}
+	const FRUIT := ["🍎","🍌","🍇","🍓","🍊"]
+	const VEG := ["🥕","🥦","🥬","🥒"]
 	var kind := "mailsort"
 	var item := {}         # {bin, pic}
 	var lock := 0.0
@@ -497,35 +547,31 @@ class Sort extends Games.Game:
 		match k:
 			"mailsort":
 				title = "Sort the Mail"
-				how = "Match the stamp by shape or color. Drag the letter to a mailbox or tap the box.\nA wrong mailbox costs a little time."
+				how = "Match the stamp shape. Later the colors get mixed up! Drag the letter to a mailbox or tap the box.\nA wrong mailbox costs a little time."
 				hat = "mail"
 			"healthy":
 				title = "Healthy or Treat?"
-				how = "Help the patients eat well! Is the food good for you every day, or just a treat?\nDrag the snack to the right basket or tap the basket."
+				how = "Help the patients eat well! Is the food good for you every day, or just a treat?\nDrag or tap. After four, sort fruit, vegetables and treats separately."
 				hat = "doctor"
-			"coinsort":
-				title = "Coin Sorting"
-				how = "The coins are all mixed up. Drag the coin to the matching jar or tap the jar.\nA wrong jar costs a little time."
 
 	func init() -> void:
 		next()
 
 	func bins() -> int:
-		match kind:
-			"healthy":
-				return 2
-			"coinsort":
-				return 4
-		return 3 if score < 6 else 4
+		return item.get("count", 3)
 
 	func next() -> void:
+		var count := (2 if score < 4 else 3) if kind == "healthy" else (3 if score < 4 else 4)
 		var last = item.get("bin", -1)
-		var b = randi() % bins()
-		if b == last and randf() < 0.6:
-			b = (b + 1) % bins()
-		item = {"bin": b, "pic": ""}
+		var b := randi_range(0, count-1)
+		if b == last and randf() < .6: b = (b+1)%count
+		item = {"bin":b, "count":count, "pic":"", "stamp":b}
 		if kind == "healthy":
-			item.pic = (GOOD_FOOD if b == 0 else TREATS).pick_random()
+			var groups := [GOOD_FOOD,TREATS] if count == 2 else [FRUIT,VEG,TREATS]
+			item.pic = groups[b].pick_random()
+		elif score >= 4:
+			# The ink colour is a distraction. The stamp's shape is always definitive.
+			item.stamp = (b + randi_range(1,3))%4
 		wrong = -1
 
 	func bin_rect(i: int) -> Dictionary:
@@ -555,13 +601,6 @@ class Sort extends Games.Game:
 					bad(x, y - 60, "-3 seconds!")
 				return
 
-	func coin(ci: CanvasItem, v: int, x: float, y: float, r: float) -> void:
-		var c = Color(COIN_COL[v])
-		Art.circ(ci, x, y + r * 0.1, r, c.darkened(0.3))
-		Art.circ(ci, x, y, r, c)
-		Art.circ(ci, x, y, r * 0.78, c.lightened(0.25))
-		Art.txt(ci, str(v), x, y, int(r * 0.95), Color("#5a4420"))
-
 	func postmark(ci: CanvasItem, i: int, x: float, y: float, r: float) -> void:
 		var ink := Color("#364065")
 		match i:
@@ -585,15 +624,13 @@ class Sort extends Games.Game:
 					Art.rr(ci, mx - 25, r.y + 58, 50, 34, 10, Color("#fff7dd"))
 					postmark(ci, i, mx, r.y + 75, 13)
 				"healthy":
-					var col = Color("#8fe39a") if i == 0 else Color("#ffb3d1")
-					Art.rr(ci, mx - r.w * 0.5, r.y + 5, r.w, r.h - 10, 26, col.darkened(0.2))
-					Art.rr(ci, mx - r.w * 0.5, r.y, r.w, r.h - 10, 26, col)
-					Art.txt(ci, "🥦" if i == 0 else "🍭", mx, r.y + 52, 50, Color.WHITE)
-					Art.txt(ci, "Good for you" if i == 0 else "Just a treat", mx, r.y + 112, 17, Color("#444455"))
-				"coinsort":
-					Art.rr(ci, mx - r.w * 0.5 + 10, r.y + 26, r.w - 20, r.h - 30, 22, Color(1, 1, 1, 0.75))
-					Art.rr(ci, mx - r.w * 0.5 + 22, r.y + 10, r.w - 44, 22, 8, Color("#b07a4a"))
-					coin(ci, COINS[i], mx, r.y + 92, 30)
+					var tags := ["Good for you","Just a treat"] if bins()==2 else ["Fruit","Vegetables","Treats"]
+					var pictures := ["🥦","🍭"] if bins()==2 else ["🍌","🥕","🍭"]
+					var col := Color("#ffb3d1") if i == bins()-1 else Color("#8fe39a" if i == 0 else "#ffda86")
+					Art.rr(ci, mx-r.w*.5, r.y+5, r.w, r.h-10, 26, col.darkened(.2))
+					Art.rr(ci, mx-r.w*.5, r.y, r.w, r.h-10, 26, col)
+					Art.txt(ci,pictures[i],mx,r.y+52,50,Color.WHITE)
+					Art.txt(ci,tags[i],mx,r.y+112,17,Color("#444455"))
 
 
 # -------------------------------------------- spot the one that is different

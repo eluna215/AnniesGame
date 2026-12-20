@@ -228,7 +228,10 @@ func _update_music() -> void:
 			if city.px >= gate.x:
 				district = gate.lvl
 	var address: String = home.place_id if scene == "home" else "home"
-	Snd.update_music(scene, district, mini.gid, ui._screen, address)
+	var outside := ""
+	if scene == "city" and ui._screen == "" and city.near != null and city.near.get("id","") in ["park","beach"]:
+		outside = city.near.id
+	Snd.update_music(scene, district, mini.gid, ui._screen, address, outside)
 
 
 ## Call after the character, pet, home or city level changes, wherever the player is.
@@ -355,17 +358,17 @@ func leave_mall() -> void:
 		city.pet_x = city.px - 70.0)
 
 
-func eat_meal() -> void:
+func eat_meal() -> bool:
 	if G.need("food") > 95.0:
 		G.say("You're too full to eat right now!")
-		return
-	if G.spend(G.MEAL_COST):
-		G.need_add("food", 100.0)
-		G.need_add("fun", 5.0)
-		G.event("eat")
-		G.save_game()
-		ui.close()
-		G.say("Yum! That was delicious. 😋")
+		return false
+	if not G.spend(G.MEAL_COST): return false
+	G.need_add("food", 100.0)
+	G.need_add("fun", 5.0)
+	G.event("eat")
+	G.save_game()
+	G.say("Yum! That was delicious. 😋")
+	return true
 
 
 func buy_snack(item: Array) -> bool:

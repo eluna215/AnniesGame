@@ -1280,25 +1280,30 @@ class Diner extends Game:
 	var tray := []           # what is on the counter: everything needed, plus a few extras
 	var served := []
 	var patience := 1.0
-	var pat_time := 13.0
+	var pat_time := 30.0
+	var ticket := 0
+	var carry := -1
+	var prepared := false
 	var state := "in"     # in | wait | happy | angry
 	var st := 0.0
 
 	func _init() -> void:
 		title = "Bloom Diner"
-		how = "Drag each ingredient in the order to the plate before your customer leaves. Or tap it to have your chef bring it over."
+		how = "Tap an ingredient and walk to the glowing station. Chop, cook or blend it, then tap Plate. You can also drag food to a station. Tap Serve once the dish is ready!"
 		hat = "chef"
 		pay = 6.0
-		time = 60.0
+		time = 90.0
 
 	func init() -> void:
 		new_customer()
 
 	func new_customer() -> void:
+		ticket += 1
+		carry = -1
+		prepared = false
 		cust = G.random_char()
-		# easy dishes first, bigger ones as the shift goes on
-		var most = 1 + min(2, score / 2)
-		var pick = DISHES.filter(func(d): return d.needs.size() <= most and d.name != dish.get("name", ""))
+		var size := 2 if score < 2 else (3 if score%3 != 1 else 1)
+		var pick = DISHES.filter(func(d): return d.needs.size() == size and d.name != dish.get("name", ""))
 		dish = pick.pick_random()
 		want = dish.needs.duplicate()
 		# the counter always has everything this dish needs, plus other things to fill it up
@@ -1310,7 +1315,7 @@ class Diner extends Game:
 		tray.shuffle()
 		served = []
 		patience = 1.0
-		pat_time = max(8.0, 14.0 - score * 0.5)
+		pat_time = 12.0 + want.size()*8.0
 		state = "in"
 		st = 0.0
 
@@ -1340,26 +1345,42 @@ class Diner extends Game:
 				if st > 1.3:
 					over = true
 
-	func down(x: float, y: float) -> void:
-		if state != "wait":
-			return
-		var B = buttons()
-		for i in TRAY:
-			if Art.hit(B[i], x, y):
-				var f = tray[i]
-				if served.has(f):
-					return
-				if want.has(f):
-					served.append(f)
-					Snd.sfx("pop")
-					if served.size() == want.size():
-						good(cx() - 230, 150, "recipe_ready")
-						state = "happy"
-						st = 0.0
-				else:
-					patience -= 0.2
-					bad(x, y - 40, "Not that one!")
-				return
+	func collect(i: int) -> bool:
+		if state != "wait" or carry >= 0 or i < 0 or i >= TRAY or tray[i] in served: return false
+		if tray[i] not in want:
+			patience -= .2
+			bad(cx(),330,"Check the order!")
+			return false
+		carry = i
+		prepared = false
+		return true
+
+	func ready() -> bool:
+		return served.size() == want.size()
+
+	func next_station() -> int:
+		if ready(): return 4
+		if carry < 0: return -1
+		if prepared: return 3
+		var food: String = tray[carry]
+		if dish.name in ["Milkshake","Smoothie","Banana shake","Sunrise juice","Orange juice","Potato mash"]: return 2
+		if food in ["egg","meat","potato","bread"] or dish.name in ["Soup","Stew","Pancakes"]: return 1
+		if food in ["milk","cheese"]: return 3
+		return 0
+
+	func work(index: int) -> void:
+		if state != "wait" or index < 0 or index != next_station(): return
+		if index < 3:
+			prepared = true
+		elif index == 3:
+			served.append(tray[carry])
+			carry = -1
+			prepared = false
+			if ready(): Snd.sfx("recipe_ready")
+		else:
+			good(cx()+290,176)
+			state = "happy"
+			st = 0.0
 
 
 # ------------------------------------------------- night life: dance party

@@ -33,6 +33,7 @@ func _report_shot(args: Array) -> void:
 		result.rinsed = bath.rinse >= 1
 	result.room = main.ui._screen
 	result.theme = Snd.song_id
+	result.ambience = Snd.environment
 	result.coins = G.save.coins
 	if main.scene == "mini" and main.mini.game != null:
 		result.points = main.mini.game.score
@@ -40,6 +41,12 @@ func _report_shot(args: Array) -> void:
 			result.placed = main.mini.game.s.placed.count(1)
 			result.walked = main.mini.game.feet[0].x > 300
 			if main.mini.gid == "p_farm": result.ripe = main.mini.game.ripe(0)
+		if main.mini.gid=="chef":
+			var game = main.mini.game
+			result.ingredient = game.tray.find(game.want[0])
+			result.station = game.next_station()
+			result.plated = game.served.size()
+			result.busy = main.mini.player.stage != ""
 		if main.mini.gid == "bank": result.paid = main.mini.game.total()
 		if main.mini.gid == "mailsort": result.box = main.mini.game.item.bin
 	result.school = G.modal and _find_btn(main.ui.modal, "Music Class") != null
@@ -345,9 +352,27 @@ func _shot(name: String) -> void:
 			main.start_city()
 			main.go("home")
 			main.ui.town_stickers()
-		"jobs":
+		"jobs", "careers", "park", "beach":
 			main.start_city()
-			main.ui.place_menu(G.place("jobs"))
+			main.ui.place_menu(G.place(name))
+		"pet_visit":
+			main.start_city()
+			preload("res://scripts/ui/adoption.gd").new().meet(main.ui,"dog")
+		"blueprint":
+			main.start_city()
+			main.start_game("architect")
+			main.mini.game.job_n=4
+			main.mini.game.new_job()
+		"two_pool":
+			main.start_city()
+			main.ui._local_pool()
+		"meal":
+			main.start_city()
+			main.ui.place_menu(G.place("cafe"))
+			G.save.needs.food=30.0
+			await _wait(.15)
+			await _click("Eat a meal")
+			wait=.39
 		"dance":
 			main.start_city()
 			G.save.clock = 23.0 * 60.0

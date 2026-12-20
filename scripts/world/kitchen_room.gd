@@ -134,7 +134,7 @@ func _tap(at: Vector2) -> void:
 				storage = "" if storage == door else door
 				selected = {}
 				message = "Choose food. Tap the top edge to close." if storage != "" else FIRST_HINT
-				Snd.sfx("tap")
+				Snd.sfx(door)
 	queue_redraw()
 
 
@@ -144,7 +144,7 @@ func _turn(dir: int) -> void:
 	flip = 0.0 if G.reduced_motion() else 1.0
 	var recipe: Dictionary = Props.RECIPES[page]
 	message = "Use the %s to make %s." % [recipe.at,Props.FOOD[recipe.makes]]
-	Snd.sfx("tap")
+	Snd.sfx("page")
 	queue_redraw()
 
 
@@ -164,7 +164,9 @@ func _process(dt: float) -> void:
 		if reaction_time == 0: reaction = ""
 		if not flight.is_empty():
 			flight.k += dt*3.8
-			if flight.k >= 1: flight = {}
+			if flight.k >= 1:
+				Snd.sfx(flight.cue)
+				flight = {}
 	if active: queue_redraw()
 
 
@@ -190,7 +192,15 @@ func _place(prop: Dictionary, target: String) -> void:
 			flight = {"from": pointer_pos if dragging else _token_center(prop.slot,prop.index,kitchen),
 				"to":dest, "id":prop.id, "k":0.0}
 		_commit(result.state)
-		Snd.sfx("recipe_ready" if result.has("made") else ("good" if reaction != "" else "pop"))
+		var cue := "pour" if prop.id in ["milk","batter"] else "plate"
+		if target == "counter" and cue == "plate": cue = "chop"
+		if target == "serve": cue = "bite"
+		if result.has("made"):
+			if target == "oven": cue = "sizzle"
+			if target == "blender": cue = "blend"
+			Snd.sfx("recipe_ready")
+		if flight.is_empty(): Snd.sfx(cue)
+		else: flight.cue = cue
 	queue_redraw()
 
 

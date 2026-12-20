@@ -14,7 +14,8 @@ static func wall(style: String) -> Color:
 	match style:
 		"arcade", "dance": return Color("#28244c")
 		"books", "library", "jobs": return Color("#f3d4ac")
-		"vending", "cafe": return Color("#ffded0")
+		"vending": return Color("#fae9c9")
+		"cafe": return Color("#ffded0")
 		"art_class", "music_class", "pet_dress_up": return Color("#e9dcf7")
 	if style in OUTSIDE:
 		return Color("#bce9f9")
@@ -24,11 +25,15 @@ static func wall(style: String) -> Color:
 static func ground(style: String) -> Color:
 	if style in ["arcade", "dance"]: return Color("#4b396e")
 	if style in OUTSIDE: return Color("#efd09a") if style == "beach" else Color("#98d688")
-	if style in ["vending", "cafe"]: return Color("#dfaaa2")
+	if style == "vending": return Color("#f0c896")
+	if style == "cafe": return Color("#dfaaa2")
 	return Color("#e2b78e")
 
 
 static func scenery(ci: CanvasItem, style: String, bounds: Vector2, shelves: Array[float], left: int, margin: float) -> void:
+	if style == "vending":
+		_machine(ci, bounds)
+		return
 	var wall_color := wall(style)
 	var floor_color := ground(style)
 	var floor_y := bounds.y * 0.77
@@ -72,13 +77,10 @@ static func scenery(ci: CanvasItem, style: String, bounds: Vector2, shelves: Arr
 			Art.line(ci, i * 85, floor_y, i * 122 - 191, bounds.y, Color("#8169aa"), 2)
 	if shelves.is_empty(): return
 	var upper := maxf(10, shelves[0] - (shelves[1] - shelves[0] if shelves.size() > 1 else 267))
-	if style in BOOKS or style in ["jobs", "vending"]:
-		var case_color := Color("#ba4847") if style == "vending" else WOOD
+	if style in BOOKS or style == "jobs":
+		var case_color := WOOD
 		Art.rr(ci, left - 13, upper - 11, bounds.x - left - 3, shelves.back() - upper + 39, 17, case_color)
 		Art.rr(ci, left - 2, upper, bounds.x - left - 25, shelves.back() - upper + 12, 8, case_color.darkened(0.25))
-		if style == "vending":
-			Art.rr(ci, left + 8, upper + 6, bounds.x - left - 46, shelves.back() - upper - 8, 14, Color("#8dc8c9"))
-			Art.rr(ci, left + 145, shelves.back() + 17, 392, 28, 10, INK)
 	for y in shelves:
 		var trim := Color("#75e6ec") if night else Color("#ffdc9e")
 		Art.rr(ci, left - 10, y - 5, bounds.x - left - 8, 14, 6, INK if night else WOOD)
@@ -208,6 +210,9 @@ static func carried(ci: CanvasItem, obj: Dictionary, pos: Vector2) -> void:
 
 
 static func _symbol(ci: CanvasItem, obj: Dictionary, center: Vector2, r: float) -> void:
+	if obj.details.get("care", false):
+		care_item(ci,obj.id,obj.details.icon,center,r)
+		return
 	var x := center.x
 	var y := center.y
 	var tint: Color = SWATCH[obj.index % SWATCH.size()]
@@ -316,6 +321,89 @@ static func _symbol(ci: CanvasItem, obj: Dictionary, center: Vector2, r: float) 
 			Art.txt(ci, obj.details.get("icon", "⭐"), x, y, maxi(20, int(r * 1.45)), INK)
 
 
+static func care_item(ci: CanvasItem, id: String, icon: String, p: Vector2, r: float) -> void:
+	var red := Color("#eb575f")
+	var mint := Color("#278e8c")
+	ci.draw_set_transform_matrix(Art.xf(p.x,p.y,r/50.0))
+	match id:
+		"Ball":
+			Art.circ(ci,0,0,40,red)
+			Art.circ(ci,-1,-4,37,Color("#ff8367"))
+			ci.draw_arc(Vector2(-35,-35),49,.03,1.54,32,MILK,7,true)
+			Art.ell(ci,-14,-21,10,5,MILK)
+		"Brush","Comb":
+			Art.rr(ci,-46,-14,92,15,7,mint)
+			for j in 6: Art.rr(ci,-43+j*9,-2,6,23,3,INK)
+			if id=="Brush": Art.rr(ci,-48,-25,60,25,9,mint)
+			Art.circ(ci,35,-6,4,MILK)
+		"Collar":
+			Art.ell(ci,0,2,48,23,red)
+			Art.ell(ci,0,-8,48,24,Color("#f9866c"))
+			Art.ell(ci,0,-9,36,15,Color("#ac4258"))
+			Art.circ(ci,0,23,16,GOLD)
+			Art.star(ci,0,23,11,WOOD)
+		"Wheel":
+			Art.rr(ci,-33,38,66,9,4,mint)
+			Art.rr(ci,-5,-8,10,49,4,mint)
+			for j in 8:
+				var spoke := Vector2.from_angle(j*TAU/8.0)*36
+				Art.line(ci,0,-7,spoke.x,spoke.y-7,Color("#f29c50"),5)
+			ci.draw_arc(Vector2(0,-7),37,0,TAU,44,red,8,true)
+			Art.circ(ci,0,-7,10,GOLD)
+		"Cushion","Blanket","Nest":
+			Art.ell(ci,0,8,50,30,WOOD if id=="Nest" else mint)
+			Art.ell(ci,0,-3,50,30,GOLD if id=="Nest" else SWATCH[1])
+			Art.ell(ci,0,-3,34,16,Color("#df9e58") if id=="Nest" else mint)
+			if id!="Nest": Art.star(ci,0,-3,15,GOLD)
+		"Tunnel":
+			Art.rr(ci,-46,-31,86,68,24,mint)
+			for j in 5: Art.ell(ci,-23+12*j,3,19,34,SWATCH[1] if j%2 else mint)
+			Art.ell(ci,-27,3,16,26,INK)
+		"Water":
+			Art.rr(ci,-43,4,86,35,15,red)
+			Art.ell(ci,0,5,43,14,MILK)
+			Art.ell(ci,0,5,35,9,SWATCH[4])
+			Art.circ(ci,2,-21,10,SWATCH[4])
+			Art.polyf(ci,[-7,-25,3,-41,11,-25],SWATCH[4])
+		_:
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+			Art.txt(ci,icon,p.x,p.y,maxi(20,int(r*1.45)),INK)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
 static func _seam(ci: CanvasItem, p: Vector2, r: float, side: int) -> void:
 	var start := 0.0 if side < 0 else PI
 	ci.draw_arc(p + Vector2(side * 1.36 * r, 0), r, start - 0.78, start + 0.78, 20, INK, 2, true)
+
+static func _machine(ci: CanvasItem, bounds: Vector2) -> void:
+	var y := bounds.y * .91 - 345
+	var red := Color("#db4954")
+	var glass := Color("#86d4df")
+	ci.draw_rect(Rect2(Vector2.ZERO, bounds), Color("#fae9c9"))
+	ci.draw_rect(Rect2(0, bounds.y*.77, bounds.x, bounds.y*.23), Color("#f0c896"))
+	Art.ell(ci,568,y+355,363,21,Color(0.35,0.19,0.17,.17))
+	for x in [253, 849]:
+		Art.rr(ci,x,y+334,56,28,6,INK)
+	Art.rr(ci,211,y-7,722,361,27,Color("#9b3c4a"))
+	Art.rr(ci,207,y-13,722,358,27,red)
+	Art.rr(ci,223,y-4,688,47,16,MILK)
+	Art.txt(ci,"Bloomville Snacks",565,y+19,25,red)
+	for x in [283,325,806,848]: Art.star(ci,x,y+20,11,GOLD)
+	Art.rr(ci,228,y+51,546,190,17,INK)
+	Art.rr(ci,238,y+60,526,165,11,glass)
+	for x in [373,410,644]:
+		Art.polyf(ci,[x,y+60,x+21,y+60,x-50,y+225,x-71,y+225],Color(1,1,1,.21))
+	Art.rr(ci,240,y+237,520,9,4,Color("#8c3445"))
+	Art.rr(ci,308,y+258,380,74,15,Color("#f36766"))
+	Art.rr(ci,316,y+262,364,61,13,INK)
+	Art.rr(ci,322,y+264,352,24,9,Color("#55586c"))
+	Art.txt(ci,"PICK UP",498,y+303,16,MILK)
+	Art.rr(ci,788,y+51,122,275,14,Color("#932d44"))
+	Art.rr(ci,797,y+61,104,56,9,INK)
+	Art.txt(ci,"READY",849,y+90,19,Color("#95f8bb"))
+	for i in 9:
+		Art.rr(ci,802+(i%3)*33,y+131+(i/3)*31,26,24,5,MILK)
+		Art.txt(ci,str(i+1),815+(i%3)*33,y+143+(i/3)*31,14,INK)
+	Art.circ(ci,849,y+270,38,INK)
+	Art.circ(ci,849,y+270,32,GOLD)
+	Art.rr(ci,843,y+249,12,42,6,INK)

@@ -44,7 +44,9 @@ To build the offline web app on Windows, install Node.js and Godot’s matching 
 - At Daycare, stack the purple bridge on blocks and tap the train. **Undo tidy** brings back the previous layout until you move a toy or leave.
 - At the Arcade, drag the free gold token to a cabinet. At the Job Center, try a uniform by dragging it to your character. Tap any object to choose it without dragging.
 - In the Library, take a book off the shelf and swipe left or right to turn the pages. In Music Class, try the keys before starting a song.
-- At the mall snack machine, tap a snack or drag it to your character to buy it for the price shown. A missed drop costs nothing.
+- At the mall snack machine, tap a snack or drag it to your character. Watch it fall into the pickup slot. A missed drop costs nothing. At the restaurant your character eats the meal before returning to the street.
+- Visit Pet Adoption in the Mall. Each of the seven species has three care activities. Tap the object or drag it to the animal. You can leave without paying. Your first pet is free, and later pets cost coins only when you choose **Adopt**.
+- **Effects** controls the waves at the beach, birds and nighttime crickets in the park, and the sounds of cooking. You can leave these on with **Music** off.
 - During a solo job, tap an object to walk over or drag it where it belongs. Try matching the letter stamp to a mailbox, pulling vegetables into the basket, or serving ingredients on a plate. You can also sweep a net through fish, hold the hose on a flame, and swipe a ball to shoot.
 - In Grocery, drag the cart or tap the floor to move it. Tap or drag food into the basket. Tap the cart to put the last item back. Weigh fruit and vegetables, scan the groceries, then tap the bag. This is pretend shopping and costs no coins.
 - Try a playground swing, drag seeds down to a plot, tap plants to water them, or play the instruments in the Music Studio. Try swiping up for a high five in pet tricks.
@@ -59,14 +61,14 @@ To build the offline web app on Windows, install Node.js and Godot’s matching 
   - Hard: add and take away, spell the whole word, finish the pattern
 - Art class at school, with no clock: paint freely (12 colours, 3 brushes, fill, undo), trace over a faint picture, or join numbered dots and colour in what appears (20 pictures). When a picture is finished the player chooses to keep it or not
 - A scrapbook at home (the Scrapbook button) holds the kept pictures, 50 pages at most. When it is full, keeping a new one takes out the oldest; any page can be taken out by hand
-- Nothing repeats needlessly: words, pictures, dishes, tunes and puzzle pairs are dealt from a shuffled bag, so each comes up once before any comes back, and tracing lessons, race rivals and billiard racks are mixed up every time
-- Job Center listing every job. Most jobs have two tasks to choose from:
-  - Architect: build a bridge from wood, stone, steel and pillars with a limited number of parts, then watch three travellers (from a walker up to an elephant) try to cross it
+- Words, pictures, tunes and puzzle pairs come from a shuffled bag. Diner orders change with each customer.
+- The Job Center has six starter jobs. Career Hall, beside the Uptown gate in Downtown, has six more that unlock with Uptown and Seaside.
+  - Architect has five bridge puzzles. Match marked materials, leave the boat lane clear and use pillars to carry the heaviest traveller. A failed bridge gets one repair attempt after the first round.
   - Teacher: check sums shown as dots and numbers, right or wrong (Easy, Medium or Hard)
-  - Mail carrier: find the stamp hidden under the tiles, or sort letters into the mailbox of the same colour
-  - Chef: make each dish from its ingredients; the counter always has everything the dish needs
+  - Mail carriers match stamps by shape. After four deliveries the colours change and a fourth mailbox appears.
+  - In Bloom Diner, tap an ingredient, walk to the highlighted prep station and add it to the plate. You can also drag the food to a station. Serve the finished order to the customer.
   - Librarian: find the book pairs, or work out what comes next in a row of colors, shapes or numbers
-  - Bank teller: count out the money a customer needs, or sort coins into jars
+  - Bank tellers count change or play Coin Sorting. Slide the jar or tap a lane to catch the matching number. The target changes each wave.
   - Doctor: pick the right tool for each patient (thermometer, bandage, ice pack, stethoscope, medicine, ear light), or sort food into "good for you" and "just a treat"
   - Dentist: clean teeth with the brush (stains), water sprayer (food) and polisher (germs), or find the candy hiding among the teeth
   - Police officer: patrol, or spot the one picture that is different
@@ -77,10 +79,10 @@ To build the offline web app on Windows, install Node.js and Godot’s matching 
 - A tiny caterpillar hides somewhere in town every in-game day, peeking out from a tree, a roof edge, a window sill or the foot of a lamp. A message says when a new one is out; tap it for 20 coins
 - The park (no pet needed): a scavenger hunt (find the three things on the card), red light green light (hold to run, let go on red) and hide and seek (spot the friend who peeks out, then tap their hiding place). Players with a pet also get Treat Catch and Pet Hide and Seek there
 - Play together: one player starts a game and gets a code, friends type the code to join, and everyone sees each other walking around town (see below)
-- The Mall: clothes shop, home store, pet shop, vending machines for food, and an arcade with eight games:
+- The Mall has exits at both ends, a clothes shop, Home Store, Pet Adoption, snack machines and an arcade with eight games.
   - Balloon Pop and Whack the Mole (tap the moles, not the bunny)
   - Bowling: tap to stop the sliding ball, tap again to roll where the arrow points. 5 turns of 2 balls
-  - Billiards: drag to aim the white ball, let go to shoot the coloured balls into the holes
+  - In Billiards, pocket balls 1 through 9 in order. Early numbers return to the table. **2 players here** lets you pass the device between shots. **Play together** invites a friend online. Player 1 takes solids and Player 2 stripes. Pocket your group before the black 8.
   - Basketball: tap when the arrow is in the green part of the power bar
   - Soccer Kicks: tap where to kick, past a keeper who runs from side to side
   - Air Hockey against a robot, and Mini Racers: a race seen from above, 3 laps against three other cars
@@ -229,6 +231,7 @@ Gameplay uses GDScript for Godot 4. There is one scene (`main.tscn`) and all the
 | `core/main.gd` | The root of the game. Owns the city, home, mall, mini-game runner and menus, and switches between them |
 | `core/game.gd` | Autoload `G`: the saved game, prices, item lists, the list of places and jobs |
 | `core/sound.gd` | Autoload `Snd` plays the songs, instruments and jingles and controls the mix |
+| `core/ambience.gd` | Fades between outdoor and kitchen sounds. Run `python scripts/tools/render_effects.py --check` with NumPy and SciPy to verify the original effects in `assets/effects/`. |
 | `core/music.gd`, `core/area_themes.gd` | Location choices and scores. Each bar holds eight steps. In the short themes, dots are rests and numbers are scale degrees |
 | `core/score_player.gd` | Plays the arrangement, trades phrases between instruments and crossfades locations. Regenerate `assets/music/` with `python scripts/tools/render_instruments.py` and reimport in Godot. Add `--check` to verify the files |
 | **`scripts/draw/`** | **Drawing** |

@@ -1,8 +1,7 @@
 extends "res://scripts/minigames/task_player.gd"
 ## A walkable service counter. A tap sends the player to pick up and deliver
 ## an item. A drag lets the child do the carrying. Missed drops are free.
-const Food = preload("res://scripts/draw/food_art.gd")
-const TINT := {"bank": Color("#629990"), "icecream": Color("#e77e9d"), "chef": Color("#d36551")}
+const TINT := {"bank": Color("#629990"), "icecream": Color("#e77e9d")}
 var parcel := EMPTY
 var elapsed := 0.0
 var from: Vector2
@@ -12,11 +11,11 @@ func reset_position() -> void:
 	stand(Vector2(g.cx() + 42, 398))
 	size = 0.88
 	speed = 900
-	tip = {"bank": "Drag coins to the tray", "icecream": "Drag scoops to the cone", "chef": "Drag ingredients to the plate"}[id]
+	tip = {"bank": "Drag coins to the tray", "icecream": "Drag scoops to the cone"}[id]
 
 
 func target() -> Vector2:
-	return Vector2(g.cx() + 270, 309 if id == "chef" else 247)
+	return Vector2(g.cx() + 270, 247)
 
 
 func available() -> bool:
@@ -27,7 +26,7 @@ func pick(at: Vector2) -> int:
 	if available():
 		var stalls: Array = g.buttons()
 		for i in stalls.size():
-			if hit(stalls[i], at) and (id != "chef" or not g.served.has(g.tray[i])):
+			if hit(stalls[i], at):
 				parcel = EMPTY
 				return i
 	return EMPTY
@@ -61,7 +60,6 @@ func use(at: Vector2) -> void:
 	g.down(origin.x, origin.y)
 	var ok: bool = g.score > count
 	match id:
-		"chef": ok = g.served.has(g.tray[held])
 		"bank": ok = not g.given.is_empty()
 		"icecream": ok = not g.built.is_empty()
 	if ok:
@@ -88,8 +86,6 @@ func _item(ci: CanvasItem, i: int, p: Vector2, r: float) -> void:
 	match id:
 		"bank":
 			g.coin(ci, g.COINS[i], p.x, p.y, r)
-		"chef":
-			Art.txt(ci, g.ING[g.tray[i]], p.x, p.y, int(r * 1.65), PAPER)
 		"icecream":
 			var flavor := Color(g.FLAV[i][1])
 			Art.circ(ci, p.x, p.y + 2, r, flavor.darkened(0.26))
@@ -123,8 +119,6 @@ func _upper_wall(ci: CanvasItem, paint: Color, room: float) -> void:
 		Art.circ(ci, mid, y, 10, GOLD)
 	elif id == "icecream":
 		g.cone(ci, [0,1], mid, y+5, 0.56)
-	else:
-		Food.dish(ci,g.dish,Vector2(mid,y),1.04)
 
 
 func _shop(ci: CanvasItem) -> void:
@@ -176,16 +170,6 @@ func _order(ci: CanvasItem) -> void:
 	Art.rr(ci, bx-160, 109, 320, 124, 21, PAPER)
 	Art.polyf(ci, [bx-158,172,bx-184,201,bx-139,196], PAPER)
 	match id:
-		"chef":
-			Food.dish(ci,g.dish,Vector2(bx-122,151),0.83)
-			Art.txt(ci, g.dish.name, bx+22, 135, 23, INK)
-			for i in g.want.size():
-				var cx: float = bx+22 + (i - (g.want.size()-1)*0.5) * 71
-				if g.served.has(g.want[i]):
-					Art.circ(ci, cx, 177, 27, Color("#98e2ac"))
-				Art.txt(ci, g.ING[g.want[i]], cx, 177, 37, PAPER)
-			Art.rr(ci, bx-122, 212, 244, 10, 5, Color("#efdccc"))
-			Art.rr(ci, bx-122, 212, maxf(9, 244*g.patience), 10, 5, Color("#71bd86") if g.patience > 0.33 else Color("#ea7161"))
 		"bank":
 			Art.txt(ci, "Thank you!" if happy else "I need", bx, 140, 23, INK)
 			Art.txt(ci, "%d coins" % g.want, bx, 188, 38, INK)
@@ -209,15 +193,6 @@ func _station(ci: CanvasItem) -> void:
 			var shake: float = 0 if G.reduced_motion() or g.shake <= 0 else sin(g.shake*60)*6
 			g.cone(ci, g.built, p.x+shake, 249, 1.0)
 			Art.rr(ci, p.x-25, 295, 50, 26, 8, Color("#8f6a5c"))
-		"chef":
-			Art.ell(ci, p.x, p.y+6, 102, 20, Color("#79adc5"))
-			Art.ell(ci, p.x, p.y, 102, 20, PAPER)
-			Art.ell(ci, p.x, p.y-1, 82, 11, Color("#dceaf2"))
-			if g.state == "happy":
-				Food.dish(ci,g.dish,Vector2(p.x,p.y-43),1.32)
-			else:
-				for i in g.served.size():
-					Art.txt(ci, g.ING[g.served[i]], p.x+(i-(g.served.size()-1)*0.5)*44, p.y-22, 43, PAPER)
 	if held >= 0 and dragging:
 		ring(ci, p, 86, on_tray(point))
 
@@ -240,17 +215,14 @@ func draw(ci: CanvasItem) -> void:
 	for i in trays.size():
 		var r: Dictionary = trays[i]
 		var p := center(r)
-		var used: bool = id == "chef" and g.served.has(g.tray[i])
 		var paint: Color = TINT[id]
 		Art.rr(ci, r.x, 422, r.w, 100, 18, paint.darkened(0.3))
 		Art.rr(ci, r.x+4, 426, r.w-8, 91, 14, paint.lightened(0.76))
 		Art.ell(ci, p.x, 480, 33, 7, paint.lightened(0.49))
-		if not used and not (dragging and held == i):
+		if not (dragging and held == i):
 			_item(ci, i, Vector2(p.x, 466 if id=="bank" else 458), 35 if id=="bank" else 27)
-		if used:
-			Art.star(ci, p.x, 457, 19, Color("#589763"))
 		if id != "bank":
-			Art.txt(ci, g.ING_NAMES[g.tray[i]] if id=="chef" else g.FLAV[i][0], p.x, 500, 15, INK)
+			Art.txt(ci, g.FLAV[i][0], p.x, 500, 15, INK)
 	if held >= 0 and dragging:
 		_item(ci, held, point, 34)
 	elif parcel >= 0:

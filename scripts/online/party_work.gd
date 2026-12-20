@@ -259,7 +259,8 @@ func update(dt: float) -> void:
 
 
 func _placement_sound() -> String:
-	if id == "p_chef" and plated(): return "recipe_ready"
+	if id == "p_chef": return "recipe_ready" if plated() else "plate"
+	if id == "p_fish": return "splash"
 	return super()
 
 

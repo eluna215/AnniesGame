@@ -27,6 +27,13 @@ var _featured_name := ""
 var players := []
 var idx := 0
 var cache := {}
+const EFFECTS := {
+	"tap": .21, "pop": .18, "step": .11, "sand": .14, "bite": .23, "vend": .26,
+	"page": .17, "fridge": .24, "cupboard": .25, "plate": .21, "pour": .23,
+	"warble": .102, "splash": .25, "chop": .25, "sizzle": .23, "blend": .11,
+}
+var ambience := preload("res://scripts/core/ambience.gd").new()
+var environment := ""
 var band := ScorePlayer.new()
 var song_id := "title"
 var _stopping := false
@@ -40,8 +47,7 @@ func footstep(soft: bool) -> void:
 	if not _on() or Time.get_ticks_msec() - _last_step < 260:
 		return
 	_last_step = Time.get_ticks_msec()
-	tone(118 if soft else 168, 0.065, "sine", 0.055)
-
+	sfx("sand" if soft else "step")
 
 
 func _ready() -> void:
@@ -55,6 +61,7 @@ func _ready() -> void:
 		add_child(p)
 		players.append(p)
 	band.setup(self, _audio_player)
+	ambience.setup(self, _audio_player)
 	G.changed.connect(_stop_muted)
 
 
@@ -72,7 +79,7 @@ func _on() -> bool:
 func stop_for_exit() -> void:
 	_stopping = true
 	set_process(false)
-	var all_players := players + band.voices
+	var all_players := players + band.voices + ambience.voices
 	var active := all_players.filter(func(player): return player.playing)
 	if is_instance_valid(_piano_preview) and _piano_preview.playing:
 		active.append(_piano_preview)
@@ -93,6 +100,7 @@ func stop_for_exit() -> void:
 	for player in all_players:
 		player.stream = null
 	band.samples.clear()
+	ambience.cache.clear()
 	_featured = null
 	_last_hit.clear()
 	cache.clear()
@@ -162,6 +170,7 @@ func play_piano_preview(player: AudioStreamPlayer, melody: Array, beat: float) -
 			data.resize(maxi(data.size(), roundi(elapsed * RATE) * 2))
 		player.stream = _wav(data)
 	band.silence()
+	ambience.silence()
 	_piano_preview = player
 	player.play()
 
@@ -176,11 +185,11 @@ func sfx(n: String) -> void:
 	if JINGLES.has(n):
 		_play_jingle(n)
 		return
+	if EFFECTS.has(n):
+		var pitch := 1.0 if n == "tap" else ambience.rng.randf_range(.94, 1.06)
+		_play_stream(ambience.clip(n), false, linear_to_db(EFFECTS[n]), pitch)
+		return
 	match n:
-		"tap":
-			tone(620, 0.07, "tri", 0.25)
-		"pop":
-			tone(440, 0.06, "sine", 0.25)
 		"door_downtown":
 			tone(205, 0.10, "tri", 0.18)
 			_later(0.16, 165, 0.12, "tri", 0.14)
@@ -247,22 +256,10 @@ func _wav(data: PackedByteArray) -> AudioStreamWAV:
 	return stream
 
 
-# Rooms have their own scores. Leave occasional ambient replies outdoors,
-# but a doorway no longer plays a separate scale over the crossfade.
+# The star rooms keep their occasional musical sparkle.
 func location(room: Control, key: String) -> void:
-	var notes: Array
-	var interval: float
-	match key:
-		"venue_park", "venue_farm", "venue_fern_trail", "town_garden", "town_greenhouse", "town_playground", "kite_meadow", "outing_camp", "room_yard":
-			notes = [1318, 1760, 1568]
-			interval = 13.0
-		"venue_beach", "pet_grooming", "outing_sea", "room_bathroom":
-			notes = [294, 494, 740]
-			interval = 11.0
-		"star_lookout", "outing_portal", "outing_space", "room_attic":
-			notes = [1046, 784, 1318, 1568]
-			interval = 16.0
-		_: return
+	if not key in ["star_lookout", "outing_portal", "outing_space", "room_attic"]: return
+	var notes := [1046, 784, 1318, 1568]
 	var timer := Timer.new()
 	room.add_child(timer)
 	timer.timeout.connect(func():
@@ -272,19 +269,23 @@ func location(room: Control, key: String) -> void:
 		for note in notes:
 			phrase.tween_callback(tone.bind(float(note), 0.16, "sine", 0.047))
 			phrase.tween_interval(0.105))
-	timer.start(interval)
+	timer.start(16.0)
 
 
-func update_music(scene: String, district: int, activity: String, room := "", address := "home") -> void:
+func update_music(scene: String, district: int, activity: String, room := "", address := "home", outside := "") -> void:
 	var arcade := G.is_arcade(activity) if scene == "mini" else (room.begins_with("intro_") and G.is_arcade(room.trim_prefix("intro_")))
 	song_id = Music.song_for(scene, district, activity, G.is_night(), arcade, room, address)
+	environment = ambience.for_area(outside if outside != "" else song_id, G.is_night())
 
 
 func _process(dt: float) -> void:
 	_duck = maxf(0, _duck - dt)
-	if not _on() or not G.audio_enabled("music") or (is_instance_valid(_piano_preview) and _piano_preview.playing):
+	if not _on() or (is_instance_valid(_piano_preview) and _piano_preview.playing):
 		return
-	band.tick(minf(dt, .18), song_id, _duck)
+	if G.audio_enabled("effects"):
+		ambience.tick(minf(dt, .18), environment, _duck)
+	if G.audio_enabled("music"):
+		band.tick(minf(dt, .18), song_id, _duck)
 
 
 func _stop_muted() -> void:
@@ -294,6 +295,7 @@ func _stop_muted() -> void:
 	if not music:
 		band.silence()
 	if not effects:
+		ambience.silence()
 		_duck = 0.0
 		_last_hit.clear()
 	if music and effects and instruments:

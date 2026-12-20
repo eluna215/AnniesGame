@@ -34,7 +34,19 @@ static func make(id: String):
 
 
 class Tools:
-	## Drawing a character leaves the canvas moved; this puts it back.
+	static func gloves(ci: CanvasItem, pos: Vector2, k: float) -> void:
+		for side in [-1,1]:
+			var x: float = pos.x + side*(16+6*(1-smoothstep(0,.28,k)))
+			Art.ell(ci,x,pos.y,10,15,Color("#26738c"))
+			Art.ell(ci,x,pos.y-3,8,11,Color("#ffe280"))
+			if k < .55 and not G.reduced_motion():
+				for j in [-1,0,1]:
+					var ray := Vector2(side,j*.66).normalized()
+					var start := pos + ray*(33+25*k)
+					var end := start + ray*(18-30*k)
+					Art.line(ci,start.x,start.y,end.x,end.y,Color.WHITE,3)
+
+	## Drawing a character leaves the canvas moved. This puts it back.
 	static func reset(ci: CanvasItem) -> void:
 		ci.draw_set_transform_matrix(Transform2D())
 
@@ -420,16 +432,25 @@ class Pool extends Games.Game:
 	const TW := 640.0
 	const TH := 330.0
 	const R := 13.0
-	const COLS := ["#ff6b6b", "#ffd93d", "#4d96ff", "#9b5de5", "#ff9f43", "#22b8a0"]
+	const COLS := ["#ffc327", "#316fdf", "#dc3457", "#8e49af", "#f07627", "#248761", "#892433", "#252536"]
 	const POCKETS := [Vector2(0, 0), Vector2(320, 0), Vector2(640, 0), Vector2(0, 330), Vector2(320, 330), Vector2(640, 330)]
 	var balls := []        # [{p, v, c, inp}]   c = -1 is the white ball
 	var aiming := false
 	var aim := Vector2.ZERO
 	var shots := 0
+	var next_ball := 1
+	var duo := false
+	var turn := 0
+	var winner := -1
+	var in_shot := false
+	var keep_turn := false
+	var foul := false
+	var pending := []
+	var result_time := 0.0
 
 	func _init() -> void:
 		title = "Billiards"
-		how = "Touch the table where you want the white ball to go, drag to aim, and let go to shoot!\nThe farther away your finger, the harder the shot. Knock the coloured balls into the holes."
+		how = "Drag to aim, release to shoot. Pocket 1 through 9 in order. Wrong numbers come back.\nTwo players take turns with solids and stripes. Sink your group, then the black 8. An early 8 loses!"
 		job = false
 		fun = 30
 		pay = 2.0
@@ -442,15 +463,73 @@ class Pool extends Games.Game:
 
 	func rack() -> void:
 		balls = balls.filter(func(b): return b.c == -1)
-		# the colours sit in different places in every rack, and the rack is not always in the same spot
-		var mix = range(6)
-		mix.shuffle()
-		var at = Vector2(randf_range(400.0, 460.0), randf_range(130.0, 180.0))
-		var c = 0
-		for r in 3:
-			for k in r + 1:
-				balls.append({"p": at + Vector2(r * 25.0, (k - r * 0.5) * 29.0), "v": Vector2.ZERO, "c": mix[c], "inp": false})
-				c += 1
+		var layout := [1,10,2,3,8,11,12,4,13,5,6,14,7,15,9] if duo else [1,2,3,4,9,5,6,7,8]
+		var rows := [1,2,3,4,5] if duo else [1,2,3,2,1]
+		var index := 0
+		for row in rows.size():
+			for j in rows[row]:
+				var pos := Vector2(388+24*row,165+(j-(rows[row]-1)*.5)*27)
+				balls.append({"p":pos, "v":Vector2.ZERO, "c":layout[index]-1, "inp":false})
+				index += 1
+		next_ball = 1
+
+	func two_players() -> void:
+		duo = true
+		no_timer = true
+		rack()
+
+	func remaining(player: int) -> int:
+		var count := 0
+		for b in balls:
+			if not b.inp and b.c >= 0 and b.c != 7 and int(b.c > 7) == player: count += 1
+		return count
+
+	func _pocket(ball: Dictionary, at: Vector2) -> void:
+		if ball.c == -1:
+			foul = true
+			if not duo: time -= 3.0
+			bad(at.x, at.y, "Scratch!" if duo else "Scratch! -3s")
+		elif not duo:
+			if ball.c+1 == next_ball:
+				next_ball += 1
+				good(at.x,at.y)
+			else:
+				pending.append(ball)
+				bad(at.x,at.y,"Find %d first!" % next_ball)
+		elif ball.c == 7:
+			winner = turn if remaining(turn) == 0 else 1-turn
+		elif int(ball.c > 7) == turn:
+			keep_turn = true
+			Snd.sfx("good")
+		else:
+			foul = true
+			bad(at.x,at.y,"Other team!")
+
+	func _spot(b: Dictionary) -> void:
+		for i in 32:
+			var p := Vector2(160+(i/7)*33,165+((i+3)%7-3)*34)
+			if balls.all(func(other): return other.inp or other.p.distance_to(p) > R*2.1):
+				b.p = p
+				b.inp = false
+				return
+
+	func _settle() -> void:
+		if cue().inp: _spot(cue())
+		for b in pending: _spot(b)
+		pending.clear()
+		if duo and in_shot:
+			if winner >= 0:
+				if foul: winner = 1-turn
+				result_time = 1.7
+				Snd.sfx("table_clear")
+			elif foul or not keep_turn: turn = 1-turn
+		in_shot = false
+		if not duo and next_ball == 10:
+			score += 2
+			pop(cx(), 240, "Table cleared! +2 ⭐", Color("#ffd93d"))
+			Snd.sfx("table_clear")
+			cue().p = Vector2(160,165)
+			rack()
 
 	func org() -> Vector2:
 		return Vector2(cx() - TW * 0.5, 150.0)
@@ -466,13 +545,20 @@ class Pool extends Games.Game:
 
 	func shoot(target: Vector2) -> void:
 		var d = target - cue().p
-		if d.length() < 8.0 or moving():
+		if d.length() < 8.0 or moving() or in_shot or winner >= 0:
 			return
+		in_shot = true
+		foul = false
+		keep_turn = false
 		cue().v = d.normalized() * clamp(d.length() * 3.2, 280.0, 1050.0)
 		shots += 1
 		Snd.sfx("pop")
 
 	func update(dt: float) -> void:
+		if result_time > 0:
+			result_time -= dt
+			if result_time <= 0: over = true
+			return
 		var h = min(dt, 0.05) / 4.0
 		for _k in 4:
 			for b in balls:
@@ -486,11 +572,8 @@ class Pool extends Games.Game:
 					if b.p.distance_to(q) < 25.0:
 						b.inp = true
 						b.v = Vector2.ZERO
-						if b.c == -1:
-							time -= 3.0
-							bad(org().x + q.x, org().y + q.y - 30, "Oops! -3 seconds")
-						else:
-							good(org().x + q.x, org().y + q.y - 30)
+						_pocket(b, org()+q-Vector2(0,30))
+						break
 				if b.inp:
 					continue
 				if b.p.x < R:
@@ -524,22 +607,11 @@ class Pool extends Games.Game:
 							if rel > 60.0:
 								Snd.sfx("tap")
 		if not moving():
-			if cue().inp:
-				# the white ball comes back where it started (or next to it, if a ball is in the way)
-				var spot = Vector2(160, 165)
-				for b in balls:
-					if b.c != -1 and not b.inp and b.p.distance_to(spot) < R * 2.2:
-						spot.y += R * 3.0
-				cue().p = spot
-				cue().inp = false
-			if balls.all(func(b): return b.c == -1 or b.inp):
-				score += 2
-				pop(cx(), 240, "Table cleared! +2 ⭐", Color("#ffd93d"))
-				Snd.sfx("table_clear")
-				rack()
+			for b in balls: b.v = Vector2.ZERO
+			if in_shot or not pending.is_empty() or cue().inp: _settle()
 
 	func down(x: float, y: float) -> void:
-		if y < 80.0 or moving():
+		if y < 80.0 or moving() or winner >= 0:
 			return
 		aiming = true
 		aim = Vector2(x, y) - org()
@@ -580,12 +652,24 @@ class Pool extends Games.Game:
 				continue
 			var p = o + b.p
 			Art.circ(ci, p.x + 3, p.y + 4, R, Color(0, 0, 0, 0.22))
-			Art.circ(ci, p.x, p.y, R, Color.WHITE if b.c == -1 else Color(COLS[b.c]))
-			if b.c != -1:
-				Art.circ(ci, p.x, p.y, R * 0.42, Color.WHITE)
-			Art.circ(ci, p.x - 4, p.y - 4, 3.5, Color(1, 1, 1, 0.6))
-		if still and not aiming and shots == 0:
-			Art.txt(ci, "Drag to aim, let go to shoot!", cx(), 106, 22, Color.WHITE)
+			if not duo and b.c+1 == next_ball:
+				ci.draw_arc(p,R+4,0,TAU,32,Color("#fff099"),2.5,true)
+			if b.c < 0:
+				Art.circ(ci,p.x,p.y,R,Color.WHITE)
+				continue
+			Art.circ(ci,p.x,p.y,R,Color(COLS[b.c%8]))
+			if b.c > 7:
+				for d in [-1,1]:
+					Art.ell(ci,p.x,p.y+d*9.7,7.2,3.3,Color.WHITE)
+			Art.circ(ci,p.x,p.y,8.5,Color.WHITE)
+			Art.txt(ci,str(b.c+1),p.x,p.y,11 if b.c>=9 else 13,Color("#242437"))
+		var label := "Next ball   %d   /   9" % mini(9,next_ball)
+		if duo:
+			label = "P1 Solids  %d left     ·     P2 Stripes  %d left" % [remaining(0),remaining(1)]
+			label += "     ·     Player %d's turn" % (turn+1)
+			if remaining(turn)==0: label += "  (8 ball)"
+			if winner >= 0 and result_time>0: label = "Player %d wins!" % (winner+1)
+		Art.txt(ci,label,cx(),91,22,Color.WHITE)
 
 
 # -------------------------------------------------------------- basketball
@@ -699,6 +783,8 @@ class Goal extends Games.Game:
 	const GW := 230.0      # half the goal's width
 	const TOP := 124.0
 	const GROUND := 292.0
+	var saved := false
+	var save_x := 0.0
 	var kt := 0.0
 	var kx := 0.0          # where the keeper is (from the middle)
 	var k := -1.0          # the ball's flight, 0..1
@@ -735,7 +821,10 @@ class Goal extends Games.Game:
 			if wide:
 				bad(target.x, target.y - 30, "Wide!")
 			elif abs(target.x - (cx() + kx)) < 54.0 and target.y > TOP + 26.0:
-				bad(target.x, target.y - 30, "Saved!")
+				saved = true
+				save_x = cx()+kx
+				Snd.sfx("step")
+				pop(target.x, target.y - 45, "Saved!", Color("#ffe98d"))
 			elif target.distance_to(Vector2(cx() + star.x, star.y)) < 40.0:
 				score += 2
 				Snd.sfx("coin")
@@ -752,6 +841,7 @@ class Goal extends Games.Game:
 		target = Vector2(x, y)
 		wide = abs(x - cx()) > GW - 6.0 or y < TOP + 6.0 or y > GROUND
 		judged = false
+		saved = false
 		k = 0.0
 		Snd.sfx("tap")
 
@@ -773,10 +863,22 @@ class Goal extends Games.Game:
 		Art.star(ci, cx() + star.x, star.y, 12, Color.WHITE)
 		var flying = k >= 0.0 and k < 1.0
 		var landed = k >= 1.0
-		if landed and not wide:
-			_ball(ci, target, 13)
-		Art.draw_char(ci, keeper, Art.xf(cx() + kx, GROUND + 2.0, 0.72), {"walk": t * 9.0})
-		Tools.reset(ci)
+		if saved and landed:
+			var elapsed := clampf((k-1.0)/1.2,0,1)
+			var dive := 0.0 if G.reduced_motion() else sin(PI*elapsed)
+			var side := 1 if target.x > save_x else -1
+			var x := lerpf(save_x, cx()+kx, smoothstep(.5,1,elapsed))
+			var body := Vector2(x+side*27*dive,GROUND+2-dive*24)
+			var pose := Transform2D(side*dive*.36,body).scaled_local(Vector2(.72*side,.72))
+			Art.draw_char(ci,keeper,pose,{"reach":1.0})
+			Tools.reset(ci)
+			var catch_pos := target.lerp(body+Vector2(22*side,-56),smoothstep(0,.45,elapsed))
+			Tools.gloves(ci,catch_pos,elapsed)
+			_ball(ci,catch_pos,14)
+		else:
+			if landed and not wide: _ball(ci, target, 13)
+			Art.draw_char(ci, keeper, Art.xf(cx() + kx, GROUND + 2.0, 0.72), {"walk": t * 9.0})
+			Tools.reset(ci)
 		Art.ell(ci, cx(), 474, 34, 9, Color(1, 1, 1, 0.5))
 		if flying:
 			var s = Vector2(cx(), 460)

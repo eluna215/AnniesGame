@@ -67,8 +67,8 @@ async function check() {
       p_farm: "farm", p_fish: "beach", game_bank: "bank", town_daycare: "daycare",
     };
     for (const [width, height, scenes] of [
-      [1180, 820, ["map", "menu_arcade", "game_mailsort", "game_chef", "p_cake", "p_goal", "p_grocery", "p_chef", "kitchen", "bubble_bath", "studio_marker", "gate", "town_bakery", "town_grocery", "house_walk", "town_daycare", "game_art_paint"]],
-      [820, 1180, ["map", "menu_vending", "game_bank", "p_hunt", "p_farm", "p_fish", "cupboard", "night", "town_grocery", "home", "game_art_dots"]],
+      [1180, 820, ["careers", "pet_visit", "meal", "park", "beach", "game_coinsort", "blueprint", "map", "menu_arcade", "game_mailsort", "game_chef", "p_cake", "p_goal", "p_grocery", "p_chef", "kitchen", "bubble_bath", "studio_marker", "gate", "town_bakery", "town_grocery", "house_walk", "town_daycare", "game_art_paint"]],
+      [820, 1180, ["game_chef", "two_pool", "jobs", "map", "menu_vending", "game_bank", "p_hunt", "p_farm", "p_fish", "cupboard", "night", "town_grocery", "home", "game_art_dots"]],
     ]) {
       await page.setViewportSize({width, height});
       const capture = async name => {
@@ -88,6 +88,32 @@ async function check() {
         assert.equal(await page.locator("#timing").isVisible(), scene === "home");
         await capture(scene);
         if (themes[scene]) await expectShot(page, "theme", themes[scene]);
+        const sounds = {park: "park", beach: "shore", p_fish: "shore", p_farm: "park",
+          kitchen: "kitchen", house_walk: "kitchen", game_chef: "kitchen", p_chef: "kitchen"};
+        if (sounds[scene]) await expectShot(page, "ambience", sounds[scene]);
+        if (scene === "game_chef") {
+          const state = () => page.evaluate(() => {
+            const result = {};
+            window.bloomvilleShot(result);
+            return result;
+          });
+          const tap = (x,y) => page.touchscreen.tap(Math.round(width*x/960), Math.round(height/2+(y-270)*width/960));
+          const ingredient = (await state()).ingredient;
+          await tap(200+112*ingredient, 470);
+          await page.waitForFunction(() => {
+            const result = {};
+            window.bloomvilleShot(result);
+            return !result.busy && result.station >= 0;
+          }, null, {timeout: 6000});
+          const station = (await state()).station;
+          if (station < 3) {
+            await tap(146+167*station, 213);
+            await expectShot(page, "station", 3);
+          }
+          await tap(647, 213);
+          await expectShot(page, "plated", 1);
+          await capture("chef-first-plate");
+        }
         if (scene === "kitchen") {
           await page.touchscreen.tap(790, 363);
           await expectShot(page, "recipe", 1);
@@ -166,7 +192,7 @@ async function check() {
           await capture("arcade-token");
         }
         if (scene === "menu_vending") {
-          await page.touchscreen.tap(286, 595);
+          await page.touchscreen.tap(248, 600);
           await expectShot(page, "coins", 45);
           await capture("bought-apple");
           await expectShot(page, "coins", 45);
@@ -188,6 +214,7 @@ async function check() {
           await page.touchscreen.tap(1102, 511);
           await expectShot(page, "room", "room_bedroom");
           await expectShot(page, "theme", "bedroom");
+          await expectShot(page, "ambience", "");
           await capture("upstairs");
         }
         if (scene === "map" && width === 1180) {

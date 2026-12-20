@@ -68,15 +68,16 @@ func use(at: Vector2) -> void:
 			go(rest, g.cx())
 		else:
 			action(at, false)
+			return_in = .65
 
 
 func _valid_slot(at: Vector2) -> bool:
 	if held == 3 or held == 4:
 		for i in g.n-1:
-			if hit(g.pillar_rect(i), at): return true
+			if hit(g.pillar_rect(i), at): return i != g.channel
 	if held != 3:
 		for i in g.n:
-			if hit(g.span_rect(i), at): return true
+			if hit(g.span_rect(i), at): return held == 4 or g.blueprint.get(i, held) == held
 	return false
 
 

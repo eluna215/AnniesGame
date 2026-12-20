@@ -29,8 +29,10 @@ func begin(id: String) -> void:
 	gid = id
 	player = null
 	match id:
-		"chef", "bank", "icecream": player = CounterPlay.new()
-		"mailsort", "coinsort", "healthy":
+		"chef": player = preload("res://scripts/minigames/chef_play.gd").new()
+		"bank", "icecream": player = CounterPlay.new()
+		"coinsort": player = preload("res://scripts/minigames/coin_catch.gd").new()
+		"mailsort", "healthy":
 			player = preload("res://scripts/minigames/delivery_play.gd").new()
 		"farm", "fish", "fire", "hunt", "mole", "cop", "hide", "pethide", "balloons":
 			player = preload("res://scripts/minigames/field_play.gd").new()
@@ -206,7 +208,7 @@ func _draw() -> void:
 		Art.txt(self, player.tip, vw*0.5, ty+91, 19, Color("#30344f"))
 	var title_x = 34.0
 	Art.txt(self, game.title, title_x, ty + 36, 24, Color("#444455"), -1)
-	if not gid.begins_with("p_"):   # play-together games have winners, not a score
+	if not gid.begins_with("p_") and not (gid == "pool" and game.duo):
 		Art.txt(self, "⭐ %d" % game.score, vw - 96, ty + 36, 24, Color("#444455"), 1)
 	if not game.no_timer:
 		var k = clampf(game.time / start_time, 0.0, 1.0)

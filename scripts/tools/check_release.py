@@ -30,7 +30,9 @@ def check_game(godot, scratch, suite, port=None):
     args = [godot, "--headless", "--path", str(ROOT)]
     if port is None:
         args.extend(["--fixed-fps", "60"])
-    args.extend(["--quit-after", "25000" if port is None else "7200", "--", "--" + suite])
+    # The full tour now plays through every pet visit and walks the diner orders.
+    frame_limit = 32000 if suite == "flow" else (25000 if port is None else 7200)
+    args.extend(["--quit-after", str(frame_limit), "--", "--" + suite])
     if port is not None:
         # Network clients need real time for HTTP and the relay to respond.
         args.append(f"--server=127.0.0.1:{port}")

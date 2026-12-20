@@ -108,7 +108,7 @@ static func garden(ui, selected := 0, hint := "Tap a plot. Drag a seed down, the
 		panel.action("Water plant", func():
 			plot.stage += 1
 			G.save_game()
-			Snd.sfx("pop")
+			Snd.sfx("pour")
 			garden(ui, selected, PLOT_STATUS[plot.stage], indoors), ui.BLUE)
 	else:
 		panel.action("Harvest %s" % TownPlay.CROPS[plot.crop].to_lower(), func():

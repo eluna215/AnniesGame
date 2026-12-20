@@ -13,7 +13,7 @@ func reset_position() -> void:
 	route = EMPTY
 	flight = 0
 	tip = {"mailsort": "Deliver each letter to the matching mailbox",
-		"coinsort": "Drop each coin into its jar", "healthy": "Sort snacks into the two baskets"}[id]
+		"healthy": "Sort snacks into the baskets"}[id]
 
 
 func pick(at: Vector2) -> int:
@@ -61,13 +61,13 @@ func tick(dt: float) -> void:
 
 
 func _mail(ci: CanvasItem, p: Vector2) -> void:
-	var tint := Color(g.MAIL_COLS[g.item.bin])
+	var tint := Color(g.MAIL_COLS[g.item.stamp])
 	Art.rr(ci, p.x - 59, p.y - 33, 118, 79, 8, Color("#d0b99a"))
 	Art.rr(ci, p.x - 59, p.y - 37, 118, 79, 8, PAPER)
 	Art.polyf(ci, [p.x-56,p.y-34,p.x,p.y+8,p.x+56,p.y-34], Color("#dedee8"))
 	Art.rr(ci, p.x+10, p.y-29, 39, 39, 5, Color.WHITE)
 	Art.rr(ci, p.x+13, p.y-26, 33, 33, 4, tint)
-	g.postmark(ci, g.item.bin, p.x + 29, p.y - 10, 10)
+	g.postmark(ci, g.item.bin, p.x + 29, p.y - 10, 14)
 	for i in 2:
 		Art.rr(ci, p.x-48, p.y+15+10*i, 46-13*i, 5, 2, Color("#ccd5d8"))
 
@@ -98,6 +98,10 @@ func draw(ci: CanvasItem) -> void:
 			Art.circ(ci, x+26, 144, 19, GOLD)
 			Art.rr(ci, x-66, 169, 132, 8, 3, PAPER)
 		wood(ci, 303, g.vw, Color("#dcab82"))
+	Art.rr(ci,g.cx()-194,78,388,43,16,PAPER)
+	var task := "Match the shape" if g.bins() == 3 else "Match the shape, ignore the color!"
+	if id == "healthy": task = "Fruit, vegetable or treat?" if g.bins()==3 else "Everyday food or treat?"
+	Art.txt(ci,task,g.cx(),99,20,INK)
 	actor(ci, true)
 	g.draw_bins(ci)
 	var hover := _bin(point) if dragging and held >= 0 else route
@@ -113,7 +117,6 @@ func draw(ci: CanvasItem) -> void:
 			p = p.lerp(delivery, k) - Vector2(0, sin(PI*k)*24)
 		match id:
 			"mailsort": _mail(ci, p)
-			"coinsort": g.coin(ci, g.COINS[g.item.bin], p.x, p.y, 41)
 			"healthy":
 				Art.ell(ci, p.x, p.y+23, 46, 11, PAPER)
 				Art.txt(ci, g.item.pic, p.x, p.y-5, 66, PAPER)

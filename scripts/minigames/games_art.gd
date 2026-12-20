@@ -570,10 +570,16 @@ class Architect extends Games.Game:
 	var theme := 0
 	var msg := ""
 	var last_heavy := -1
+	var channel := -1
+	var blueprint := {}
+	var retry := false
+	var credited := 0
+	var repair := -1
+	const PUZZLES := ["First crossing", "Boat lane", "Timber arch", "Canal puzzle", "Elephant trail"]
 
 	func _init() -> void:
 		title = "Architect"
-		how = "Build a bridge! Pick a part at the bottom, then tap the bridge to put it in. Every piece shows how much it can carry: wood 2, stone 4, steel 6, and a pillar adds 2 to the pieces beside it.\nStrong parts use up more of your parts. Then tap Test and watch who gets across!\nYou earn a star for everyone who crosses, and 2 more when the bridge holds for all three."
+		how = "Make each piece strong enough for the heaviest traveller. A pillar adds 2 to both sides. Rocks make pillars free.\nMatch the marked materials and leave room for boats. Take away parts to reuse them. Test your bridge for stars!"
 		hat = "hardhat"
 		no_timer = true
 		pay = 2.4
@@ -611,26 +617,45 @@ class Architect extends Games.Game:
 	func left() -> int:
 		return budget - spent()
 
-	## The fewest parts that can carry weight w across every piece (999 if nothing can).
+	# Try the legal support patterns. Use the lightest material that meets
+	# each load, including fixed materials specified by the blueprint.
 	func cheapest(w: int) -> int:
-		var best = 999
+		var best := 999
 		for mask in 1 << (n - 1):
-			var cost = 0
+			if channel >= 0 and mask & (1 << channel): continue
+			var cost := 0
 			for j in n - 1:
-				if mask & (1 << j) and j != rock:
-					cost += 1
+				if mask & (1 << j) and j != rock: cost += 1
 			for i in n:
-				var need = w
-				if i > 0 and mask & (1 << (i - 1)):
-					need -= PILLAR
-				if i < n - 1 and mask & (1 << i):
-					need -= PILLAR
-				cost += 1 if need <= 2 else (2 if need <= 4 else (3 if need <= 6 else 999))
-			best = min(best, cost)
+				var need := w
+				if i > 0 and mask & (1 << (i - 1)): need -= PILLAR
+				if i < n - 1 and mask & (1 << i): need -= PILLAR
+				var mat: int = blueprint.get(i, maxi(0, ceili(need/2.0) - 1))
+				if mat >= MATS.size() or MATS[mat][1] < need:
+					cost = 999
+					break
+				cost += MATS[mat][2]
+			best = mini(best, cost)
 		return best
 
 	func new_job() -> void:
-		n = clampi(2 + job_n + randi_range(-1, 0), 2, 5)
+		n = mini(job_n+2, 5)
+		channel = -1
+		blueprint.clear()
+		retry = false
+		repair = -1
+		credited = 0
+		tool = 0
+		var mirror := randf() < .5
+		match job_n:
+			1: channel = 0 if mirror else 1
+			2: blueprint[1 if mirror else 2] = 0
+			3:
+				channel = 0 if mirror else 3
+				blueprint[3 if mirror else 1] = 0
+			4:
+				channel = 1 if mirror else 2
+				blueprint[3 if mirror else 1] = 1
 		spans = []
 		drop = []
 		pillars = []
@@ -639,11 +664,11 @@ class Architect extends Games.Game:
 			drop.append(-1.0)
 		for j in n - 1:
 			pillars.append(false)
-		rock = randi() % (n - 1) if (n >= 3 and randf() < 0.4) else -1
-		# three different travellers, never led by the same heaviest one as the bridge before
-		var heavy = last_heavy
-		while heavy == last_heavy:
-			heavy = randi_range(3 + min(job_n, 2), min(8, 5 + job_n))
+		rock = randi() % (n - 1) if n >= 3 and randf() < .5 else -1
+		if rock == channel: rock = -1
+		var loads := [[4,5], [5,6], [5,6], [5,6], [7,8]]
+		var heavy: int = loads[job_n].pick_random()
+		if heavy == last_heavy: heavy = loads[job_n][1] if heavy == loads[job_n][0] else loads[job_n][0]
 		last_heavy = heavy
 		var light = range(1, heavy)
 		light.shuffle()
@@ -652,10 +677,12 @@ class Architect extends Games.Game:
 		crew = []
 		for w in ws:
 			crew.append(w - 1)
-		budget = cheapest(heavy) + (2 if job_n < 2 else 1)
+		budget = cheapest(heavy) + (1 if job_n < 2 else 0)
 		theme = Games.Bag.next("arch_theme", THEMES.size())
 		phase = "build"
-		msg = "Build a bridge strong enough for all three!"
+		msg = "%s   ·   Carry %d" % [PUZZLES[job_n], heavy]
+		if channel >= 0: msg += "   ·   Leave the boat lane open"
+		if not blueprint.is_empty(): msg += "   ·   Match the label"
 		ti = 0
 
 	func span_rect(i: int) -> Dictionary:
@@ -676,8 +703,8 @@ class Architect extends Games.Game:
 				Snd.sfx("pop")
 				return
 		if Art.hit(test_rect(), x, y):
-			if spans.all(func(m): return m < 0):
-				bad(x, y - 40, "Build something first!")
+			if spans.has(-1):
+				bad(x, y - 40, "Fill every gap first!")
 				return
 			phase = "test"
 			ti = 0
@@ -693,6 +720,9 @@ class Architect extends Games.Game:
 				return
 
 	func _pillar(j: int, x: float, y: float) -> void:
+		if j == channel:
+			pop(x, y - 30, "Leave room for boats!", Color.WHITE)
+			return
 		if tool == 4 or (tool == 3 and pillars[j]):
 			pillars[j] = false
 			Snd.sfx("pop")
@@ -712,12 +742,15 @@ class Architect extends Games.Game:
 		elif tool == 3:
 			pop(x, y - 40, "Pillars go underneath", Color.WHITE)
 		else:
+			if blueprint.has(i) and blueprint[i] != tool:
+				pop(x, y - 64, "Use " + MATS[blueprint[i]][0], Color.WHITE)
+				return
 			var back = MATS[spans[i]][2] if spans[i] >= 0 else 0
 			if left() + back < MATS[tool][2]:
 				bad(x, y - 40, "Not enough parts!")
 				return
 			spans[i] = tool
-			Snd.sfx("coin")
+			Snd.sfx("chop" if tool == 0 else "plate")
 
 	func _send() -> void:
 		tx = x0() + GAP + 70.0
@@ -746,6 +779,7 @@ class Architect extends Games.Game:
 					seen.append(i)
 					if strength(i) < w:
 						drop[i] = 0.0
+						repair = i
 						phase = "fall"
 						pt = 0.0
 						Snd.sfx("bad")
@@ -753,7 +787,9 @@ class Architect extends Games.Game:
 					else:
 						Snd.sfx("pop")
 				if phase == "test" and tx < x0() - 60.0:
-					good(x0() - 40.0, DECK - 90.0)
+					if ti >= credited:
+						good(x0() - 40.0, DECK - 90.0)
+						credited += 1
 					ti += 1
 					if ti >= crew.size():
 						phase = "cheer"
@@ -770,9 +806,17 @@ class Architect extends Games.Game:
 					tvy += 900.0 * dt
 					ty += tvy * dt
 					if ty >= WATER + 10.0:
+						Snd.sfx("splash")
 						pop(tx, WATER - 30.0, "💦 Splash!", Color("#8fe3ff"))
 				if pt > 2.4:
-					_next()
+					if job_n > 0 and not retry:
+						retry = true
+						phase = "build"
+						drop.fill(-1.0)
+						msg = "One more try! Strengthen piece %d to carry %d." % [repair+1, WHO[crew[2]][2]]
+						ti = 0
+					else:
+						_next()
 			"cheer":
 				pt += dt
 				if pt > 1.6:
@@ -799,7 +843,11 @@ class Architect extends Games.Game:
 		if spans[i] < 0:
 			if phase == "build":
 				Art.rr(ci, x, y - 4, w, 26, 8, Color(1, 1, 1, 0.35))
-				Art.txt(ci, "+", x + w * 0.5, y + 8, 26, Color(1, 1, 1, 0.9))
+				if blueprint.has(i):
+					Art.rr(ci,x+3,y-5,w-6,30,7,Color("#3f4e68"))
+					Art.txt(ci,MATS[blueprint[i]][0],x+w*.5,y+10,18,Color.WHITE)
+				else:
+					Art.txt(ci, "+", x + w * 0.5, y + 8, 26, Color("#425372"))
 			return
 		var c = Color(MATS[spans[i]][3])
 		Art.rr(ci, x, y, w, 24, 5, c.darkened(0.25))
@@ -822,7 +870,11 @@ class Architect extends Games.Game:
 				ci.draw_line(Vector2(x + 4, y + 44), Vector2(x + w - 4, y + 44), c.darkened(0.1), 4.0, true)
 		if drop[i] < 0.0:
 			Art.circ(ci, x + w * 0.5, DECK - 34.0, 19, Color(0, 0, 0, 0.12))
-			Art.circ(ci, x + w * 0.5, DECK - 36.0, 19, Color.WHITE)
+			var tint := Color.WHITE
+			if phase == "build":
+				tint = Color("#c6f8cd") if strength(i) >= WHO[crew[2]][2] else Color("#ffdda8")
+				if i == repair: Art.txt(ci,"Fix",x+w*.5,DECK-73,17,Color("#704525"))
+			Art.circ(ci, x + w * 0.5, DECK - 36.0, 19, tint)
 			Art.txt(ci, str(strength(i)), x + w * 0.5, DECK - 36.0, 22, Color("#444455"))
 
 	func draw(ci: CanvasItem) -> void:
@@ -846,6 +898,13 @@ class Architect extends Games.Game:
 		# pillars
 		for j in n - 1:
 			var px = x0() + (j + 1) * sw()
+			if j == channel:
+				var y := WATER - (0.0 if G.reduced_motion() else 3.0*sin(t*3))
+				Art.polyf(ci,[px-33,y-13,px+33,y-13,px+20,y+2,px-21,y+2],Color("#ce5152"))
+				Art.line(ci,px,y-14,px,y-57,Color("#5b3e44"),3)
+				Art.polyf(ci,[px+3,y-54,px+27,y-19,px+3,y-19],Color.WHITE)
+				Art.polyf(ci,[px-3,y-48,px-24,y-19,px-3,y-19],Color("#ffe17b"))
+				continue
 			if j == rock:
 				Art.ell(ci, px, WATER + 6.0, 44, 20, Color("#8f8f9c"))
 				Art.ell(ci, px - 6, WATER + 1.0, 30, 13, Color("#a6a6b3"))
@@ -855,7 +914,7 @@ class Architect extends Games.Game:
 				Art.rr(ci, px - 24, DECK + 16, 48, 12, 4, Color("#77808f"))
 			elif phase == "build":
 				Art.rr(ci, px - 15, DECK + 30, 30, WATER - DECK - 30.0, 6, Color(1, 1, 1, 0.3))
-				Art.txt(ci, "+", px, DECK + 66, 24, Color(1, 1, 1, 0.9))
+				Art.txt(ci, "+", px, DECK + 66, 24, Color("#425372"))
 				if j == rock:
 					Art.txt(ci, "free", px, WATER - 12.0, 14, Color.WHITE)
 		for i in n:

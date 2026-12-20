@@ -186,7 +186,8 @@ func _flow() -> void:
 	_check("dance floor is closed in the daytime", _find_btn(main.ui.modal, "Dance party") == null)
 	main.open_place(G.place("jobs"))
 	await _wait(0.1)
-	_check("Job Center locks Uptown jobs", _find_btn(main.ui.modal, "🔒 Doctor") != null)
+	_check("the Job Center has six available roles and no locked uniforms",
+		main.ui.modal.find_child("ActivityRoom",true,false).objects.size() == 6 and _find_btn(main.ui.modal,"Doctor") == null)
 	await _click("Teacher")
 	await _click("Start")
 	_check("Job Center starts the teacher job", main.scene == "mini" and main.mini.gid == "teacher")
@@ -284,10 +285,9 @@ func _flow() -> void:
 		extra_i += 1
 	var xb = main.mini.game.buttons()[extra_i]
 	await _click_at(Vector2(xb.x + 50.0, xb.y + 50.0 + main.mini.position.y))
+	await _wait(1.15)
 	_check("diner: a wrong ingredient upsets the customer a little", main.mini.game.patience < pat0 - 0.15 and main.mini.game.served.is_empty())
-	for f in main.mini.game.want.duplicate():
-		var fb = main.mini.game.buttons()[main.mini.game.tray.find(f)]
-		await _click_at(Vector2(fb.x + 50.0, fb.y + 50.0 + main.mini.position.y))
+	await _cook_order()
 	_check("diner: serving the order makes the customer happy", main.mini.game.score == 1 and main.mini.game.state == "happy")
 	await _wait(1.5)
 	main.mini.game.patience = 0.02
@@ -302,6 +302,10 @@ func _flow() -> void:
 	await _click("Eat a meal")
 	_check("eating a meal fills the food meter", G.need("food") > 99.0 and G.save.coins == c0 - G.MEAL_COST)
 
+	var meal = main.ui.modal.find_child("ActivityRoom",true,false)
+	_check("the character eats before leaving the restaurant", is_instance_valid(meal) and meal._eating > 0)
+	await _wait(1.7)
+	_check("meal ends on the street without another charge", not G.modal and G.save.coins == c0 - G.MEAL_COST)
 	var n = main.city.npcs[0]
 	c0 = G.save.coins
 	main.city.px = n.x + 300.0
@@ -320,10 +324,20 @@ func _flow() -> void:
 	_check("went inside the mall", main.scene == "mall")
 	await _click_at(Vector2(main.mall.SPOTS[3].x - main.mall.cam, 300.0 + main.mall.position.y))
 	await _wait(4.5)
-	_check("tapping the pet shop walks there and opens it", G.modal and abs(main.mall.px - main.mall.SPOTS[3].x) < 8.0)
+	_check("tapping the Pet Adoption walks there and opens it", G.modal and abs(main.mall.px - main.mall.SPOTS[3].x) < 8.0)
 	await _click("Free!")
-	await _wait(0.2)
-	_check("adopted a first pet for free", G.save.pets.size() == 1)
+	await _wait(.15)
+	c0 = G.save.coins
+	var visit = main.ui.modal.find_child("ActivityRoom",true,false)
+	await _click("Wheel")
+	visit._adopt()
+	_check("a skipped pet task cannot complete an adoption", visit.step == 0 and G.save.pets.is_empty())
+	for key in ["Nest","Seeds","Wheel"]:
+		await _click(key)
+		await _wait(1.2)
+	await _click("Adopt for free")
+	await _wait(.2)
+	_check("adopted a first pet for free", G.save.pets.size() == 1 and G.save.coins == c0)
 	await _click("Bow")
 	_check("pet accessory changed", G.save.pets[0].acc == "bow")
 	c0 = G.save.coins
@@ -335,7 +349,7 @@ func _flow() -> void:
 	await _click("treat")
 	_check("pet treat makes the pet happier", G.save.pets[0].happy == 65)
 	await _click("✖")
-	_check("pet shop closed", not G.modal)
+	_check("Pet Adoption closed", not G.modal)
 
 	main.mall.open_spot(main.mall.SPOTS[1])
 	await _wait(0.2)
@@ -386,9 +400,12 @@ func _flow() -> void:
 	await _wait(0.2)
 	await _click("Done")
 	_check("arcade is fun and returns to the same spot in the mall", main.scene == "mall" and G.need("fun") > fun0 + 20.0 and abs(main.mall.px - mx) < 1.0)
-	main.leave_mall()
-	await _wait(0.8)
-	_check("left the mall", main.scene == "city" and abs(main.city.px - G.place("mall").x) < 5.0)
+	main.mall.px = main.mall.W-72
+	G.move = 1
+	await _wait(.18)
+	G.move = 0
+	await _wait(.8)
+	_check("the far end of the mall leads back to the street", main.scene == "city" and abs(main.city.px - G.place("mall").x) < 5.0)
 
 	main.open_place(G.place("home"))
 	await _wait(0.8)
@@ -709,6 +726,27 @@ func _task_drag(a: Vector2, b: Vector2) -> void:
 	await _drag_at(local*a, local*b)
 
 
+func _chef_move(p: Vector2) -> void:
+	var player = main.mini.player
+	await _click_at(main.mini.get_global_transform_with_canvas()*p)
+	var elapsed := 0.0
+	while player.stage != "" and elapsed < 3:
+		await _wait(.06)
+		elapsed += .06
+
+
+func _cook_order() -> void:
+	var g = main.mini.game
+	var player = main.mini.player
+	for item in g.want.duplicate():
+		if g.carry < 0: await _chef_move(player.center(g.buttons()[g.tray.find(item)]))
+		_check("chef walks to collect " + item, g.carry == g.tray.find(item))
+		if g.next_station() < 3: await _chef_move(player.station(g.next_station()))
+		await _chef_move(player.station(3))
+		_check("chef prepared and plated " + item, item in g.served and g.score == 0)
+	await _chef_move(player.station(4))
+
+
 func _flow_tasks() -> void:
 	_demo_save()
 	main.start_city()
@@ -722,8 +760,10 @@ func _flow_tasks() -> void:
 	await _task_drag(tile, Vector2(g.cx(), 100))
 	_check("a missed kitchen drop leaves the order intact", g.served.is_empty() and g.score == 0)
 	var prev: Vector2 = worker.feet
-	await _task_drag(tile, worker.target())
-	await _wait(0.25)
+	await _click_at(mini.get_global_transform_with_canvas()*tile)
+	_check("picking a tile does not instantly deliver it", g.served.is_empty() and g.score==0)
+	await _wait(1.3)
+	await _cook_order()
 	_check("the chef walks and plates the requested ingredient", g.state == "happy" and g.score == 1 and worker.feet.distance_to(prev) > 5)
 	main.start_game("icecream")
 	g = mini.game
@@ -764,7 +804,25 @@ func _flow_tasks() -> void:
 	_check("the teller can complete a payment by dragging", g.score == 1 and g.total() == g.want)
 	await _wait(0.22)
 	_check("the teller stops beside the tray with room for the full face", worker.feet.x + 62 < worker.target().x - 119)
-	for key in ["mailsort","coinsort","healthy"]:
+	main.start_game("coinsort")
+	g = mini.game
+	worker = mini.player
+	var target: int = g.target
+	var lane: float = g.drops.filter(func(d): return d.value==target)[0].x
+	await _task_drag(Vector2(g.cx(),390), Vector2(g.cx()+lane,380))
+	await _wait(2.3)
+	_check("catching a matching coin scores once and changes the label",g.score==1 and g.target!=target)
+	var before := float(g.time)
+	g.height = worker.RIM
+	g.catch_at(g.drops.filter(func(d): return d.value!=g.target)[0].x, worker.RIM, worker.WIDTH)
+	_check("a wrong coin costs time only",g.time==before-2 and g.score==1)
+	var fair := true
+	for i in 60:
+		g.score = i
+		g.init()
+		fair = fair and g.drops.filter(func(d): return d.value==g.target).size()==1
+	_check("every coin wave has one correct lane",fair)
+	for key in ["mailsort","healthy"]:
 		main.start_game(key)
 		g = mini.game
 		worker = mini.player
@@ -772,6 +830,9 @@ func _flow_tasks() -> void:
 		await _task_drag(worker.carry_at(), worker.center(g.bin_rect(g.item.bin)))
 		await _wait(1.0)
 		_check("%s walks an item to the right destination and scores once" % key, worker.feet.distance_to(prev)>12 and g.score == 1)
+		g.score = 5
+		g.next()
+		_check("sorting adds a new challenge after four "+key, (g.bins()==4 and g.item.stamp!=g.item.bin) if key=="mailsort" else g.bins()==3)
 	main.start_game("farm")
 	g = mini.game
 	g.spawn = 40
@@ -860,15 +921,51 @@ func _flow_activities() -> void:
 	_check("a missed token returns to the arcade", main.ui._screen == "arcade" and room._held == -1)
 	await _drag_at(token, _find_btn(main.ui.modal, "Balloon Pop").get_global_rect().get_center())
 	_check("dropping the token into a cabinet opens that game", main.ui._screen == "intro_balloons")
-	main.ui.place_menu(G.place("jobs"))
-	await _wait(0.1)
+	main.open_place(G.place("careers"))
+	await _wait(.1)
+	_check("Career Hall is reachable before the gate with district jobs only", G.place("careers").x < G.gate_x
+		and _find_btn(main.ui.modal,"Teacher") == null and _find_btn(main.ui.modal,"🔒 Doctor") != null)
 	room = main.ui.modal.find_child("ActivityRoom", true, false)
 	var target: Vector2 = room.world.get_global_transform_with_canvas() * Vector2(110, room.world.size.y * 0.91 - 95)
 	var look: Dictionary = G.me().duplicate(true)
 	await _drag_at(_find_btn(main.ui.modal, "Doctor").get_global_rect().get_center(), target)
-	_check("a locked job cannot be started by dragging its uniform", main.ui._screen == "venue_jobs" and G.me() == look)
+	_check("a locked job cannot be started by dragging its uniform", main.ui._screen == "venue_careers" and G.me() == look)
+	G.save.cityLevel = 2
+	main.open_place(G.place("careers"))
+	await _wait(.1)
+	_check("Uptown opens medical jobs, Seaside still locks farming", _find_btn(main.ui.modal,"Doctor") != null
+		and _find_btn(main.ui.modal,"🔒 Doctor") == null and _find_btn(main.ui.modal,"🔒 Farmer") != null)
+	G.save.cityLevel = 1
+	main.open_place(G.place("jobs"))
+	await _wait(.1)
 	await _drag_at(_find_btn(main.ui.modal, "Mail carrier").get_global_rect().get_center(), target)
 	_check("a uniform opens the right workbench without changing the saved outfit", main.ui._screen == "job_mail" and G.me() == look)
+	var pets_before: Array = G.save.pets.duplicate(true)
+	var coins_before: int = G.save.coins
+	var pet_index: int = G.save.activePet
+	G.save.coins = 2000
+	var plans := {}
+	for id in G.PET_TYPES:
+		G.save.activePet = 0
+		var care = preload("res://scripts/ui/adoption.gd").new()
+		care.meet(main.ui,id)
+		await _wait(.11)
+		var plan: Array = care.CARE[id]
+		plans[str(plan)] = true
+		_check("each "+id+" has three care tasks before adoption",care.objects.size()==3 and not care._confirm.visible)
+		G.save.pets = [{"type":"cat","name":"Sam","color":"#ffa832","acc":"none","happy":50}]
+		var cost: int = G.PET_TYPES[id].price
+		var old_coins: int = G.save.coins
+		for task in plan:
+			await _click(task[0])
+			await _wait(1.2)
+		_check("finishing care for "+id+" does not spend coins",care._confirm.visible and G.save.coins==old_coins)
+		await _click("Adopt ·")
+		_check("adoption charges once for "+id,G.save.pets.size()==2 and G.my_pet().type==id and G.save.coins==old_coins-cost)
+	_check("each species has its own care plan",plans.size()==G.PET_TYPES.size())
+	G.save.pets = pets_before
+	G.save.activePet = pet_index
+	G.save.coins = coins_before
 	main.ui.vending()
 	await _wait(0.1)
 	G.save.goals = {"day": G.save.day, "list": []}
@@ -896,6 +993,9 @@ func _flow_activities() -> void:
 	_check("rotating during a drag cancels the purchase", room._held == -1 and G.save.coins == balance)
 	await _drag_at(apple, target)
 	_check("a snack dropped on the player is charged exactly once", G.save.coins == balance - 5 and absf(G.need("food") - 40) < 1)
+	await _touch_kitchen(apple)
+	_check("a snack cannot be purchased twice while dispensing", G.save.coins == balance-5 and room._eating > 0)
+	await _wait(1.65)
 	await _touch_kitchen(apple)
 	_check("a touch and its emulated click buy only one snack", G.save.coins == balance - 10)
 	main.ui.book_list()
@@ -1374,6 +1474,25 @@ func _flow_art() -> void:
 
 
 ## The architect builds a bridge and three travellers try it out.
+func _can_build(g) -> bool:
+	# Use the actual placement tools and strength display, independently of the budget solver.
+	var w: int = g.WHO[g.crew[2]][2]
+	for mask in 1 << (g.n-1):
+		g.spans.fill(-1)
+		g.pillars.fill(false)
+		g.tool = 3
+		for j in g.n-1:
+			if j != g.channel and mask & (1 << j): g._pillar(j,0,0)
+		for i in g.n:
+			for mat in 3:
+				if mat != g.blueprint.get(i,mat): continue
+				g.tool = mat
+				g._span(i,0,0)
+				if g.strength(i) >= w: break
+		if range(g.n).all(func(i): return g.strength(i)>=w) and g.left()>=0: return true
+	return false
+
+
 func _flow_architect() -> void:
 	main.ui.place_menu(G.place("jobs"))
 	await _wait(0.1)
@@ -1384,7 +1503,7 @@ func _flow_architect() -> void:
 	_check("architect: a bridge to build for three travellers, lightest first", main.scene == "mini" and main.mini.gid == "architect" and g.crew.size() == 3
 		and g.WHO[g.crew[0]][2] < g.WHO[g.crew[1]][2] and g.WHO[g.crew[1]][2] < g.WHO[g.crew[2]][2])
 	var heavy: int = g.WHO[g.crew[2]][2]
-	_check("architect: there are enough parts to build it, but not many to spare (%d for weight %d)" % [g.budget, heavy], g.budget == g.cheapest(heavy) + 2 and g.left() == g.budget)
+	_check("architect: there are enough parts to build it, but not many to spare (%d for weight %d)" % [g.budget, heavy], g.budget == g.cheapest(heavy) + 1 and g.left() == g.budget)
 	var oy = main.mini.position.y
 	# all wood: only the lightest can cross
 	g.n = 2
@@ -1417,12 +1536,16 @@ func _flow_architect() -> void:
 		await _wait(0.1)
 		waited += 0.1
 	_check("architect: then the next bridge starts", g.job_n == 1 and g.phase == "build" and g.spans.all(func(m): return m < 0))
+	_check("a boat protects a real support slot", g.channel >= 0)
+	g.tool = 3
+	g._pillar(g.channel,0,0)
+	_check("pillars cannot obstruct navigation", not g.pillars[g.channel])
 	# built properly, everyone gets across
 	var w: int = g.WHO[g.crew[2]][2]
 	for i in g.n:
 		g.spans[i] = 2
 	for j in g.n - 1:
-		g.pillars[j] = true
+		g.pillars[j] = j != g.channel
 	g.budget = 99
 	_check("architect: steel on pillars carries the heaviest traveller", range(g.n).all(func(i): return g.strength(i) >= w))
 	r = g.test_rect()
@@ -1444,7 +1567,7 @@ func _flow_architect() -> void:
 		g.job_n = k % 5
 		g.new_job()
 		seen["%d %s %d" % [g.n, str(g.crew), g.rock]] = true
-		if g.cheapest(g.WHO[g.crew[2]][2]) > g.budget or g.budget > 40:
+		if not _can_build(g) or g.cheapest(g.WHO[g.crew[2]][2]) > g.budget or g.budget > 40:
 			seen["broken"] = true
 	_check("architect: the bridges differ, and each can always be built (%d kinds in 30)" % seen.size(), seen.size() >= 20 and not seen.has("broken"))
 	main.mini.finish()
@@ -1659,7 +1782,18 @@ func _flow_sports() -> void:
 	up.position = mv.position
 	get_viewport().push_input(up, true)
 	await _wait(2.5)
-	_check("billiards: letting go shoots, and the ball it hits drops into the corner hole", g.score >= 1 and g.balls[1].inp and g.shots == 1)
+	_check("billiards: letting go shoots, and the ball it hits drops into the corner hole", g.score == 1 and g.balls[1].inp and g.shots == 1 and g.next_ball == 2)
+	g.balls[3].inp = true
+	g._pocket(g.balls[3],Vector2.ZERO)
+	g._settle()
+	_check("an early number is returned without scoring",not g.balls[3].inp and g.score == 1 and g.next_ball == 2)
+	g.two_players()
+	g.in_shot = true
+	g._settle()
+	_check("a miss passes play to stripes",g.turn == 1 and g.remaining(0)==7 and g.remaining(1)==7)
+	var eight = g.balls.filter(func(b): return b.c == 7)[0]
+	g._pocket(eight,Vector2.ZERO)
+	_check("an early eight loses", g.winner == 0)
 	await _end_game()
 
 	main.start_game("hoops")
@@ -1688,7 +1822,7 @@ func _flow_sports() -> void:
 	g.kt = PI * 0.5
 	await _click_at(Vector2(g.cx() + sin(g.kt) * 178.0, 240.0 + oy))
 	await _wait(0.7)
-	_check("soccer: a kick straight at the keeper is saved", g.score == sc)
+	_check("soccer: a kick straight at the keeper activates the glove animation", g.score == sc and g.saved and g.k > 1)
 	await _end_game()
 
 	main.start_game("hockey")
@@ -1903,6 +2037,48 @@ func _check_jingles() -> void:
 	_check("the master sound switch also silences jingles", Snd.idx == index)
 
 
+func _check_effects() -> void:
+	var previous := [G.save.music, Snd.song_id, Snd.environment, Snd.ambience]
+	var env := preload("res://scripts/core/ambience.gd").new()
+	Snd.ambience = env
+	env.setup(Snd, Snd._audio_player)
+	var ok := true
+	for key in Snd.EFFECTS.keys()+["shore","surf","leaves","crickets","warble","whistle","trill","simmer"]:
+		var audio = env.clip(key)
+		ok = ok and audio is AudioStreamWAV and audio.get_length() > .05 and audio.loop_mode == AudioStreamWAV.LOOP_DISABLED
+	_check("all action sounds, surf and nature calls load",ok)
+	G.save.music = false
+	G.save.sound = true
+	G.save.effects = true
+	Snd.update_music("mini",3,"p_fish")
+	Snd._process(.1)
+	var first: AudioStream = env.voices[0].stream
+	Snd.update_music("city",3,"","venue_beach")
+	Snd._process(.1)
+	_check("fishing and beach share the same swell with music off",env.area=="shore"
+		and env.voices[0].playing and first==env.voices[0].stream and env.voices.filter(func(p):return p.playing).size()==1)
+	_check("park birds give way to crickets after dark",env.for_area("park",false)=="park" and env.for_area("park",true)=="night")
+	for i in 8: env.tick(.1,"park",0)
+	_check("trees and a bird replace the waves",env.voices.filter(func(p):return p.playing and p.get_meta("area")=="park").size()==2)
+	for zone in ["shore","night","park","kitchen"]:
+		for i in 2: env.tick(.1,zone,0)
+	for i in 8: env.tick(.1,"kitchen",.4)
+	_check("quick changes leave only the kitchen with a quiet backing",env.voices.size()==4 and env._gain<.5
+		and env.voices.all(func(p):return not p.playing or p.get_meta("area")=="kitchen"))
+	for setting in ["effects","sound"]:
+		G.save[setting]=false
+		Snd._stop_muted()
+		_check(setting+" immediately stops all ambient players",env.voices.all(func(p):return not p.playing))
+		G.save[setting]=true
+		Snd._process(.1)
+	env.silence()
+	for voice in env.voices: voice.queue_free()
+	G.save.music=previous[0]
+	Snd.song_id=previous[1]
+	Snd.environment=previous[2]
+	Snd.ambience=previous[3]
+
+
 func _check_instrument_routing() -> void:
 	var studio = preload("res://scripts/ui/town_studio.gd")
 	var old_audio := [G.save.sound, G.save.effects, G.save.instruments]
@@ -1935,6 +2111,7 @@ func _check_instrument_routing() -> void:
 						correct = correct and Snd.players[before].get_meta("instrument", false)
 	_check("Studio drum, notes and piano follow Instruments while taps follow Effects and All audio overrides both", correct)
 	_check_jingles()
+	_check_effects()
 	if created:
 		for voice in Snd.players:
 			voice.stop()

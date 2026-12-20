@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## Everything that sits on top of the game: the HUD (coins, clock, mini map, arrows)
-## and every menu (character creator, shops, pet shop, coin shop, results).
+## and every menu (character creator, shops, pet adoption, coin shop, results).
 
 const Venue = preload("res://scripts/ui/venue.gd")
 const Art = preload("res://scripts/draw/art.gd")
@@ -736,7 +736,7 @@ func help() -> void:
 	var tips = [
 		["👆", "Tap to walk, hold ◀ ▶ to steer, and tap Jump to hop."],
 		["🏠", "Tap a building to walk to it and go inside."],
-		["💼", "Do jobs to earn coins 🪙. The Job Center lists them all."],
+		["💼", "Start at the Job Center. Find more jobs at Career Hall by the Uptown gate."],
 		["🛍️", "Spend coins at the Mall on clothes, furniture and pets."],
 		["🍔", "Keep your character fed, rested and happy to earn bonus coins."],
 		["🗺️", "Tap a place on the map to enter. Choose Walk here first to start outside."],
@@ -1660,9 +1660,11 @@ func place_menu(b: Dictionary) -> void:
 	var room := Venue.new()
 	var hint := "Tap an object or bring it to your character."
 	if b.id == "school": hint = "Pick up a book, paint at the easel or try the piano."
-	if b.id == "jobs": hint = "Drag a uniform onto your character to try a job."
+	if b.id == "jobs": hint = "Try a uniform. More jobs are at Career Hall by the Uptown gate."
+	if b.id == "careers" and G.save.cityLevel < 3:
+		hint = "Open Uptown and Seaside to unlock these jobs." if G.save.cityLevel == 1 else "Open Seaside for two more jobs."
 	if b.id == "cafe": hint = "Pick up the chef hat to work or buy a meal."
-	room.build(self, b.name, "venue_" + b.id, b.id, hint)
+	room.build(self, b.name, "venue_" + b.id, "jobs" if b.id == "careers" else b.id, hint)
 	if b.id == "dance" and not G.is_night():
 		room.notice.text = "The Dance Floor opens at 8 PM. Come back tonight!"
 		room.put("closed", "Back to town", close, "", {"icon": "🌙"})
@@ -1672,8 +1674,9 @@ func place_menu(b: Dictionary) -> void:
 		room.put("art", "Art Class", art_menu)
 		room.put("music", "Music Class", music_class, "", {"furniture": "piano"})
 		return
-	if b.id == "jobs":
+	if b.id in ["jobs", "careers"]:
 		for job in G.JOBS:
+			if (job[2] == 1) != (b.id == "jobs"): continue
 			var locked: bool = job[2] > G.save.cityLevel
 			var title: String = job[0].get_slice(" ", 0)
 			var role: String = job[0].trim_prefix(title).strip_edges()
@@ -1702,7 +1705,9 @@ func place_menu(b: Dictionary) -> void:
 	if b.id == "library":
 		room.put("read", "Read a book", book_list)
 	if b.id == "cafe":
-		room.put("meal", "Eat a meal · %d coins" % G.MEAL_COST, main.eat_meal, "", {"icon": "🍔"})
+		room.put("meal", "Eat a meal · %d coins" % G.MEAL_COST, func():
+			if main.eat_meal(): room.eat()
+			else: room.cancel_toss(), "", {"icon": "🍔"})
 
 
 # ---------------------------------------------------------------- library books
@@ -2116,12 +2121,13 @@ func _set_school(id: String, b: Dictionary) -> void:
 
 func vending() -> void:
 	var room := Venue.new()
-	room.build(self, "Snacks", "vending", "vending", "Drop food on your character or tap to buy. %d coins" % G.save.coins)
+	room.build(self, "Vending Machine", "vending", "vending", "Tap a snack or drag it to your character. %d coins" % G.save.coins)
 	for i in G.VEND.size():
 		var snack: Array = G.VEND[i]
 		var label: String = snack[0]
 		room.put("snack%d" % i, label, func():
 			if main.buy_snack(snack):
+				room.eat()
 				room.notice.text = "Yum! %d coins left." % G.save.coins
 			else:
 				room.cancel_toss(), "%s · %d coins" % [label.substr(label.find(" ") + 1), snack[1]], {"icon": label.get_slice(" ", 0)})
@@ -2169,7 +2175,9 @@ func game_intro(gid: String) -> void:
 	gear.start = true
 	room.build(self, g.title, "intro_" + gid, gear.style, "Tap to start or drag the object to your character.", G.in_uniform(gid), animal)
 	room.put(gear.get("prop", gid), "Start!", main.start_game.bind(gid), "", gear)
-	if gid in ["chef", "farm", "fish"] and Net.online and not Net.friends.is_empty():
+	if gid == "pool":
+		room.top(mk_btn("2 players here", YELLOW, _local_pool, 17))
+	if gid in ["chef", "farm", "fish", "pool"] and Net.online and not Net.friends.is_empty():
 		room.top(mk_btn("Play together", GREEN, Party.invite.bind("p_" + gid), 17))
 	var instructions := mk_lbl(g.how, 19, INK, 810)
 	instructions.add_theme_stylebox_override("normal", sbox(CREAM, 16, 9, false))
@@ -2183,10 +2191,18 @@ func game_intro(gid: String) -> void:
 				game_intro(gid), 18, Vector2(150, 46)))
 
 
+func _local_pool() -> void:
+	main.start_game("pool")
+	main.mini.game.two_players()
+
+
 func result(gid: String, g, coins: int, bonus := 0) -> void:
 	var v = open("", false)
 	var party = gid.begins_with("p_")
-	if party:
+	var doubles: bool = gid == "pool" and g.duo
+	if doubles:
+		v.add_child(mk_lbl("Player %d wins!" % (g.winner+1) if g.winner >= 0 else "Game over", 32, RED))
+	elif party:
 		# a play-together game says who won instead of a score
 		v.add_child(mk_lbl(g.end_text if g.end_text != "" else "Thanks for playing!", 32, RED, 460.0))
 	else:
@@ -2227,7 +2243,7 @@ func result(gid: String, g, coins: int, bonus := 0) -> void:
 				main.leave_game()
 				Party.invite(gid), 22, Vector2(190, 56)))
 	else:
-		h.add_child(mk_btn("🔁 Again", YELLOW, func(): main.start_game(gid), 22, Vector2(170, 56)))
+		h.add_child(mk_btn("🔁 Again", YELLOW, _local_pool if doubles else main.start_game.bind(gid), 22, Vector2(170, 56)))
 	h.add_child(mk_btn("✔ Done", GREEN, func(): main.leave_game(), 22, Vector2(170, 56)))
 
 
@@ -2414,15 +2430,14 @@ func _home_icon(ci: CanvasItem, id: String) -> void:
 	Art.miniature(ci, G.place(G.home_address(id)), Vector2(95, 112), Vector2(168, 107))
 
 
-# ============================================================== pet shop
+# ============================================================== pet adoption
 
 func pet_shop(tab: String) -> void:
-	var v = open("🐾 Pet Shop", true, Vector2(690, 330), "pets" + tab)
+	var v = open("🐾 Pet Adoption", true, Vector2(690, 330), "pets" + tab)
 	_tabs(v, [["adopt", "💛 Adopt"], ["mine", "🐶 My pets"]], tab, pet_shop)
 	if tab == "adopt":
 		var first = G.save.pets.is_empty()
-		if first:
-			v.add_child(mk_lbl("Your first pet is free! 🎁", 20, Color("#e0a020")))
+		v.add_child(mk_lbl("Play together first. Your first pet is free!" if first else "Meet a pet and help it settle in before adopting.", 18, INK))
 		var f = flow()
 		v.add_child(f)
 		for id in G.PET_TYPES:
@@ -2430,18 +2445,14 @@ func pet_shop(tab: String) -> void:
 			var price: int = 0 if first else d.price
 			var p = {"type": id, "color": d.color, "acc": "none"}
 			var pic = mk_pic(Vector2(130, 100), func(ci): Art.draw_pet(ci, p, Art.xf(55, 90, 1.25)))
-			var b = mk_btn("Free!" if first else "🪙 %d" % price, GREEN if first else YELLOW, func():
+			var b = mk_btn("Meet · Free!" if first else "Meet · %d 🪙" % price, GREEN if first else YELLOW, func():
 				if G.save.pets.size() >= 6:
 					G.say("Your home is full of pets already!")
 					return
-				if price == 0 or G.spend(price):
-					G.save.pets.append({"type": id, "name": d.name, "color": d.color, "acc": "none", "happy": 50})
-					G.save.activePet = G.save.pets.size() - 1
-					G.save_game()
-					main.refresh_all()
-					Snd.sfx("win")
-					G.say("🎉 You adopted a %s! Give it a name." % d.name.to_lower())
-					pet_shop("mine"), 18)
+				if G.save.coins < price:
+					G.say("Save up %d more coins to adopt this pet." % (price - G.save.coins))
+					return
+				preload("res://scripts/ui/adoption.gd").new().meet(self, id), 16)
 			f.add_child(card(pic, d.name, [b], 150.0))
 	else:
 		if G.save.pets.is_empty():

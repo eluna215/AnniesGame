@@ -87,7 +87,8 @@ static func _diner(ci: CanvasItem,g,off: float) -> void:
 	for k in 3: Art.star(ci,cx-57+k*57,302,14,GOLD if k<g.s.round or (k==g.s.round and g.plated()) else PAPER)
 	Art.ell(ci,cx,247,102,20,PAPER)
 	Art.ell(ci,cx,246,80,12,Color("#d1e7ea"))
-	if g.plated(): Food.dish(ci,recipe,Vector2(cx,226),1.08)
+	if g.plated() and g.landed.max() == 0:
+		Food.dish(ci,recipe,Vector2(cx,226),1.08)
 	else:
 		for k in recipe.needs.size():
 			var j: int = g.s.tray.find(recipe.needs[k])

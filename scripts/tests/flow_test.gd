@@ -762,6 +762,8 @@ func _flow_tasks() -> void:
 	for i in g.want:
 		await _task_drag(worker.center(g.buttons()[0]), worker.target())
 	_check("the teller can complete a payment by dragging", g.score == 1 and g.total() == g.want)
+	await _wait(0.22)
+	_check("the teller stops beside the tray with room for the full face", worker.feet.x + 62 < worker.target().x - 119)
 	for key in ["mailsort","coinsort","healthy"]:
 		main.start_game(key)
 		g = mini.game

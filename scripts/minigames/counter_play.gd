@@ -32,9 +32,15 @@ func pick(at: Vector2) -> int:
 	return EMPTY
 
 
+func go(at: Vector2, facing_x: float) -> void:
+	# Leave space for the customer's hair and the far edge of the tray,
+	# even when moving with the arrow keys between orders.
+	var right: float = g.cx() + (81 if id == "bank" else 103)
+	super.go(Vector2(clampf(at.x, g.cx() - 225, right), 398), facing_x)
+
+
 func approach(at: Vector2) -> void:
-	var tx := clampf(at.x - 50, g.cx() - 250, g.cx() + 137)
-	go(Vector2(tx, 398), at.x)
+	go(Vector2(at.x - 50, 398), at.x)
 
 
 func on_tray(at: Vector2) -> bool:
@@ -90,11 +96,44 @@ func _item(ci: CanvasItem, i: int, p: Vector2, r: float) -> void:
 			Art.ell(ci, p.x - r*0.3, p.y - r*0.36, r*0.29, r*0.16, flavor.lightened(0.45))
 
 
+func _upper_wall(ci: CanvasItem, paint: Color, room: float) -> void:
+	# On a tall screen the play area sits well below the score bar.
+	var y := -0.44 * (room - 110)
+	for x in [g.cx()-302, g.cx()+302]:
+		Art.line(ci, x, -room, x, y, paint.darkened(0.35), 5)
+		Art.rr(ci, x-11, y-29, 22, 33, 7, paint.darkened(0.35))
+		Art.circ(ci, x, y+27, 47, Color(1,0.95,0.68,0.27))
+		Art.circ(ci, x, y+20, 24, Color("#ffefaf"))
+		Art.circ(ci, x, y, 34, paint)
+		Art.rr(ci, x-45, y, 90, 20, 10, paint)
+		Art.rr(ci, x-45, y+14, 90, 7, 3, GOLD)
+	var mid: float = g.cx()
+	Art.circ(ci, mid, y+6, 66, paint.darkened(0.17))
+	Art.circ(ci, mid, y, 66, paint)
+	Art.circ(ci, mid, y, 56, PAPER)
+	if id == "bank":
+		# A vault wheel rather than another numbered coin to drag.
+		Art.circ(ci, mid, y, 47, paint.lightened(0.53))
+		ci.draw_arc(Vector2(mid,y), 32, 0, TAU, 48, paint.darkened(0.2), 6, true)
+		for i in 6:
+			var spoke := Vector2.from_angle(i * TAU / 6) * 32
+			Art.line(ci, mid, y, mid+spoke.x, y+spoke.y, paint.darkened(0.2), 7)
+		Art.circ(ci, mid, y, 15, paint)
+		Art.circ(ci, mid, y, 10, GOLD)
+	elif id == "icecream":
+		g.cone(ci, [0,1], mid, y+5, 0.56)
+	else:
+		Art.txt(ci, g.dish.pic, mid, y, 68, PAPER)
+
+
 func _shop(ci: CanvasItem) -> void:
 	var paint: Color = TINT[id]
 	g.bg(ci, paint.lightened(0.72))
+	var room := (ci.get_viewport_rect().size.y - 540.0) * 0.5
 	for x in range(20, int(g.vw), 62):
-		Art.line(ci, x, -500, x, 317, paint.lightened(0.64), 4)
+		Art.line(ci, x, -room, x, 317, paint.lightened(0.64), 4)
+	if room > 262:
+		_upper_wall(ci, paint, room)
 	wood(ci, 317, g.vw, Color("#dfa878"))
 	if id == "bank":
 		for x in [g.cx()-370, g.cx()+350]:
@@ -187,6 +226,12 @@ func draw(ci: CanvasItem) -> void:
 	actor(ci, parcel >= 0)
 	_station(ci)
 	ci.draw_rect(Rect2(-200, 404, g.vw+400, 1400), TINT[id])
+	if ci.get_viewport_rect().size.y > 792:
+		var panel: Color = TINT[id]
+		Art.rr(ci, 0, 542, g.vw, 12, 4, panel.darkened(0.15))
+		for i in range(-1, int(g.vw/212)+1):
+			Art.rr(ci, i*212+8, 577, 196, 420, 19, panel.darkened(0.09))
+			Art.rr(ci, i*212+16, 586, 180, 407, 15, panel)
 	Art.rr(ci, 0, 403, g.vw, 12, 4, Color("#814d3b"))
 	Art.rr(ci, 0, 399, g.vw, 8, 3, Color("#ffdeac"))
 	var trays: Array = g.buttons()

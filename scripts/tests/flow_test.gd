@@ -306,7 +306,9 @@ func _flow() -> void:
 	c0 = G.save.coins
 	main.city.px = n.x + 300.0
 	await _wait(0.1)
-	await _click_at(Vector2(n.x - main.city.cam, G.GY - 60.0 + main.city.position.y))
+	# A walking neighbor can pass in front of a tiny door. Tap the face
+	# above the door, using the same shifted position as the street art.
+	await _click_at(n.a.to_global(Vector2(0, -115)))
 	_check("tapping an NPC makes them talk and gift a coin", n.say_t > 0.0 and G.save.coins == c0 + 5)
 	var street_gifts: Array[Node] = main.ui._gifts.get_children()
 	_check("a street gift reveals the giver and five coins", street_gifts.size() == 1 and street_gifts[0].giver_name == n.name and street_gifts[0].coins == 5)

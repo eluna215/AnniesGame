@@ -85,6 +85,7 @@ class Game:
 	var t := 0.0
 	var over := false
 	var vw := 960.0
+	var schoolroom := false
 	var fx := []
 
 	func init() -> void:
@@ -113,8 +114,36 @@ class Game:
 	func bad(x: float, y: float, msg := "Oops!") -> void:
 		Snd.sfx("bad")
 		pop(x, y, msg, Color("#ff6b6b"))
+	# Keep the painting hand beside the page so even a short stroke stays visible.
+	func painter(ci: CanvasItem, at: Vector2, scale: float, color: Color, painting: bool) -> void:
+		var me := G.me()
+		if me.is_empty():
+			return
+		var tilt := 0.0 if G.reduced_motion() or not painting else sin(t * 12) * 0.18
+		Art.draw_char(ci, me, Art.xf(at.x, at.y, scale),
+			{"reach": (0.86 if painting else 0.47) + tilt, "push": true})
+		var angle := 0.12 + ((0.86 if painting else 0.47) + tilt) * 1.6
+		var hand := at + (Vector2(28, -76) + Vector2(sin(angle), cos(angle)) * 36) * scale
+		var tip := hand + Vector2(22 + tilt * 36, -40) * scale
+		ci.draw_line(hand, tip, Color("#a35f46"), 7 * scale, true)
+		ci.draw_circle(tip, 10 * scale, Color("#70483e"))
+		ci.draw_circle(tip, 8 * scale, color)
+
 	func bg(ci: CanvasItem, col: Color) -> void:
 		ci.draw_rect(Rect2(-200, -1500, vw + 400, 3500), col)
+		if schoolroom:
+			for x in range(8, int(vw), 71):
+				Art.line(ci, x, -600, x, 392, col.darkened(0.05), 4)
+			ci.draw_rect(Rect2(-200, 390, vw+400, 1200), Color("#deb087"))
+			Art.rr(ci, 0, 381, vw, 15, 2, Color("#b67d57"))
+			for y in range(428, 1030, 48):
+				Art.line(ci, 0, y, vw, y, Color("#c99b73"), 2)
+			for x in [cx()-411, cx()+411]:
+				Art.rr(ci, x-47, 94, 94, 158, 19, Color("#fffbef"))
+				Art.rr(ci, x-39, 102, 78, 142, 15, Color("#a1ddf7"))
+				Art.circ(ci, x+16, 128, 14, Color("#ffe077"))
+				Art.rr(ci, x-44, 164, 88, 8, 3, Color("#fffbef"))
+				Art.rr(ci, x-55, 249, 110, 9, 3, Color("#b67d57"))
 
 
 ## Hands out the numbers 0 .. n-1 in a mixed-up order, and only starts again once every one
@@ -608,6 +637,7 @@ class Trace extends Game:
 			ci.draw_circle(a, 13.0, Color("#3fae55"))
 			if strokes.size() > 1 and cp == 0:
 				Art.txt(ci, str(si + 1), a.x, a.y, 16, Color.WHITE)
+		painter(ci, Vector2(x0 - 74, 471), 0.61, ink, finger)
 		# the teaching card
 		var rx = cx() + 20.0
 		Art.rr(ci, rx, y0 - 32, 330, 300, 26, Color.WHITE)
@@ -1338,6 +1368,8 @@ class Dance extends Game:
 	var idx := 0
 	var lit := -1
 	var lit_t := 0.0
+	var dancer := Vector2(-90, 327)
+	var step_to := Vector2(-90, 327)
 
 	func _init() -> void:
 		title = "Dance Party"
@@ -1359,12 +1391,15 @@ class Dance extends Game:
 	func flash(i: int) -> void:
 		lit = i
 		lit_t = 0.32
+		var tile := pad(i)
+		step_to = Vector2(tile.x + tile.w * 0.5 - cx(), tile.y + tile.h - 12)
 		Snd.tone(Snd.midi(NOTES[i]), 0.3, "tri", 0.3)
 
 	func pad(i: int) -> Dictionary:
 		return {"x": cx() - 170 + (i % 2) * 175.0, "y": 200.0 + (i / 2) * 150.0, "w": 165.0, "h": 140.0}
 
 	func update(dt: float) -> void:
+		dancer = step_to if G.reduced_motion() else dancer.move_toward(step_to, 1130 * dt)
 		lit_t -= dt
 		pt += dt
 		if phase == "show" and pt >= 0.5:
@@ -1417,7 +1452,10 @@ class Dance extends Game:
 			Art.button(ci, p, col.lightened(0.25) if on else col.darkened(0.45))
 		var me = G.me()
 		if not me.is_empty():
-			Art.draw_char(ci, me, Art.xf(cx() - 330, 500, 1.35, 1.0 if sin(t * 4.0) > 0.0 else -1.0), {"walk": t * 9.0})
+			var hop := 0.0 if G.reduced_motion() else sin(PI * maxf(0.0, lit_t) / 0.32)
+			var face := 1.0 if step_to.x > 0 else -1.0
+			Art.draw_char(ci, me, Art.xf(cx() + dancer.x, dancer.y - hop * 20, 0.69, face),
+				{"walk": t * 16 if dancer != step_to else 0.0, "jump": hop, "reach": hop * 0.67})
 		var p2 = G.my_pet()
 		if not p2.is_empty():
 			Art.draw_pet(ci, p2, Art.xf(cx() + 330, 500, 1.5, -1.0), {"walk": t * 10.0})
@@ -1723,12 +1761,31 @@ class Farm extends Game:
 
 	func draw(ci: CanvasItem) -> void:
 		bg(ci, Color("#bfe9ff"))
-		ci.draw_rect(Rect2(-200, 130, vw + 400, 2000), Color("#8fd67f"))
+		Art.circ(ci, cx()+306, 65, 40, Color("#ffde7f"))
+		for i in 5:
+			var x := 77 + i*223
+			Art.ell(ci, x, 127, 156, 45 + (i%3)*11, Color("#93ce8c"))
+			Art.ell(ci, x+118, 55-(i%2)*16, 50, 10, Color("#f6fdff"))
+		ci.draw_rect(Rect2(-200, 130, vw + 400, 2000), Color("#94d683"))
+		for x in range(12, int(vw), 56):
+			Art.rr(ci, x, 97, 15, 56, 5, Color("#f9e8bd"))
+		for y in [107,128]:
+			Art.rr(ci, 0, y, vw, 9, 2, Color("#f1d19f"))
+		for i in 21:
+			var x := 40 + i*46
+			var y := 300 + (i*17)%31
+			Art.line(ci, x, y, x-5, y-8, Color("#61b566"), 3)
+			Art.line(ci, x, y, x+6, y-6, Color("#61b566"), 3)
+			if i%4 == 0:
+				Art.circ(ci, x, y-9, 6, Color("#fff4dd"))
+				Art.circ(ci, x, y-9, 3, Color("#ffbf45"))
 		for i in 8:
 			var q = pos(i)
 			var p = plots[i]
 			Art.ell(ci, q.x, q.y + 18, 82, 30, Color("#7a4f30"))
 			Art.ell(ci, q.x, q.y + 12, 70, 22, Color("#96643f"))
+			for d in [-51, -29, 34, 47]:
+				Art.ell(ci, q.x+d, q.y+16+(d%11), 6, 3, Color("#bd8956"))
 			match p.s:
 				1:
 					var k = clamp(p.t / 1.3, 0.2, 1.0)
@@ -1940,6 +1997,12 @@ class Fire extends Game:
 	func draw(ci: CanvasItem) -> void:
 		bg(ci, Color("#ffd9b8"))
 		ci.draw_rect(Rect2(-200, 500, vw + 400, 2000), Color("#8a8f9c"))
+		for i in 9:
+			var h := 120 + (i*73)%179
+			var x := i*118 - 32
+			Art.rr(ci,x,500-h,115,h,8,Color("#ecb590"))
+			for j in 3:
+				Art.rr(ci,x+10+j*34,516-h,24,42,4,Color("#ffe4ba"))
 		Art.rr(ci, cx() - 235, 84, 470, 440, 20, Color("#e08a6a"))
 		Art.rr(ci, cx() - 250, 70, 500, 30, 10, Color("#b96a4f"))
 		for i in 9:
@@ -1948,7 +2011,18 @@ class Fire extends Game:
 			Art.rr(ci, r.x, r.y, r.w, r.h, 8, Color("#5a6a8a") if cells[i].lvl == 0 else Color("#ffb347"))
 			if cells[i].lvl > 0:
 				var wob = sin(t * 12.0 + i) * 3.0
-				Art.txt(ci, "🔥", r.x + r.w * 0.5, r.y + r.h * 0.5 + wob, 34 + cells[i].lvl * 20, Color.WHITE)
+				var x: float = r.x + r.w * 0.5
+				var y: float = r.y + 68
+				var h: float = 43 + cells[i].lvl*12
+				if G.reduced_motion(): wob = 0
+				for side in [-1, 0, 1]:
+					var dx := float(side)*20
+					var top: float = y - h*(1.0 if side == 0 else 0.61)
+					Art.polyf(ci,[x+dx-19,y,x+dx+wob,top,x+dx+21,y],Color("#ef6138"))
+					Art.circ(ci,x+dx,y,18,Color("#ef6138"))
+				Art.ell(ci,x,y,24,17,Color("#ffd441"))
+				Art.polyf(ci,[x-23,y,x-wob,y-h*0.59,x+23,y],Color("#ffd441"))
+				Art.circ(ci,x,y,10,Color("#fff6ad"))
 		for s in splash:
 			var k = s.t / 0.3
 			Art.circ(ci, s.x, s.y, 20 + k * 40, Color(0.45, 0.8, 1.0, 0.7 * (1.0 - k)))
@@ -1960,6 +2034,8 @@ class Fire extends Game:
 class Treats extends Game:
 	var px := 480.0
 	var tx := 480.0
+	var owner_x := 0.0
+	var cheer := 0.0
 	var items := []
 	var spawn := 0.5
 	var walk := 0.0
@@ -1976,6 +2052,7 @@ class Treats extends Game:
 	func init() -> void:
 		px = cx()
 		tx = px
+		owner_x = px - 110
 
 	func update(dt: float) -> void:
 		if abs(tx - px) > 4.0:
@@ -1984,6 +2061,9 @@ class Treats extends Game:
 			walk += dt * 14.0
 		else:
 			walk = 0.0
+		var side := 1 if px < 160 or (owner_x > px and px < vw - 160) else -1
+		owner_x = move_toward(owner_x, px + side * 110, 690 * dt)
+		cheer = maxf(0.0, cheer - dt)
 		spawn -= dt
 		if spawn <= 0.0:
 			spawn = randf_range(0.45, 0.85)
@@ -1996,6 +2076,7 @@ class Treats extends Game:
 					score = max(0, score - 1)
 					bad(it.x, 380, "Pee-yew!")
 				else:
+					cheer = 0.36
 					good(it.x, 380)
 		items = items.filter(func(it): return not it.gone and it.y < 600.0)
 
@@ -2009,6 +2090,11 @@ class Treats extends Game:
 		ci.draw_rect(Rect2(-200, 450, vw + 400, 2000), Color("#7fd18b"))
 		Art.tree(ci, 90, 460, 1.3)
 		Art.tree(ci, vw - 90, 460, 1.1)
+		var me := G.me()
+		if not me.is_empty():
+			var hop := 0.0 if G.reduced_motion() else sin(PI * cheer / 0.36)
+			Art.draw_char(ci, me, Art.xf(owner_x, 458 - hop * 12, 0.74, 1 if owner_x < px else -1),
+				{"walk": walk, "jump": hop, "reach": hop})
 		for it in items:
 			Art.txt(ci, "🧦" if it.bad else "🦴", it.x, it.y, 44, Color.WHITE)
 		var p = G.my_pet()

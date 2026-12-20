@@ -473,6 +473,8 @@ class Studio extends Games.Game:
 				if glow * 12.0 > 2.0:
 					Art.star(ci, p.x, p.y, glow * 12.0, Color(1.0, 0.85, 0.3, min(1.0, glow)))
 		_draw_panel(ci)
+		var feet := Vector2(panel_x() + 30, 870) if stacked else Vector2(O.x - 77, 500)
+		painter(ci, feet, 0.54 if stacked else 0.78, Color(COLS[col]), cur != null or finger != null)
 
 	func _draw_dots(ci: CanvasItem, O: Vector2) -> void:
 		var mid = Vector2(P * 0.5, P * 0.5)

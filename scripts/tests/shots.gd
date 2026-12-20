@@ -24,6 +24,10 @@ func _report_shot(args: Array) -> void:
 		result.market = aisle.get_parent().step
 	result.room = main.ui._screen
 	result.coins = G.save.coins
+	if main.scene == "mini" and main.mini.game != null:
+		result.points = main.mini.game.score
+		if main.mini.gid == "bank": result.paid = main.mini.game.total()
+		if main.mini.gid == "mailsort": result.box = main.mini.game.item.bin
 	result.school = G.modal and _find_btn(main.ui.modal, "Music Class") != null
 	result.petCare = G.modal and _find_btn(main.ui.modal, "Groom pet") != null
 	result.bird = main.scene == "home" and is_equal_approx(main.home._curtain_slide, 1.0)

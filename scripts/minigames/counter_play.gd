@@ -15,7 +15,7 @@ func reset_position() -> void:
 
 
 func target() -> Vector2:
-	return Vector2(g.cx() + 270, 254 if id == "icecream" else 309)
+	return Vector2(g.cx() + 270, 309 if id == "chef" else 247)
 
 
 func available() -> bool:
@@ -166,8 +166,8 @@ func _station(ci: CanvasItem) -> void:
 			Art.txt(ci, "%d of %d" % [g.total(),g.want], p.x, 149, 26, INK)
 		"icecream":
 			var shake: float = 0 if G.reduced_motion() or g.shake <= 0 else sin(g.shake*60)*6
-			g.cone(ci, g.built, p.x+shake, 262, 1.0)
-			Art.rr(ci, p.x-25, 297, 50, 24, 8, Color("#8f6a5c"))
+			g.cone(ci, g.built, p.x+shake, 249, 1.0)
+			Art.rr(ci, p.x-25, 295, 50, 26, 8, Color("#8f6a5c"))
 		"chef":
 			Art.ell(ci, p.x, p.y+6, 102, 20, Color("#79adc5"))
 			Art.ell(ci, p.x, p.y, 102, 20, PAPER)

@@ -19,21 +19,8 @@ var pressed := false
 var start_time := 0.0
 var low_time_cued := false
 
-const Preview = preload("res://scripts/draw/preview.gd")
-var badge: Control     # the player's face in their job uniform, shown while the game runs
-
 
 func _ready() -> void:
-	badge = Preview.new()
-	badge.size = Vector2(72, 72)
-	badge.clip_contents = true
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.fn = func(ci: CanvasItem):
-		Art.circ(ci, 36, 36, 36, Color("#ffd93d"))
-		Art.circ(ci, 36, 36, 32, Color("#e4f0fa"))
-		if gid != "":
-			Art.draw_char(ci, G.in_uniform(gid), Art.xf(36, 100, 0.46))
-	add_child(badge)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -53,8 +40,6 @@ func begin(id: String) -> void:
 			player = preload("res://scripts/minigames/workshop_play.gd").new()
 		"bowl", "hoops", "goal", "pool", "hockey":
 			player = preload("res://scripts/minigames/sports_play.gd").new()
-	badge.visible = player == null and G.has_uniform(id)
-	badge.queue_redraw()
 	game = PartyGames.make(id) if id.begins_with("p_") else Games.make(id)
 	_layout()
 	game.init()
@@ -102,7 +87,6 @@ func _layout() -> void:
 	position.y = (vs.y - (880.0 if portrait_art else 540.0) * zoom) * 0.5
 	if game != null and game.art:
 		game.stacked = portrait_art
-	badge.position = Vector2(14, _top() + 2)
 	if game != null:
 		game.vw = vw
 	if player != null and player.g == game:
@@ -168,7 +152,7 @@ func _handle_task(e: InputEvent) -> void:
 			return
 		if Art.hit(_quit_btn(), at.x, at.y):
 			_exit_round()
-		elif at.y > _top() + 62:
+		elif at.y >= 64 and at.y <= 540 and at.y > _top() + 62:
 			player.press(finger, at)
 	elif finger == player.hand:
 		if e.canceled:
@@ -219,7 +203,7 @@ func _draw() -> void:
 		var tip_width := Art.txt_w(player.tip, 19) + 42
 		Art.rr(self, vw*0.5-tip_width*0.5, ty+72, tip_width, 38, 19, Color("#fffaf0"))
 		Art.txt(self, player.tip, vw*0.5, ty+91, 19, Color("#30344f"))
-	var title_x = 96.0 if badge.visible else 34.0
+	var title_x = 34.0
 	Art.txt(self, game.title, title_x, ty + 36, 24, Color("#444455"), -1)
 	if not gid.begins_with("p_"):   # play-together games have winners, not a score
 		Art.txt(self, "⭐ %d" % game.score, vw - 96, ty + 36, 24, Color("#444455"), 1)

@@ -41,6 +41,7 @@ To build the offline web app on Windows, install Node.js and Godot’s matching 
 - At the Arcade, drag the free gold token to a cabinet. At the Job Center, try a uniform by dragging it to your character. Tap any object to choose it without dragging.
 - In the Library, take a book off the shelf and swipe left or right to turn the pages. In Music Class, try the keys before starting a song.
 - At the mall snack machine, tap a snack or drag it to your character to buy it for the price shown. A missed drop costs nothing.
+- During a solo job, tap an object to walk over or drag it where it belongs. Try matching the letter stamp to a mailbox, pulling vegetables into the basket, or serving ingredients on a plate. You can also sweep a net through fish, hold the hose on a flame, and swipe a ball to shoot.
 - In Grocery, drag the cart or tap the floor to move it. Tap or drag food into the basket. Tap the cart to put the last item back. Weigh fruit and vegetables, scan the groceries, then tap the bag. This is pretend shopping and costs no coins.
 - Try a playground swing, drag seeds down to a plot, tap plants to water them, or play the instruments in the Music Studio. Try swiping up for a high five in pet tricks.
 - Tap a picture in the Clothes Shop to see the outfit in the mirror. Buying, wearing or removing an item changes the saved outfit.

@@ -12,6 +12,7 @@ var start_pos: Vector2
 
 
 func reset_position() -> void:
+	g.schoolroom = id not in ["ladder", "chick", "mail", "cavity"]
 	size = 0.77
 	speed = 950
 	home = Vector2(g.cx()-399, 482)

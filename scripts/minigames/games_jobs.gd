@@ -175,6 +175,7 @@ class Rhythm extends Games.Game:
 	var flash := {}        # lane -> seconds of glow left
 	var tune_i := 0
 	var last_lane := -1
+	var beat_lane := -1
 
 	func _init() -> void:
 		title = "Dance Beat"
@@ -252,6 +253,7 @@ class Rhythm extends Games.Game:
 		score += 1
 		combo += 1
 		best = max(best, combo)
+		beat_lane = lane
 		flash[lane] = 0.2
 		Snd.tone(Snd.midi(pick.tone), 0.28, "tri", 0.3)
 		if combo > 0 and combo % 5 == 0:
@@ -292,7 +294,10 @@ class Rhythm extends Games.Game:
 		if vw > 860.0:
 			var me = G.me()
 			if not me.is_empty():
-				Art.draw_char(ci, me, Art.xf(cx() - 360, 500, 1.3, 1.0 if sin(t * 4.0) > 0.0 else -1.0), {"walk": t * 9.0})
+				var step := 0.0 if G.reduced_motion() else sin(PI * float(flash.get(beat_lane, 0.0)) / 0.2)
+				var side := 1 if beat_lane < 0 or beat_lane % 2 == 0 else -1
+				Art.draw_char(ci, me, Art.xf(cx() - 360 + side * step * 18, 500 - step * 30, 1.2, side),
+					{"walk": step * 1.5, "jump": step, "reach": step * 0.65})
 				ci.draw_set_transform_matrix(Transform2D())
 			var p2 = G.my_pet()
 			if not p2.is_empty():
@@ -492,7 +497,7 @@ class Sort extends Games.Game:
 		match k:
 			"mailsort":
 				title = "Sort the Mail"
-				how = "Every letter has a coloured stamp. Drag the letter to the matching mailbox or tap the box.\nA wrong mailbox costs a little time."
+				how = "Match the stamp by shape or color. Drag the letter to a mailbox or tap the box.\nA wrong mailbox costs a little time."
 				hat = "mail"
 			"healthy":
 				title = "Healthy or Treat?"
@@ -557,6 +562,14 @@ class Sort extends Games.Game:
 		Art.circ(ci, x, y, r * 0.78, c.lightened(0.25))
 		Art.txt(ci, str(v), x, y, int(r * 0.95), Color("#5a4420"))
 
+	func postmark(ci: CanvasItem, i: int, x: float, y: float, r: float) -> void:
+		var ink := Color("#364065")
+		match i:
+			0: Art.star(ci, x, y, r, ink)
+			1: Art.circ(ci, x, y, r*0.77, ink)
+			2: Art.polyf(ci, [x,y-r, x+r,y+r*0.8, x-r,y+r*0.8], ink)
+			3: Art.rr(ci, x-r*0.75, y-r*0.75, r*1.5, r*1.5, 3, ink)
+
 	func draw_bins(ci: CanvasItem) -> void:
 		for i in bins():
 			var r = bin_rect(i)
@@ -569,6 +582,8 @@ class Sort extends Games.Game:
 					Art.rr(ci, mx - r.w * 0.5 + 8, r.y + 8, r.w - 16, 100, 30, col.darkened(0.2))
 					Art.rr(ci, mx - r.w * 0.5 + 8, r.y + 4, r.w - 16, 98, 30, col)
 					Art.rr(ci, mx - 34, r.y + 40, 68, 12, 6, col.darkened(0.45))
+					Art.rr(ci, mx - 25, r.y + 58, 50, 34, 10, Color("#fff7dd"))
+					postmark(ci, i, mx, r.y + 75, 13)
 				"healthy":
 					var col = Color("#8fe39a") if i == 0 else Color("#ffb3d1")
 					Art.rr(ci, mx - r.w * 0.5, r.y + 5, r.w, r.h - 10, 26, col.darkened(0.2))

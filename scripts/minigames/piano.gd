@@ -128,6 +128,13 @@ func draw(ci: CanvasItem) -> void:
 	bg(ci, Color("#e2ddf6"))
 	var width := _key_width() * WHITE_KEYS.size()
 	var left := cx() - width * 0.5
+	if left >= 74 and not G.me().is_empty():
+		var playing := played_key >= 0 and t < flash_until
+		var reach := 0.9 if playing else 0.34
+		Art.draw_char(ci, G.me(), Art.xf(left - 42, 462, 0.59), {"reach": reach, "push": true})
+		if playing:
+			Art.circ(ci, left - 42, 320, 23, COLORS[played_key])
+			Art.txt(ci, NOTES[played_key], left - 42, 320, 17, INK)
 	var waiting_key: int = melody[next_note][0] if _waiting_on_note() else -1
 	var status := feedback if not feedback.is_empty() else "Play when the note reaches the gold line"
 	if waiting_key >= 0:

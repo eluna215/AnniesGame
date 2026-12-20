@@ -8,6 +8,10 @@ func run(arg: String) -> void:
 		await _flow_save_tools()
 		print("FLOW DONE")
 		main.quit_game(1 if failures > 0 else 0)
+	elif arg == "--flow=tasks":
+		await _flow_tasks()
+		print("FLOW DONE")
+		main.quit_game(1 if failures > 0 else 0)
 	elif arg == "--flow=activities":
 		await _flow_activities()
 		print("FLOW DONE")
@@ -690,11 +694,151 @@ func _flow() -> void:
 	await _flow_town_phase()
 	await _flow_outings()
 	await _flow_scoreboard()
+	await _flow_tasks()
 	await _flow_activities()
 	await _flow_multiple_homes()
 	await _flow_save_tools()
 	print("FLOW DONE")
 	main.quit_game(1 if failures > 0 else 0)
+
+
+func _task_drag(a: Vector2, b: Vector2) -> void:
+	var local: Transform2D = main.mini.get_global_transform_with_canvas()
+	await _drag_at(local*a, local*b)
+
+
+func _flow_tasks() -> void:
+	_demo_save()
+	main.start_city()
+	var outfit: Dictionary = G.me().duplicate(true)
+	var mini = main.mini
+	main.start_game("chef")
+	await _wait(0.6)
+	var g = mini.game
+	var worker = mini.player
+	var tile: Vector2 = worker.center(g.buttons()[g.tray.find(g.want[0])])
+	await _task_drag(tile, Vector2(g.cx(), 100))
+	_check("a missed kitchen drop leaves the order intact", g.served.is_empty() and g.score == 0)
+	var prev: Vector2 = worker.feet
+	await _task_drag(tile, worker.target())
+	await _wait(0.25)
+	_check("the chef walks and plates the requested ingredient", g.state == "happy" and g.score == 1 and worker.feet.distance_to(prev) > 5)
+	main.start_game("icecream")
+	g = mini.game
+	worker = mini.player
+	for i in g.order:
+		await _task_drag(worker.center(g.buttons()[i]), worker.target())
+	_check("the matching scoops make a complete cone", g.order == g.built and g.score == 1)
+	main.start_game("bank")
+	await _wait(0.58)
+	g = mini.game
+	worker = mini.player
+	var touch := InputEventScreenTouch.new()
+	var local: Transform2D = mini.get_global_transform_with_canvas()
+	touch.index = 2
+	touch.pressed = true
+	touch.position = local * worker.center(g.buttons()[0])
+	get_viewport().push_input(touch, true)
+	var other := touch.duplicate() as InputEventScreenTouch
+	other.index = 3
+	get_viewport().push_input(other, true)
+	other.pressed = false
+	get_viewport().push_input(other, true)
+	_check("a second finger cannot serve the same coin", worker.hand == 2 and g.given.is_empty())
+	touch.canceled = true
+	touch.pressed = false
+	get_viewport().push_input(touch, true)
+	_check("a canceled coin costs no time or points", worker.hand == -1 and g.given.is_empty())
+	touch.canceled = false
+	touch.pressed = true
+	get_viewport().push_input(touch, true)
+	mini._layout()
+	touch.pressed = false
+	touch.position = local * worker.target()
+	get_viewport().push_input(touch, true)
+	_check("rotation releases a held coin without serving it", worker.hand == -1 and g.given.is_empty())
+	for i in g.want:
+		await _task_drag(worker.center(g.buttons()[0]), worker.target())
+	_check("the teller can complete a payment by dragging", g.score == 1 and g.total() == g.want)
+	for key in ["mailsort","coinsort","healthy"]:
+		main.start_game(key)
+		g = mini.game
+		worker = mini.player
+		prev = worker.feet
+		await _task_drag(worker.carry_at(), worker.center(g.bin_rect(g.item.bin)))
+		await _wait(1.0)
+		_check("%s walks an item to the right destination and scores once" % key, worker.feet.distance_to(prev)>12 and g.score == 1)
+	main.start_game("farm")
+	g = mini.game
+	g.spawn = 40
+	g.plots[1] = {"s":2, "v":"🥕", "t":0.0}
+	await _task_drag(g.pos(1), Vector2(656,98))
+	_check("an abandoned harvest goes back to its plot", g.plots[1].s == 2 and not g.plots[1].has("reserved") and not g.plots[1].has("carried"))
+	await _task_drag(g.pos(1), mini.player.basket)
+	_check("dropping a crop in the basket harvests it once", g.score == 1 and g.plots[1].s == 0)
+	g.plots[7] = {"s":2, "v":"🍅", "t":0.0}
+	await _click_at(local * g.pos(7))
+	_check("tapping reserves a crop until the farmer reaches it", g.score == 1 and g.plots[7].get("reserved",false))
+	await _wait(1.3)
+	_check("the walking farmer finishes the harvest", g.score == 2 and g.plots[7].s == 0)
+	main.start_game("fish")
+	g = mini.game
+	g.spawn = 40
+	for x in [260,420,650]:
+		g.items.append({"x":float(x),"y":220.0,"v":0.0,"kind":"norm","col":"#ff6b6b","ph":0.0,"gone":false})
+	await _task_drag(Vector2(172,220),Vector2(745,220))
+	_check("one net sweep catches three fish without repeat points", g.score == 3)
+	main.start_game("fire")
+	g = mini.game
+	g.spawn = 30
+	g.cells[5].lvl = 3
+	touch.pressed = true
+	touch.position = local * mini.player.center(g.rect(5))
+	get_viewport().push_input(touch,true)
+	await _wait(0.62)
+	touch.pressed = false
+	get_viewport().push_input(touch,true)
+	_check("holding the hose extinguishes a three-stage fire", g.score == 1 and g.cells[5].lvl == 0)
+	main.start_game("doctor")
+	await _wait(1.1)
+	g = mini.game
+	await _task_drag(mini.player.center(g.tool_rect(g.ail().tool)),g.spot())
+	await _wait(1.55)
+	_check("delivering the correct tool treats a patient", g.score == 1)
+	main.start_game("architect")
+	g = mini.game
+	await _task_drag(mini.player.center(g.tool_rect(0)),mini.player.center(g.span_rect(0)))
+	_check("a plank can be dropped straight on a bridge span", g.spans[0] == 0)
+	main.start_game("math")
+	g = mini.game
+	await _task_drag(mini.player.center(g.cards()[g.answer]), Vector2(g.cx(), 162))
+	_check("placing a counting card on the board answers the question", g.score == 1)
+	main.start_game("words")
+	g = mini.game
+	for letter in g.word:
+		for i in g.tiles.size():
+			if g.tiles[i].ch == letter and not g.tiles[i].used:
+				await _task_drag(mini.player.center(g.rect(i)), mini.player._landing())
+				break
+	_check("a word can be spelled by moving letters to the board",g.score == 1)
+	main.start_game("goal")
+	g = mini.game
+	await _task_drag(mini.player.launch, Vector2(g.cx()-140,230))
+	_check("swiping a soccer ball launches the shot", g.k >= 0)
+	main.start_game("bowl")
+	g = mini.game
+	await _task_drag(Vector2(g.ox()+40,310), Vector2(g.ox()+442,310))
+	_check("a bowling swipe sets the line and rolls in one gesture",g.phase == "roll" and g.lane.rolling)
+	main.start_game("hoops")
+	g = mini.game
+	var ball: Vector2 = g.start()
+	await _task_drag(ball, ball-Vector2(0,284*g.g))
+	await _wait(1.0)
+	_check("lifting the basketball controls power and scores on a good shot",g.score == 1)
+	_check("work uniforms never replace the saved outfit", G.me() == outfit)
+	main.mini.finish()
+	await _wait(0.1)
+	await _click("Done")
 
 
 func _flow_activities() -> void:

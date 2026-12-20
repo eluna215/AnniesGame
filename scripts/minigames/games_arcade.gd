@@ -1107,6 +1107,10 @@ class Kart extends Games.Game:
 			var b = bots[i]
 			Track.draw_car(ci, o, bot_pos(b), b.th + PI * 0.5, Color(Track.CAR_COLS[i + 1]))
 		Track.draw_car(ci, o, car.p, car.a, Color(Track.CAR_COLS[0]), true)
+		var seat: Vector2 = o + car.p - Vector2.from_angle(car.a) * 6
+		if not G.me().is_empty():
+			Art.draw_char(ci, G.me(), Art.xf(seat.x, seat.y + 3, 0.17, 1 if cos(car.a) >= 0 else -1),
+				{"seated": true, "shadow": false})
 		if finger != null and place == 0:
 			ci.draw_arc(o + finger, 16.0, 0.0, TAU, 24, Color(1, 1, 1, 0.7), 3.0, true)
 		if t < 1.4:

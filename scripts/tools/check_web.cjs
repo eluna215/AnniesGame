@@ -61,8 +61,8 @@ async function check() {
       if (/SCRIPT ERROR|ERROR:|FLOW FAIL|WebGL.*fail/i.test(msg.text())) errors.push(msg.text());
     });
     for (const [width, height, scenes] of [
-      [1180, 820, ["map", "menu_arcade", "studio_marker", "gate", "town_bakery", "town_grocery", "house_walk", "town_daycare", "game_art_paint"]],
-      [820, 1180, ["map", "menu_vending", "night", "town_grocery", "home", "game_art_dots"]],
+      [1180, 820, ["map", "menu_arcade", "game_mailsort", "game_chef", "studio_marker", "gate", "town_bakery", "town_grocery", "house_walk", "town_daycare", "game_art_paint"]],
+      [820, 1180, ["map", "menu_vending", "game_bank", "night", "town_grocery", "home", "game_art_dots"]],
     ]) {
       await page.setViewportSize({width, height});
       const capture = async name => {
@@ -81,6 +81,25 @@ async function check() {
         ]);
         assert.equal(await page.locator("#timing").isVisible(), scene === "home");
         await capture(scene);
+        if (scene === "game_mailsort") {
+          const mailbox = await page.evaluate(() => {
+            const state = {};
+            window.bloomvilleShot(state);
+            return state.box;
+          });
+          await page.touchscreen.tap(Math.round(590 + (mailbox - 1) * 164 * width / 960), 600);
+          await expectShot(page, "points", 1);
+          await capture("delivered-letter");
+          await expectShot(page, "points", 1);
+        }
+        if (scene === "game_bank") {
+          await page.mouse.move(244, 757);
+          await page.mouse.down();
+          await page.mouse.move(641, 584, {steps: 9});
+          await page.mouse.up();
+          await expectShot(page, "paid", 1);
+          await capture("coin-on-tray");
+        }
         if (scene === "menu_arcade") {
           await page.mouse.move(129, 252);
           await page.mouse.down();

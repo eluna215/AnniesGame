@@ -7,7 +7,7 @@ var delivery := Vector2.ZERO
 
 
 func reset_position() -> void:
-	stand(Vector2(g.cx() - 275, 329))
+	stand(Vector2(g.cx() - 361, 329))
 	size = 1.01
 	speed = 880
 	route = EMPTY
@@ -67,6 +67,7 @@ func _mail(ci: CanvasItem, p: Vector2) -> void:
 	Art.polyf(ci, [p.x-56,p.y-34,p.x,p.y+8,p.x+56,p.y-34], Color("#dedee8"))
 	Art.rr(ci, p.x+10, p.y-29, 39, 39, 5, Color.WHITE)
 	Art.rr(ci, p.x+13, p.y-26, 33, 33, 4, tint)
+	g.postmark(ci, g.item.bin, p.x + 29, p.y - 10, 10)
 	for i in 2:
 		Art.rr(ci, p.x-48, p.y+15+10*i, 46-13*i, 5, 2, Color("#ccd5d8"))
 
@@ -74,12 +75,16 @@ func _mail(ci: CanvasItem, p: Vector2) -> void:
 func draw(ci: CanvasItem) -> void:
 	if id == "mailsort":
 		g.bg(ci, Color("#b9e6fa"))
-		Art.circ(ci, g.vw-115, 122, 39, GOLD)
+		Art.circ(ci, g.vw-115, 95, 39, GOLD)
 		for i in 5:
 			var x := 92 + i * 203
-			Art.ell(ci, x, 146, 80, 14, PAPER)
-			Art.circ(ci, x-14, 137, 22, PAPER)
+			var y := 100 + (i*73)%78
+			Art.ell(ci, x, y, 61 + (i%3)*9, 14, PAPER)
+			Art.circ(ci, x-14, y-9, 22+i*2, PAPER)
+			Art.circ(ci, x+12, y-8, 19, PAPER)
 			Art.ell(ci, x, 315, 166, 79, Color("#86c880"))
+		for x in [g.cx()-340, g.cx()+318]:
+			Art.tree(ci, x, 308, 1.12)
 		ci.draw_rect(Rect2(-200, 315, g.vw+400, 1500), Color("#9ed888"))
 		Art.rr(ci, -100, 316, g.vw+200, 57, 6, Color("#eaca98"))
 	else:
@@ -100,7 +105,7 @@ func draw(ci: CanvasItem) -> void:
 		var bin_pos := center(g.bin_rect(hover))
 		Art.polyf(ci, [bin_pos.x-14,332,bin_pos.x+14,332,bin_pos.x,349], GOLD)
 	if g.lock <= 0.0:
-		var p := carry_at()
+		var p := carry_at() + Vector2(18 * face, 7)
 		if held >= 0 and dragging:
 			p = point
 		elif flight > 0:

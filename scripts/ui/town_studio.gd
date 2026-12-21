@@ -7,10 +7,23 @@ const Art = preload("res://scripts/draw/art.gd")
 const MARK_COLORS := [Color.WHITE, Color("#dd9d36"), Color("#7d65b2"), Color("#d76187")]
 
 
+static func open(ui) -> void:
+	var room := preload("res://scripts/ui/venue.gd").new()
+	room.build(ui,"Music Studio","venue_studio","studio","Choose an instrument or a creative room.")
+	for instrument in ["drums","keys","guitar"]:
+		var name: String = {"drums":"Drums","keys":"Piano","guitar":"Guitar"}[instrument]
+		room.put(instrument,name,ui.main.start_game.bind(instrument))
+	room.put("record","Loop recorder",music.bind(ui))
+	room.put("songs","Song lessons",ui.music_class.bind(true))
+	room.put("paint_mix","Paint workshop",ui.main.start_game.bind("paint_mix"))
+	room.put("collage","Collage",collage.bind(ui))
+	room.put("art_room","Drawing room",ui.art_menu.bind(true))
+
+
 static func collage(ui) -> void:
 	var board: Array = G.save.town_play.collage
 	var state := {"stamp": 1}
-	var panel := TownPanel.new(ui, "Art and Music Studio", "town_collage", func(ci): _draw_collage(ci, board), "Drag a stamp onto the paper or tap a stamp and a square.")
+	var panel := TownPanel.new(ui, "Collage room", "town_collage", func(ci): _draw_collage(ci, board), "Drag a stamp onto the paper or tap a stamp and a square.")
 	for i in TownPlay.STAMPS.size():
 		panel.action(TownPlay.STAMPS[i], func():
 			state.stamp = i + 1
@@ -35,7 +48,7 @@ static func collage(ui) -> void:
 					_stamp(panel, board, i, state.stamp)
 					panel.pic.accept_event()
 					break)
-	panel.exit("Music studio", func(): music(ui))
+	panel.exit("Music Studio", open.bind(ui))
 	panel.exit()
 
 
@@ -113,7 +126,7 @@ static func music(ui) -> void:
 		loop.disabled = true
 		G.save_game()
 		panel.show_message("Recording cleared."))
-	panel.exit("Collage studio", func(): collage(ui))
+	panel.exit("Music Studio", open.bind(ui))
 	panel.exit()
 
 

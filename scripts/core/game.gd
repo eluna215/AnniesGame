@@ -175,7 +175,7 @@ const JOB_TASKS := {
 	"fire": ["fire", "ladder"], "farm": ["farm", "chick"],
 }
 # Which job each extra mini game belongs to (for the uniform).
-const JOB_OF := {"mailsort": "mail", "shelf": "pairs", "coinsort": "bank", "healthy": "doctor",
+const JOB_OF := {"pastry":"chef","mailsort": "mail", "shelf": "pairs", "coinsort": "bank", "healthy": "doctor",
 	"cavity": "dentist", "clue": "cop", "ladder": "fire", "chick": "farm"}
 
 # Mini games that ask how hard they should be: 0 = easy, 1 = medium, 2 = hard.
@@ -338,7 +338,7 @@ var places := [
 	{"id": "bakery", "name": "Bakery", "icon": "🧁", "w": 290, "h": 202, "color": "#f7b2bb", "roof": "awning", "lvl": 1},
 	{"id": "grocery", "name": "Grocery", "icon": "🛒", "w": 320, "h": 210, "color": "#a9d799", "roof": "awning", "lvl": 1},
 	{"id": "salon", "name": "Salon", "icon": "✂️", "w": 270, "h": 206, "color": "#cab6eb", "roof": "flat", "lvl": 1},
-	{"id": "studio", "name": "Art and Music Studio", "map_name": "Studio", "icon": "🎨", "w": 355, "h": 224, "color": "#90cbd8", "roof": "flat", "lvl": 1},
+	{"id": "studio", "name": "Music Studio", "map_name": "Music Studio", "icon": "🎵", "w": 355, "h": 224, "color": "#90cbd8", "roof": "flat", "lvl": 1},
 	{"id": "daycare", "name": "Daycare", "icon": "🧸", "w": 290, "h": 208, "color": "#f5d593", "roof": "tri", "lvl": 1},
 	{"id": "cottage", "name": "Cottage", "icon": "🏡", "w": 270, "h": 200, "color": "#ffe08a", "roof": "tri", "lvl": 1, "property": "cottage"},
 	{"id": "mansion", "name": "Mansion", "icon": "🏡", "w": 370, "h": 260, "color": "#f3d9ff", "roof": "tri", "lvl": 1, "property": "mansion"},
@@ -597,7 +597,7 @@ func _catalog_scores() -> void:
 	for activity in ART:
 		school.append(activity[2])
 	school.append_array(PIANO.keys())
-	var town := {"mechanic":true,"carwash":true}
+	var town := {"mechanic":true,"carwash":true,"cashier":true,"pastry":true,"stylist":true,"nursery":true,"keys":true,"guitar":true,"drums":true,"paint_mix":true}
 	for building in places:
 		for activity in PLACE_GAMES.get(building.id, []):
 			town[activity[1]] = true

@@ -229,6 +229,8 @@ static func _symbol(ci: CanvasItem, obj: Dictionary, center: Vector2, r: float) 
 		Art.stamp(ci, "note", center, r * 0.85)
 		return
 	match id:
+		"cashier","free_grocery","stylist","free_salon","pastry","free_bakery","nursery","free_daycare","drums","keys","guitar","record","collage","paint_mix","songs","art_room":
+			preload("res://scripts/draw/station_art.gd").draw(ci,id,center,r)
 		"hunt","clue":
 			Art.line(ci,x+r*0.28,y+r*0.28,x+r*0.9,y+r*0.9,WOOD,r*0.29)
 			var lens := center-Vector2.ONE*r*0.18

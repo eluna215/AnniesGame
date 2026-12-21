@@ -290,10 +290,11 @@ func _flow() -> void:
 	await _cook_order()
 	_check("diner: serving the order makes the customer happy", main.mini.game.score == 1 and main.mini.game.state == "happy")
 	await _wait(1.5)
+	_check("a second course keeps the same table",main.mini.game.line[0].course==1 and main.mini.game.line.size()==11)
 	main.mini.game.patience = 0.02
 	await _wait(2.2)
-	_check("diner: an angry customer ends the shift", main.mini.done and G.modal)
-	await _click("Done")
+	_check("diner: another guest can still order after someone leaves",main.mini.game.ticket==3 and main.mini.game.score==1)
+	await _end_game()
 
 	main.ui.place_menu(G.place("cafe"))
 	await _wait(0.1)
@@ -738,18 +739,124 @@ func _chef_move(p: Vector2) -> void:
 func _cook_order() -> void:
 	var g = main.mini.game
 	var player = main.mini.player
-	for item in g.want.duplicate():
+	for item in g.batch.duplicate():
 		if g.carry < 0: await _chef_move(player.center(g.buttons()[g.tray.find(item)]))
 		_check("chef walks to collect " + item, g.carry == g.tray.find(item))
-		if g.next_station() < 3: await _chef_move(player.station(g.next_station()))
-		await _chef_move(player.station(3))
-		_check("chef prepared and plated " + item, item in g.served and g.score == 0)
+		await _chef_move(player.station(g.machine))
+		_check("batch keeps "+item+" without plating it",item in g.served and not g.ready() and g.score==0)
+	_check("only the whole batch can be processed",g.phase=="process" and g.served.size()==g.batch.size())
+	await _chef_move(player.station(g.machine))
+	if g.baking: await _chef_move(player.station(1))
+	else: await _chef_move(player.station(3))
+	for item in g.topping:
+		await _chef_move(player.center(g.buttons()[g.tray.find(item)]))
+		await _chef_move(player.station(g.next_station()))
+	if g.baking: await _chef_move(player.station(3))
+	_check("food is ready after the whole sequence",g.ready() and g.served.size()==g.want.size())
 	await _chef_move(player.station(4))
+
+
+func _shift_tap(at: Vector2) -> void:
+	var worker = main.mini.player
+	worker.press(0,at)
+	worker.release(0,at)
+
+
+func _orders_check(id: String, orders: int) -> void:
+	main.start_game(id)
+	var g = main.mini.game
+	var complete := true
+	for i in orders:
+		g.update(.5)
+		var ingredients: Array = g.batch.duplicate()
+		ingredients.reverse()
+		for item in ingredients:
+			complete = g.collect(g.tray.find(item)) and complete
+			g.work(g.machine)
+		g.work(g.machine)
+		g.work(1 if g.baking else 3)
+		for item in g.topping:
+			complete = g.collect(g.tray.find(item)) and complete
+			g.work(2 if g.baking else 3)
+		if g.baking: g.work(3)
+		complete = complete and g.ready() and g.ticket==i+1
+		g.work(4)
+		g.update(.85)
+	_check(id+" accepts reverse ingredient order through the last ticket",complete and g.over and g.score==orders)
+
+
+func _shop_rounds() -> void:
+	_orders_check("chef",12)
+	_orders_check("pastry",6)
+	var wallet: int = G.save.coins
+	main.start_game("cashier")
+	var g = main.mini.game
+	var worker = main.mini.player
+	for i in g.orders.size():
+		worker.press(0,g.item_pos(i))
+		worker.motion(0,g.scanner())
+		worker.release(0,g.bag())
+		g.update(.65)
+	_check("scanning into the bag charges once per item",g.checked.size()==g.orders.size() and g.phase=="pay")
+	_shift_tap(g.customer())
+	_check("all three change coins are clear of the tray",g.coin(2).x+42<g.cx()-25)
+	_shift_tap(g.coin(2))
+	_check("the register rejects excessive change",g.change==0)
+	var give := Vector2(g.cx()+309,386)
+	_shift_tap(give)
+	_check("short change keeps the register open",g.phase=="change" and g.score==0)
+	for i in range(g.paid-g.total): _shift_tap(g.coin(0))
+	_shift_tap(give)
+	_check("the customer's change stays separate from savings",g.score==1 and g.phase=="done" and G.save.coins==wallet)
+	main.start_game("stylist")
+	g = main.mini.game
+	_shift_tap(g.section(0))
+	_shift_tap(Vector2(g.cx()-242,484))
+	_shift_tap(g.section(0))
+	_check("a comb restores a trimmed section",g.cut==[3,2,3])
+	_shift_tap(Vector2(g.cx()-362,484))
+	for i in 3:
+		for snip in range(g.cut[i]-g.target[i]): _shift_tap(g.section(i))
+	_check("the style also needs the right color",g.score==0 and g.cut==g.target)
+	_shift_tap(g.swatch(g.desired))
+	_check("a matched cut and dye wins a star",g.score==1)
+	main.start_game("nursery")
+	g = main.mini.game
+	g.update(9.0)
+	_check("babies wait safely at the edge",g.kids[0].progress==1 and not g.over)
+	main.mini.player.press(0,g.baby(0))
+	main.mini.player.release(0,g.home(0))
+	g.update(1.1)
+	_check("returning a baby to the rug earns one star",g.score==1 and g.kids[0].route==-1)
+	for kid in g.kids:
+		if kid.route>=0: _shift_tap(g.danger(kid.route))
+	_check("a caregiver can also fix the hazard",g.score==2)
+	for id in ["keys","drums","guitar"]:
+		main.start_game(id)
+		g = main.mini.game
+		g.touch(0,g.key_pos(0),true)
+		g.touch(1,g.key_pos(2),true)
+		_check(id+" handles two touches",g.flashes[0]>0 and g.flashes[2]>0)
+		g.echo()
+		for beat in 5: g.update(.7)
+		_check(id+" invites a response",g.mode=="repeat")
+		for note in g.song.duplicate():
+			g.touch(0,g.key_pos(note),true)
+			g.up()
+		_check(id+" rewards a matching pattern",g.score==1 and g.mode=="cheer")
+	main.start_game("paint_mix")
+	g = main.mini.game
+	for i in 6:
+		for pigment in g.PAIRS[g.targets[i]-3]: _shift_tap(g.pot(pigment))
+		_shift_tap(g.petal(i))
+	g.update(1.1)
+	_check("color pairs complete the painting",g.over and g.score==6)
 
 
 func _flow_tasks() -> void:
 	_demo_save()
 	main.start_city()
+	_shop_rounds()
 	var outfit: Dictionary = G.me().duplicate(true)
 	var mini = main.mini
 	main.start_game("chef")
@@ -765,6 +872,15 @@ func _flow_tasks() -> void:
 	await _wait(1.3)
 	await _cook_order()
 	_check("the chef walks and plates the requested ingredient", g.state == "happy" and g.score == 1 and worker.feet.distance_to(prev) > 5)
+	main.start_game("pastry")
+	await _wait(.6)
+	g = main.mini.game
+	g.work(1)
+	_check("bakery will not bake an empty bowl",g.phase=="load" and g.line.size()==6)
+	await _cook_order()
+	_check("a correct pastry goes to the customer",g.score==1 and g.state=="happy")
+	await _wait(1.4)
+	_check("the bakery queue advances to a new recipe",g.ticket==2 and g.line.size()==5 and g.served.is_empty())
 	main.start_game("icecream")
 	g = mini.game
 	worker = mini.player
@@ -923,18 +1039,22 @@ func _flow_activities() -> void:
 	_check("dropping the token into a cabinet opens that game", main.ui._screen == "intro_balloons")
 	main.open_place(G.place("careers"))
 	await _wait(.1)
-	_check("Career Hall is reachable before the gate with district jobs only", G.place("careers").x < G.gate_x
-		and _find_btn(main.ui.modal,"Teacher") == null and _find_btn(main.ui.modal,"🔒 Doctor") != null)
+	_check("Career Hall only offers available work and the next price",G.place("careers").x<G.gate_x
+		and _find_btn(main.ui.modal,"Doctor")==null and _find_btn(main.ui.modal,"Job Center")!=null
+		and _find_btn(main.ui.modal,"1000 coins")!=null)
 	room = main.ui.modal.find_child("ActivityRoom", true, false)
 	var target: Vector2 = room.world.get_global_transform_with_canvas() * Vector2(110, room.world.size.y * 0.91 - 95)
 	var look: Dictionary = G.me().duplicate(true)
-	await _drag_at(_find_btn(main.ui.modal, "Doctor").get_global_rect().get_center(), target)
-	_check("a locked job cannot be started by dragging its uniform", main.ui._screen == "venue_careers" and G.me() == look)
 	G.save.cityLevel = 2
 	main.open_place(G.place("careers"))
 	await _wait(.1)
-	_check("Uptown opens medical jobs, Seaside still locks farming", _find_btn(main.ui.modal,"Doctor") != null
-		and _find_btn(main.ui.modal,"🔒 Doctor") == null and _find_btn(main.ui.modal,"🔒 Farmer") != null)
+	_check("Uptown only shows eligible uniforms and the Seaside price",_find_btn(main.ui.modal,"Doctor")!=null
+		and _find_btn(main.ui.modal,"Farmer")==null and _find_btn(main.ui.modal,"2500 coins")!=null)
+	G.save.cityLevel = 3
+	main.open_place(G.place("careers"))
+	await _wait(.1)
+	_check("Seaside unlocks Farmer and the next district is Greenwood",_find_btn(main.ui.modal,"Farmer")!=null
+		and _find_btn(main.ui.modal,"3200 coins")!=null)
 	G.save.cityLevel = 1
 	main.open_place(G.place("jobs"))
 	await _wait(.1)
@@ -1917,6 +2037,32 @@ func _flow_sports() -> void:
 	g.set_light("green")
 	g.lt = 9.0
 	g.caught = 0.0
+	g.down(g.cx(),310)
+	g.move(g.cx()+90,310)
+	g.move(g.cx()+90,210)
+	_check("runner can sidestep and jump during the same press",g.lane==1 and g.air>0)
+	g.up()
+	g.touch(0,Vector2(g.cx(),300),true)
+	g.touch(1,Vector2(g.cx()-119,490),true)
+	g.release_finger(1)
+	_check("runner keeps running while a second thumb steers",g.run and g.lane==0)
+	g.release_finger(0)
+	_check("lifting the running thumb stops movement",not g.run)
+	g.lane = 0
+	g.across = 0.0
+	g.air = 0.0
+	g.rows[0].log = 0
+	g.pos = g.rows[0].at-.004
+	g.down(g.cx(),320)
+	await _wait(.12)
+	_check("a log stops a grounded runner",g.caught>0 and g.pos<g.rows[0].at)
+	g.caught = 0
+	g.pos = g.rows[0].at-.02
+	g.down(g.cx(),320)
+	g.move(g.cx(),210)
+	await _wait(.19)
+	_check("jumping clears the same obstacle", g.rows[0].passed and g.caught==0)
+	for row in g.rows: row.passed = true
 	g.pos = 0.97
 	g.down(300.0, 300.0)
 	await _wait(0.3)

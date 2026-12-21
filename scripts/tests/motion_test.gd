@@ -102,6 +102,11 @@ func _play(id: String) -> void:
 		_check(id + " matches the first note", g.score == 1)
 		return
 	match id:
+		"drums","keys","guitar": _tap(g.key_pos(0))
+		"paint_mix": _tap(g.pot(0))
+		"cashier": _tap(g.item_pos(0))
+		"stylist": _tap(g.section(0))
+		"nursery": _tap(g.danger(g.kids[0].route))
 		"mechanic":
 			actor.press(0,g.tray(0))
 			actor.release(0,g.hub()+g.Car.PARTS[0])
@@ -146,7 +151,7 @@ func _play(id: String) -> void:
 			g._spawn(0)
 			g.notes[0].y = g.HIT_Y
 			_tap(Vector2(g.lane_x(0), g.HIT_Y))
-		"chef":
+		"chef","pastry":
 			_step(36) # Let the customer reach the counter.
 			_tap(Task.center(g.buttons()[g.tray.find(g.want[0])]))
 			_check("chef takes the order", actor.stage == "walk")

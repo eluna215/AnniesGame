@@ -581,6 +581,8 @@ func map_screen(focus := "", walk := false) -> void:
 			heading.position = Vector2(12, p.y - 80)
 			holder.add_child(heading)
 			if last == G.save.cityLevel + 1:
+				heading.add_theme_stylebox_override("normal",sbox(YELLOW,14,6,false))
+				heading.position.y -= 6
 				var gate := mk_btn("Show gate", YELLOW, _show_gate, 16)
 				gate.position = Vector2(MAP_W - 158, p.y - 88)
 				holder.add_child(gate)
@@ -1661,8 +1663,9 @@ func place_menu(b: Dictionary) -> void:
 	var hint := "Tap an object or bring it to your character."
 	if b.id == "school": hint = "Pick up a book, paint at the easel or try the piano."
 	if b.id == "jobs": hint = "Try a uniform. More jobs are at Career Hall by the Uptown gate."
-	if b.id == "careers" and G.save.cityLevel < 3:
-		hint = "Open Uptown and Seaside to unlock these jobs." if G.save.cityLevel == 1 else "Open Seaside for two more jobs."
+	if b.id=="careers":
+		hint = "Try on an unlocked uniform."
+		if G.save.cityLevel==1: hint = "District jobs open in Uptown. Try the Job Center today!"
 	if b.id == "cafe": hint = "Pick up the chef hat to work or buy a meal."
 	room.build(self, b.name, "venue_" + b.id, "jobs" if b.id == "careers" else b.id, hint)
 	if b.id == "dance" and not G.is_night():
@@ -1674,17 +1677,21 @@ func place_menu(b: Dictionary) -> void:
 		room.put("art", "Art Class", art_menu)
 		room.put("music", "Music Class", music_class, "", {"furniture": "piano"})
 		return
-	if b.id in ["jobs", "careers"]:
+	if b.id in ["jobs","careers"]:
+		var level: int = G.save.cityLevel+1
+		if G.DISTRICTS.has(level):
+			var next: Dictionary = G.DISTRICTS[level]
+			var need := maxi(0,next.cost-G.save.coins)
+			var cost := "%s · %d coins" % [next.name,next.cost]
+			cost += " · %d to go" % need if need else " · Ready!"
+			room.top(mk_btn(cost,YELLOW,_show_gate,16))
+		if b.id=="careers" and G.save.cityLevel==1:
+			room.put("jobs","Job Center",place_menu.bind(G.place("jobs")),"",{"look":G.in_uniform("chef")})
+			return
 		for job in G.JOBS:
-			if (job[2] == 1) != (b.id == "jobs"): continue
-			var locked: bool = job[2] > G.save.cityLevel
-			var title: String = job[0].get_slice(" ", 0)
-			var role: String = job[0].trim_prefix(title).strip_edges()
-			var start := job_pick.bind(job[0], job[1])
-			if locked:
-				start = G.say.bind("Open %s first to try this job." % G.DISTRICTS[job[2]].name)
-			room.put(job[1], "🔒 " + role if locked else role, start, role,
-				{"look": G.in_uniform(job[1]), "locked": locked})
+			if (job[2]==1)!=(b.id=="jobs") or job[2]>G.save.cityLevel: continue
+			var role: String = job[0].substr(job[0].find(" ")+1)
+			room.put(job[1],role,job_pick.bind(job[0],job[1]),role,{"look":G.in_uniform(job[1])})
 		return
 	if b.id == "park":
 		room.put("playground", "Playground", TownOutdoors.playground.bind(self), "", {"icon": "🎈"})
@@ -1840,16 +1847,19 @@ func _lessons(b: Dictionary) -> void:
 		room.tools.add_child(mk_btn("✏️ Do homework", Color.WHITE, func(): game_intro(G.SCHOOL[lv].pick_random()[2]), 18))
 
 
-func music_class() -> void:
+func music_class(studio := false) -> void:
 	var room := Venue.new()
 	room.build(self, "Music Class", "music_class", "music_class", "Take a songbook to your character or tap one to play.")
-	room.top(mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17))
+	if studio:
+		room.top(mk_btn("Music Studio", Color.WHITE, main.open_place.bind(G.place("studio")), 17))
+	else:
+		room.top(mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17))
 	for id: String in G.PIANO:
 		var song: Dictionary = G.PIANO[id]
-		room.put(id, song.title + " · " + song.description, _music_song.bind(id), song.title)
+		room.put(id, song.title + " · " + song.description, _music_song.bind(id,null,studio), song.title)
 
 
-func _music_song(id: String, easy_override = null) -> void:
+func _music_song(id: String, easy_override = null, studio := false) -> void:
 	var song = Games.make(id)
 	var room := preload("res://scripts/ui/play_floor.gd").new()
 	var keyboard := preload("res://scripts/ui/song_keyboard.gd").new()
@@ -1910,7 +1920,7 @@ func _music_song(id: String, easy_override = null) -> void:
 	row.add_child(song_start(func(): _play_song(id,easy.button_pressed)))
 	if listen.disabled:
 		room.actions.add_child(mk_lbl("Turn on instruments and audio to listen.", 16))
-	room.actions.add_child(mk_btn("Back to songs", Color.WHITE, music_class))
+	room.actions.add_child(mk_btn("Back to songs", Color.WHITE, music_class.bind(studio)))
 
 
 func song_start(start: Callable) -> Button:
@@ -1940,10 +1950,13 @@ func _play_song(id: String, easy: bool) -> void:
 
 # ------------------------------------------------- art class and the scrapbook
 
-func art_menu() -> void:
+func art_menu(studio := false) -> void:
 	var room := Venue.new()
 	room.build(self, "Art Class", "art_class", "art_class", "Choose an easel. Scrapbook · %d of %d pages" % [G.scrap().size(), G.SCRAP_MAX])
-	room.top(mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17))
+	if studio:
+		room.top(mk_btn("Music Studio", Color.WHITE, main.open_place.bind(G.place("studio")), 17))
+	else:
+		room.top(mk_btn("Back to School", Color.WHITE, place_menu.bind(G.place("school")), 17))
 	for project in G.ART:
 		room.put(project[2], project[0] + " · " + project[1], game_intro.bind(project[2]), project[0].substr(project[0].find(" ") + 1))
 

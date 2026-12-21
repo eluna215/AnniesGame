@@ -10,6 +10,10 @@ const CLOCK_SPEED := 2.0
 
 
 static func make(id: String):
+	if id in ["keys","guitar","drums"]:
+		return load("res://scripts/minigames/jam.gd").new(id)
+	if id in ["cashier","stylist","nursery","paint_mix"]:
+		return load("res://scripts/minigames/"+id+".gd").new()
 	if id in ["mechanic","carwash"]:
 		return load("res://scripts/minigames/garage.gd").new(id=="carwash")
 	if G.is_piano_game(id):
@@ -46,8 +50,8 @@ static func make(id: String):
 			return Race.new()
 		"mail":
 			return Match.new()
-		"chef":
-			return Diner.new()
+		"chef","pastry":
+			return Diner.new(id=="pastry")
 		"dance":
 			return Dance.new()
 		"balloons":
@@ -1272,7 +1276,7 @@ class Diner extends Game:
 	# what goes into each dish, so the chef really makes the food
 	const ING := {"bread": "🍞", "meat": "🥩", "lettuce": "🥬", "tomato": "🍅", "cheese": "🧀", "potato": "🥔",
 		"orange": "🍊", "egg": "🥚", "milk": "🥛", "berry": "🍓", "banana": "🍌", "carrot": "🥕"}
-	const ING_NAMES := {"bread": "Bread", "meat": "Meat", "lettuce": "Lettuce", "tomato": "Tomato", "cheese": "Cheese",
+	const ING_NAMES := {"flour":"Flour", "cocoa":"Chocolate", "lemon":"Lemon", "bread": "Bread", "meat": "Meat", "lettuce": "Lettuce", "tomato": "Tomato", "cheese": "Cheese",
 		"potato": "Potato", "orange": "Orange", "egg": "Egg", "milk": "Milk", "berry": "Berry", "banana": "Banana", "carrot": "Carrot"}
 	const DISHES := [
 		{"name": "Fries", "pic": "🍟", "needs": ["potato"]},
@@ -1300,49 +1304,85 @@ class Diner extends Game:
 		{"name":"Sunrise juice", "pic":"🍹", "art":"sunrise", "needs":["orange","carrot"]},
 		{"name": "Wrap", "pic": "🥙", "needs": ["bread", "lettuce", "tomato"]},
 	]
-	const TRAY := 6          # ingredients on the counter for each order
+	const BAKES := [
+		{"name":"Berry tart","art":"tart","needs":["flour","egg","berry"]},
+		{"name":"Cocoa roll","art":"roll","needs":["flour","milk","cocoa"]},
+		{"name":"Lemon cake","art":"lemon_cake","needs":["flour","egg","milk","lemon"]},
+		{"name":"Jam bun","art":"bun","needs":["flour","milk","berry"]},
+		{"name":"Choc cookie","art":"cookie","needs":["flour","egg","cocoa"]},
+		{"name":"Citrus twist","art":"twist","needs":["flour","milk","lemon"]},
+	]
+	const PANTRY := ["flour","egg","milk","berry","cocoa","lemon"]
+	const TRAY := 6
+	var baking := false
 	var cust := {}
 	var dish := {}
-	var want := []           # the ingredients this dish needs
-	var tray := []           # what is on the counter: everything needed, plus a few extras
-	var served := []
+	var want := []
+	var tray := []
+	var served := [] # Ingredients committed to the current order, in any order within a batch.
+	var batch := []
+	var topping := []
+	var machine := 0
+	var phase := "load"
+	var line := []
 	var patience := 1.0
 	var pat_time := 30.0
 	var ticket := 0
 	var carry := -1
-	var prepared := false
-	var state := "in"     # in | wait | happy | angry
+	var state := "in"
 	var st := 0.0
 
-	func _init() -> void:
-		title = "Bloom Diner"
-		how = "Tap an ingredient and walk to the glowing station. Chop, cook or blend it, then tap Plate. You can also drag food to a station. Tap Serve once the dish is ready!"
+	func _init(bake := false) -> void:
+		baking = bake
+		title = "Pastry chef" if baking else "Bloom Diner"
+		how = "Mix the dough, bake it, then decorate each pastry to match the order." if baking else "Fill the station with all the pictured ingredients, then tap it to cook. Plate the batch, add any toppings and serve!"
 		hat = "chef"
 		pay = 6.0
-		time = 90.0
+		time = 300.0
 
 	func init() -> void:
+		var menu := BAKES.duplicate() if baking else DISHES.filter(func(d): return d.needs.size()>1)
+		menu.shuffle()
+		# A pastry per guest, or a meal and a second course for each diner.
+		for i in 6:
+			var guest := G.random_char()
+			for course in (1 if baking else 2):
+				line.append({"guest":guest,"dish":menu.pop_back(),"table":i+1,"course":course})
 		new_customer()
 
 	func new_customer() -> void:
+		if ticket>0 and line.size()==1:
+			over = true
+			return
+		if ticket>0: line.pop_front()
 		ticket += 1
 		carry = -1
-		prepared = false
-		cust = G.random_char()
-		var size := 2 if score < 2 else (3 if score%3 != 1 else 1)
-		var pick = DISHES.filter(func(d): return d.needs.size() == size and d.name != dish.get("name", ""))
-		dish = pick.pick_random()
+		cust = line[0].guest
+		dish = line[0].dish
 		want = dish.needs.duplicate()
-		# the counter always has everything this dish needs, plus other things to fill it up
+		machine = 1
+		topping = []
+		if baking:
+			machine = 0
+			topping = [want.back()]
+		elif dish.name in ["Milkshake","Smoothie","Banana shake","Sunrise juice"]:
+			machine = 2
+		elif dish.name in ["Salad","Tomato salad","Fruit cup","Banana split"]:
+			machine = 0
+		elif dish.name in ["Burger","Taco","Wrap"]:
+			topping = ["lettuce"]
+		elif dish.name in ["Cheesy potato","Pizza"]:
+			topping = ["cheese"]
+		batch = want.filter(func(k): return k not in topping)
 		tray = want.duplicate()
-		var rest = ING.keys().filter(func(k): return not want.has(k))
+		var rest := (PANTRY if baking else ING.keys()).filter(func(k): return k not in want)
 		rest.shuffle()
-		while tray.size() < TRAY:
-			tray.append(rest.pop_back())
+		while tray.size()<TRAY: tray.append(rest.pop_back())
 		tray.shuffle()
 		served = []
 		patience = 1.0
-		pat_time = 12.0 + want.size()*8.0
+		pat_time = 18.0+want.size()*7.0
+		phase = "load"
 		state = "in"
 		st = 0.0
 
@@ -1370,44 +1410,56 @@ class Diner extends Game:
 					new_customer()
 			"angry":
 				if st > 1.3:
-					over = true
+					# A guest who leaves takes their remaining course with them.
+					if line.size()>1 and line[1].table==line[0].table:
+						line.pop_front()
+						ticket += 1
+					new_customer()
+
+	func requested() -> Array:
+		if phase=="load": return batch
+		if phase=="garnish": return topping
+		return []
 
 	func collect(i: int) -> bool:
-		if state != "wait" or carry >= 0 or i < 0 or i >= TRAY or tray[i] in served: return false
-		if tray[i] not in want:
-			patience -= .2
-			bad(cx(),330,"Check the order!")
+		if state!="wait" or carry>=0 or i<0 or i>=TRAY or tray[i] in served: return false
+		if tray[i] not in requested():
+			if tray[i] not in want: patience = maxf(0,patience-.2)
+			bad(cx(),330,"Save that for later!" if tray[i] in want else "Check the order!")
 			return false
 		carry = i
-		prepared = false
 		return true
 
 	func ready() -> bool:
-		return served.size() == want.size()
+		return phase=="serve"
 
 	func next_station() -> int:
-		if ready(): return 4
-		if carry < 0: return -1
-		if prepared: return 3
-		var food: String = tray[carry]
-		if dish.name in ["Milkshake","Smoothie","Banana shake","Sunrise juice","Orange juice","Potato mash"]: return 2
-		if food in ["egg","meat","potato","bread"] or dish.name in ["Soup","Stew","Pancakes"]: return 1
-		if food in ["milk","cheese"]: return 3
-		return 0
+		match phase:
+			"load": return machine if carry>=0 else -1
+			"process": return machine
+			"bake": return 1
+			"plate": return 3
+			"garnish": return (2 if baking else 3) if carry>=0 else -1
+			"serve": return 4
+		return -1
 
 	func work(index: int) -> void:
-		if state != "wait" or index < 0 or index != next_station(): return
-		if index < 3:
-			prepared = true
-		elif index == 3:
-			served.append(tray[carry])
-			carry = -1
-			prepared = false
-			if ready(): Snd.sfx("recipe_ready")
-		else:
-			good(cx()+290,176)
-			state = "happy"
-			st = 0.0
+		if state!="wait" or index<0 or index!=next_station(): return
+		match phase:
+			"load","garnish":
+				served.append(tray[carry])
+				carry = -1
+				if phase=="garnish": phase = "plate" if baking else "serve"
+				elif served.size()==batch.size(): phase = "process"
+			"process": phase = "bake" if baking else "plate"
+			"bake": phase = "garnish"
+			"plate": phase = "garnish" if served.size()<want.size() else "serve"
+			"serve":
+				good(cx()+290,176)
+				state = "happy"
+				st = 0.0
+				return
+		if ready(): Snd.sfx("recipe_ready")
 
 
 # ------------------------------------------------- night life: dance party

@@ -1,7 +1,8 @@
 extends "res://scripts/minigames/task_player.gd"
 ## Touch a destination to walk there. Work only happens when the chef arrives.
 const Food = preload("res://scripts/draw/food_art.gd")
-const STATIONS := ["Chop", "Cook", "Blend", "Plate", "Serve"]
+const STATIONS := ["Chop","Cook","Blend","Plate","Serve"]
+const BAKERY := ["Mix","Bake","Decorate","Plate","Serve"]
 const TEAL := Color("#257775")
 const RED := Color("#cf5149")
 var route := EMPTY
@@ -19,7 +20,7 @@ func reset_position() -> void:
 	queued = EMPTY
 	timer = 0
 	stage = ""
-	tip = "Collect the food, prepare it, then plate and serve"
+	tip = "Mix, bake and decorate each order" if g.baking else "Fill one station, prepare the batch and serve both courses"
 
 
 func station(i: int) -> Vector2:
@@ -100,7 +101,7 @@ func tick(dt: float) -> void:
 				g.pop(feet.x, 312, _hint(), PAPER)
 				return
 			stage = "work"
-			Snd.sfx(["chop","sizzle","blend","plate","tap"][index])
+			Snd.sfx("plate" if g.carry>=0 else ["chop","sizzle","blend","plate","tap"][index])
 	elif stage == "lift" and timer >= .2:
 		stage = ""
 		if queued >= 0:
@@ -115,15 +116,18 @@ func tick(dt: float) -> void:
 
 
 func _duration() -> float:
-	return .65 if route-g.TRAY < 3 else .38
+	return .32 if g.carry>=0 else (.78 if route-g.TRAY < 3 else .4)
 
 
 func _hint() -> String:
-	var index: int = g.next_station()
-	if index<0: return "Pick up an ingredient"
-	if index==4: return "Serve the dish!"
-	if index==3: return "Add to the plate"
-	return STATIONS[index] + " the " + g.ING_NAMES[g.tray[g.carry]].to_lower()
+	var labels := BAKERY if g.baking else STATIONS
+	match g.phase:
+		"load": return "Add to " + (["bowl","pot","blender"][g.machine] if g.baking or g.machine!=0 else "board") if g.carry>=0 else "Pick a pictured item"
+		"process": return labels[g.machine]+" together!"
+		"bake": return "Into the oven!"
+		"garnish": return "Add the topping" if g.carry>=0 else "Pick the topping"
+		"plate": return "Plate the batch"
+		_: return "Serve the dish!"
 
 
 func _ingredient(ci: CanvasItem, key: String, p: Vector2, z: float) -> void:
@@ -142,9 +146,13 @@ func _bench(ci: CanvasItem, i: int) -> void:
 	if stage=="work" and route==i+g.TRAY and not G.reduced_motion(): k = clampf(timer/_duration(),0,1)
 	var bounce := absf(sin(k*PI*3))
 	Art.rr(ci,x-69,151,138,35,13,GOLD if active else TEAL)
-	Art.txt(ci,STATIONS[i],x,168,20,INK if active else PAPER)
+	Art.txt(ci,BAKERY[i] if g.baking else STATIONS[i],x,168,20,INK if active else PAPER)
 	if active: Art.ell(ci,x,y,75,35,Color("#ffe896"))
 	Art.ell(ci,x,y+18,63,9,Color(0.3,0.13,0.12,.14))
+	if g.baking and i<3:
+		_pastry_station(ci,i,x,y,k)
+		if active: Art.polyf(ci,[x-11,185,x+11,185,x,197],GOLD)
+		return
 	match i:
 		0:
 			Art.rr(ci,x-52,y-22,104,44,9,Color("#ab6341"))
@@ -154,7 +162,9 @@ func _bench(ci: CanvasItem, i: int) -> void:
 			Art.rr(ci,x-36,y-34-17*bounce,52,23,4,Color("#deeaf2"))
 		1:
 			Art.ell(ci,x,y+10,50,14,Color("#ef6042") if k>0 else RED)
-			Art.line(ci,x+26,y,x+59,y-22,INK,11)
+			Art.rr(ci,x-43,y-24,86,40,15,Color("#46718a"))
+			for side in [-1,1]: Art.rr(ci,x+side*47-11,y-19,22,9,4,INK)
+			y -= 19
 			Art.ell(ci,x,y-2,45,20,INK)
 			Art.ell(ci,x,y-6,38,13,Color("#565977"))
 			if k>0:
@@ -166,14 +176,14 @@ func _bench(ci: CanvasItem, i: int) -> void:
 			Art.circ(ci,x,y+13,5,PAPER)
 			x += sin(k*57)*3
 			Art.polyf(ci,[x-34,y-42,x+34,y-42,x+26,y+2,x-26,y+2],Color("#a0e6e7"))
-			Art.polyf(ci,[x-28,y-22-bounce*11,x+28,y-24+bounce*9,x+23,y-2,x-23,y-2],Color("#eb8283"))
+			if g.phase!="load" and g.machine==2: Art.polyf(ci,[x-28,y-22-bounce*11,x+28,y-24+bounce*9,x+23,y-2,x-23,y-2],Color("#eb8283"))
 			Art.rr(ci,x-37,y-48,74,9,4,INK)
 		3:
 			Art.ell(ci,x,y+9,64,15,Color("#8faabb"))
 			Art.ell(ci,x,y+4,64,14,PAPER)
 			if g.ready() and g.state!="happy" and not (stage=="work" and route==g.TRAY+4 and not G.reduced_motion()):
 				Food.dish(ci,g.dish,Vector2(x,y-19),.86+.13*minf(1,sparkle*3))
-			elif not g.ready():
+			elif g.phase=="garnish":
 				for j in g.served.size():
 					_ingredient(ci,g.served[j],Vector2(x+(j-(g.served.size()-1)*.5)*41,y-13),.64)
 		4:
@@ -194,8 +204,37 @@ func _bench(ci: CanvasItem, i: int) -> void:
 			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 			if g.state=="happy":
 				Food.dish(ci,g.dish,Vector2(x-30,y-8-10*hop),.7)
+	if i==g.machine and g.phase in ["load","process","plate"]:
+		for j in g.served.size():
+			var dx: float = (j-(g.served.size()-1)*.5)*(14 if i==2 else 30)
+			_ingredient(ci,g.served[j],Vector2(x+dx,y-18-9*bounce-(j%2)*7),.49)
 	if active:
 		Art.polyf(ci,[x-11,185,x+11,185,x,197],GOLD)
+
+
+func _pastry_station(ci: CanvasItem,i: int,x: float,y: float,k: float) -> void:
+	match i:
+		0:
+			Art.ell(ci,x,y-7,50,28,TEAL)
+			Art.ell(ci,x,y-19,52,14,PAPER)
+			if g.phase in ["load","process","bake"]:
+				for j in g.served.size(): _ingredient(ci,g.served[j],Vector2(x-28+j*27,y-21),.49)
+				Art.line(ci,x+sin(k*TAU*3)*27,y-21,x+18+sin(k*TAU*3)*27,y-54,INK,6)
+			Art.rr(ci,x-49,y-14,98,9,4,Color("#59c2bc"))
+		1:
+			Art.rr(ci,x-54,y-55,108,81,12,RED)
+			Art.rr(ci,x-43,y-39,86,55,9,INK)
+			Art.rr(ci,x-33,y-36,66,5,2,PAPER)
+			for n in 3: Art.circ(ci,x+12+12*n,y-48,4,GOLD)
+			if g.phase=="bake" or k>0:
+				Art.rr(ci,x-39,y-28,78,40,6,Color("#cc6044"))
+				Art.ell(ci,x,y+4-8*k,26,6+10*k,GOLD)
+		2:
+			Art.ell(ci,x,y+6,55,13,TEAL)
+			Art.ell(ci,x,y+2,55,12,PAPER)
+			if g.phase=="garnish": Art.ell(ci,x,y-7,31,15,Color("#d49045"))
+			elif g.phase=="plate": Food.dish(ci,g.dish,Vector2(x,y-12),.79)
+			preload("res://scripts/draw/play_tools.gd").draw(ci,"Berry frosting",Vector2(x+33,y-35),1.28)
 
 
 func draw(ci: CanvasItem) -> void:
@@ -210,19 +249,34 @@ func draw(ci: CanvasItem) -> void:
 	Art.line(ci,0,267,g.vw,267,Color("#914f42"),6)
 	for i in STATIONS.size(): _bench(ci,i)
 	var mid: float = g.cx()
-	Art.rr(ci,mid-413,69,826,75,18,PAPER)
-	Food.dish(ci,g.dish,Vector2(mid-367,103),.89)
-	Art.txt(ci,g.dish.name,mid-235,98,22,INK)
-	Art.rr(ci,mid-315,121,164,8,4,Color("#e8cbbc"))
-	Art.rr(ci,mid-315,121,maxf(4,g.patience*164),8,4,TEAL if g.patience>.3 else RED)
+	Art.rr(ci,mid-448,69,896,75,18,PAPER)
+	Food.dish(ci,g.dish,Vector2(mid-406,104),.84)
+	Art.txt(ci,g.dish.name,mid-299,95,19,INK)
+	Art.rr(ci,mid-363,117,130,8,4,Color("#e8cbbc"))
+	Art.rr(ci,mid-363,117,maxf(4,g.patience*130),8,4,TEAL if g.patience>.3 else RED)
 	for j in g.want.size():
-		var x: float = mid-83+j*68
+		var x: float = mid-189+j*54
 		var used: bool = g.served.has(g.want[j])
-		Art.circ(ci,x,106,30,Color("#9fdfa7") if used else Color("#ffe4ba"))
-		_ingredient(ci,g.want[j],Vector2(x,105),.76)
-		if used: Art.star(ci,x+18,88,12,TEAL)
+		Art.circ(ci,x,106,25,Color("#9fdfa7") if used else (GOLD if g.want[j] in g.requested() else Color("#e1dcee")))
+		_ingredient(ci,g.want[j],Vector2(x,105),.62)
+		if used: Art.star(ci,x+14,91,10,TEAL)
 	var hint := "Thank you!" if g.state=="happy" else ("Time's up!" if g.state=="angry" else _hint())
-	Art.txt(ci,hint,mid+256,105,20,INK)
+	Art.txt(ci,hint,mid+107,92,17,INK)
+	Art.txt(ci,"Ticket %d  /  %d" % [g.ticket,6 if g.baking else 12],mid+107,121,15,TEAL)
+	Art.line(ci,mid+211,76,mid+211,136,Color("#ddcab9"),3)
+	Art.txt(ci,"Next",mid+240,106,16,INK)
+	for j in range(1,mini(g.line.size(),5)):
+		Food.dish(ci,g.line[j].dish,Vector2(mid+244+j*45,106),.58)
+	# The line moves as each table finishes.
+	var guests := 0
+	var table: int = g.line[0].table
+	for order in g.line:
+		if order.table==table: continue
+		table = order.table
+		Art.draw_char(ci,order.guest,Art.xf(mid+414+guests*31,247+guests*8,.32,-1))
+		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+		guests += 1
+		if guests==2: break
 	actor(ci,g.carry>=0)
 	ci.draw_rect(Rect2(-100,408,g.vw+200,1200),RED)
 	Art.rr(ci,-100,409,g.vw+200,13,5,Color("#8b4435"))
@@ -246,9 +300,13 @@ func draw(ci: CanvasItem) -> void:
 				var k := clampf(timer/_duration(),0,1)
 				var index: int = route-g.TRAY
 				var end := station(index)+Vector2(0,23)
-				p = p.lerp(end, sin(PI*k) if index<3 else k) - Vector2(0,sin(PI*k)*23)
+				p = p.lerp(end,k) - Vector2(0,sin(PI*k)*23)
 				scale *= 1-.3*sin(k*PI)
 		_ingredient(ci,g.tray[g.carry],p,scale)
+	elif stage=="work" and route==g.TRAY+3 and not G.reduced_motion():
+		var k := clampf(timer/_duration(),0,1)
+		var origin := station(2 if g.baking else g.machine)
+		Food.dish(ci,g.dish,origin.lerp(station(3),k)+Vector2(0,12-sin(PI*k)*34),.81)
 	elif stage=="work" and route==g.TRAY+4 and not G.reduced_motion():
 		var k := minf(1,timer/_duration())
 		Food.dish(ci,g.dish,station(3).lerp(station(4),k)+Vector2(0,11-27*sin(PI*k)),.93)

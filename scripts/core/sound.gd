@@ -127,6 +127,15 @@ func _make(freq: float, dur: float, kind: String, vol: float) -> AudioStreamWAV:
 				v = 0.5 if ph < 0.5 else -0.5
 			"bell":
 				v = 0.78 * sin(TAU * ph) + 0.22 * sin(TAU * ph * 3.0) * (1.0 - t / dur)
+			"string":
+				# A sharp pick transient gives way to the ringing fundamental.
+				v = .61*sin(TAU*ph) + (.25*sin(TAU*ph*2)+.12*sin(TAU*ph*3.01))*exp(-7*t)
+			"kick","tom":
+				var bend := 1.7 if kind=="kick" else .62
+				v = sin(TAU*(t*freq+bend*(1-exp(-70*t))))
+			"hat","snare","crash":
+				var hiss := (sin(8421*t)+sin(15733*t)+sin(21212*t)+sin(26473*t))*sin(t*33736)*.29
+				v = hiss if kind!="snare" else hiss*.76+sin(TAU*ph)*.37
 			"piano":
 				v = 0.76 * sin(TAU * ph) + (0.17 * sin(TAU * ph * 2.0) + 0.07 * sin(TAU * ph * 3.0)) * exp(-9.0 * t)
 			_:

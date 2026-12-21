@@ -106,13 +106,10 @@ async function check() {
             return !result.busy && result.station >= 0;
           }, null, {timeout: 6000});
           const station = (await state()).station;
-          if (station < 3) {
-            await tap(146+167*station, 213);
-            await expectShot(page, "station", 3);
-          }
-          await tap(647, 213);
+          assert(station >= 0 && station < 3, "Expected the order's batch station");
+          await tap(146+167*station, 213);
           await expectShot(page, "plated", 1);
-          await capture("chef-first-plate");
+          await capture("chef-first-ingredient");
         }
         if (scene === "kitchen") {
           await page.touchscreen.tap(790, 363);

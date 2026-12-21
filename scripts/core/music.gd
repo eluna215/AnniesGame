@@ -210,6 +210,7 @@ const SONGS := {
 # Activities keep their venue's tune across the entrance, instructions and
 # game. The same jobs can also be entered through the job board or Friends.
 const ACTIVITIES := {
+	"cashier":"grocery","pastry":"bakery","stylist":"salon","nursery":"daycare",
 	"teacher":"school", "mail":"post", "mailsort":"post", "pairs":"library", "shelf":"library",
 	"bank":"bank", "coinsort":"bank", "chef":"cafe", "grocery":"grocery", "icecream":"icecream",
 	"farm":"farm", "chick":"farm", "fish":"beach", "race":"track", "kart":"track",
@@ -232,7 +233,7 @@ const ROOMS := {
 
 
 static func _activity(id: String, arcade: bool) -> String:
-	if id.begins_with("piano_"): return SILENT
+	if id.begins_with("piano_") or id in ["keys","drums","guitar","paint_mix"]: return SILENT
 	if id.begins_with("art_"): return "studio"
 	if id == "mechanic": return "garage"
 	if id == "carwash": return "carwash"

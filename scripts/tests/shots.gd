@@ -214,7 +214,8 @@ func _shot(name: String) -> void:
 			main.go("city")
 			var place := name.trim_prefix("town_")
 			main.city.px = G.place(place).x
-			main.open_place(G.place(place))
+			if place=="studio": main.open_place(G.place(place))
+			else: preload("res://scripts/ui/town_shops.gd").free_play(main.ui,place)
 		"town_playground", "town_garden":
 			main.ui.close()
 			main.go("city")
@@ -730,6 +731,10 @@ func _shot(name: String) -> void:
 					id = "seaside"
 				main.start_city()
 				main.city.px = main.city._tiny_doors[id].position.x - 105.0
+			elif name.begins_with("shop_"):
+				G.save.cityLevel = 5
+				main.start_city()
+				main.open_place(G.place(name.trim_prefix("shop_")))
 			elif name.begins_with("game_"):
 				main.start_city()
 				main.start_game(name.substr(5))

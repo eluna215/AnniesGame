@@ -500,6 +500,20 @@ static func draw_char(ci: CanvasItem, c: Dictionary, base: Transform2D, o: Dicti
 			pts.append_array(quad_pts(Vector2(4, hy - 20), Vector2(-28, hy - 26), Vector2(-42, hy)))
 			poly(ci, pts, hairc)
 
+	if o.get("rear",false):
+		if c.hair != "bald":
+			ell(ci,0,hy-2,43,42,hairc)
+			ell(ci,-13,hy-26,19,5,hairc.lightened(.12))
+			if c.hair=="pony":
+				circ(ci,0,hy+8,16,Color(c.topColor))
+				ell(ci,stride*6,hy+35,19,29,hairc)
+		if c.acc=="backpack":
+			rr(ci,-25,-76,50,49,12,Color("#3668ac"))
+			rr(ci,-20,-54,40,22,7,Color("#6aa5dd"))
+			star(ci,0,-63,10,Color("#ffe68e"))
+		_draw_hat(ci,hat,hy)
+		return
+
 	# face (shifted a little toward where the character is looking)
 	var fx = 6.0
 	var ey = hy + 4
@@ -1564,11 +1578,8 @@ static func shop_emblem(ci: CanvasItem, id: String, p: Vector2, s: float) -> voi
 				ell(ci, x + 5*s*side, y + 2*s, 11*s, 14*s, Color("#d84558"))
 			ell(ci, x - 8*s, y - 3*s, 3*s, 4*s, Color("#ffb39e"))
 		"studio":
-			ell(ci, x, y, 21*s, 15*s, Color("#fff0c7"))
-			for i in 4:
-				var at := p + Vector2.from_angle(PI + i * 1.04) * 12*s
-				circ(ci, at.x, at.y + 3*s, 4*s, Color(["#e34370", "#eca830", "#459c72", "#427abd"][i]))
-			line(ci, x - 3*s, y + 12*s, x + 20*s, y - 11*s, Color("#6b4663"), 4*s)
+			circ(ci,x,y,20*s,Color("#fff1cd"))
+			stamp(ci,"note",p,15*s)
 		"cafe":
 			ell(ci, x, y - 5*s, 19*s, 11*s, Color("#e5a653"))
 			for i in [-1, 0, 1]:

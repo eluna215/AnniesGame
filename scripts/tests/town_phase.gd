@@ -50,7 +50,7 @@ func _shops() -> void:
 	main.ui.map_screen()
 	await _wait(0.12)
 	var mapped := true
-	for name in ["Bakery", "Grocery", "Salon", "Art and Music Studio", "Daycare"]:
+	for name in ["Bakery", "Grocery", "Salon", "Music Studio", "Daycare"]:
 		mapped = mapped and _find_btn(main.ui.modal, name) != null
 	var previous_mode: String = G.save.play_mode
 	G.save.play_mode = "relaxed"
@@ -79,7 +79,8 @@ func _shops() -> void:
 	await _wait(0.65)
 	var bakery: Dictionary = G.place("bakery")
 	_check("new town interiors appear on the map and Bakery travel moves to its door", mapped and absf(main.city.px - bakery.x) < 5.0)
-	_check("choosing Bakery opens the counter directly", main.ui._screen == "town_bakery")
+	_check("Bakery offers recipe orders",main.ui._screen=="venue_bakery" and _find_btn(main.ui.modal,"Pastry chef")!=null)
+	await _click("Decorate cakes")
 	await _click("Back to street")
 	# A passerby can briefly be exactly in front of the player and the door.
 	var neighbor = main.city.npcs[0].a
@@ -88,7 +89,8 @@ func _shops() -> void:
 	await _click_at(main.city.world.get_global_transform_with_canvas() * Vector2(bakery.x, G.GY - 90.0))
 	neighbor.position = original
 	await _wait(0.15)
-	_check("the street entrance opens the Bakery", main.ui._screen == "town_bakery")
+	_check("the street entrance opens the Bakery",main.ui._screen=="venue_bakery")
+	await _click("Decorate cakes")
 	await _click("Berry frosting")
 	await _click("Add stars")
 	await _click("Put in display")
@@ -248,7 +250,8 @@ func _studio_and_daycare() -> void:
 			get_viewport().push_input(tap, true)
 			await get_tree().process_frame
 	_check("a touch tap places a stamp directly on the collage board", G.save.town_play.collage[0] == 3)
-	await _click("Music studio")
+	await _click("Music Studio")
+	await _click("Loop recorder")
 	await _click("Record")
 	await _click_at(main.ui.modal.find_child("Activity", true, false).get_global_transform_with_canvas() * Vector2(92, 66))
 	await _click("High note")
@@ -356,6 +359,10 @@ func _open_place(id: String, delay := 0.1) -> void:
 		main.go("city")
 	main.open_place(G.place(id))
 	await _wait(delay)
+	var rooms := {"bakery":"Decorate cakes","grocery":"Shopping cart","salon":"My hairstyle","studio":"Collage","daycare":"Toy room"}
+	if rooms.has(id):
+		await _click(rooms[id])
+		await _wait(.12)
 
 
 func _has_label(fragment: String) -> bool:

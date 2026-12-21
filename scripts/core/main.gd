@@ -13,7 +13,6 @@ const PetGrooming = preload("res://scripts/ui/pet_grooming.gd")
 const TownShops = preload("res://scripts/ui/town_shops.gd")
 const TownStudio = preload("res://scripts/ui/town_studio.gd")
 const TownOutdoors = preload("res://scripts/ui/town_outdoors.gd")
-const Daycare = preload("res://scripts/ui/daycare.gd")
 const WebHost = preload("res://scripts/online/webhost.gd")
 
 var city
@@ -322,16 +321,10 @@ func open_place(b: Dictionary) -> void:
 			ui.fade(func(): go("mall"))
 		"park":
 			TownOutdoors.playground(ui)
-		"bakery":
-			TownShops.bakery(ui)
-		"grocery":
-			TownShops.grocery(ui)
-		"salon":
-			TownShops.salon(ui)
+		"bakery","grocery","salon","daycare":
+			TownShops.enter(ui,b.id)
 		"studio":
-			TownStudio.collage(ui)
-		"daycare":
-			Daycare.new().open(ui)
+			TownStudio.open(ui)
 		"greenhouse":
 			TownOutdoors.greenhouse(ui)
 		"kite_meadow":
@@ -498,8 +491,10 @@ func game_finished(id: String, game, coins: int) -> void:
 
 
 func leave_game() -> void:
+	var studio: bool = prev=="city" and scene=="mini" and mini.gid in ["drums","keys","guitar","paint_mix"]
 	ui.close()
 	go(prev, false)
+	if studio: TownStudio.open(ui)
 
 
 # ----------------------------------------------------------------- testing

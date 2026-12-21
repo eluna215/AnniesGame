@@ -6,6 +6,32 @@ const Art = preload("res://scripts/draw/art.gd")
 const PortableProp = preload("res://scripts/world/portable_prop.gd")
 
 
+const SHIFTS := {
+	"bakery":["pastry","Pastry chef","Decorate cakes"],
+	"grocery":["cashier","Grocery clerk","Shopping cart"],
+	"salon":["stylist","Style a client","My hairstyle"],
+	"daycare":["nursery","Help the babies","Toy room"]
+}
+
+
+static func enter(ui,id: String) -> void:
+	var room := preload("res://scripts/ui/venue.gd").new()
+	var choices: Array = SHIFTS[id]
+	room.build(ui,G.place(id).name,"venue_"+id,id,"Tap a station or bring it to your character.")
+	room.put(choices[0],choices[1],ui.main.start_game.bind(choices[0]))
+	room.put("free_"+id,choices[2],free_play.bind(ui,id))
+	if id=="grocery" and Net.online and not Net.friends.is_empty():
+		room.top(ui.mk_btn("Play together",ui.GREEN,Party.invite.bind("p_grocery"),17))
+
+
+static func free_play(ui,id: String) -> void:
+	match id:
+		"grocery": grocery(ui)
+		"bakery": bakery(ui)
+		"salon": salon(ui)
+		"daycare": preload("res://scripts/ui/daycare.gd").new().open(ui)
+
+
 static func bakery(ui) -> void:
 	var cake := {"frosting": "", "toppings": [], "stage": 0, "marks": [], "tool": "Berries", "history": [], "dragging": false}
 	var panel := TownPanel.new(ui, "Bakery", "town_bakery", func(ci): _draw_bakery(ci, cake), "Choose frosting for the cake.")

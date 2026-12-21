@@ -27,7 +27,7 @@ static func make(id: String):
 		"hunt":
 			return Hunt.new()
 		"redlight":
-			return RedLight.new()
+			return load("res://scripts/minigames/park_run.gd").new()
 		"hide":
 			return ParkHide.new()
 	return null
@@ -1351,109 +1351,6 @@ class Hunt extends Games.Game:
 				Art.circ(ci,p.x+25,p.y+21,13,Color("#259864"))
 				ci.draw_polyline(PackedVector2Array([p+Vector2(18,21),p+Vector2(23,26),p+Vector2(32,16)]),Color.WHITE,3,true)
 
-
-class RedLight extends Games.Game:
-	var pos := 0.0         # 0 = the start, 1 = the finish line
-	var light := "green"
-	var lt := 2.4
-	var red_age := 0.0
-	var run := false
-	var walk := 0.0
-	var caught := 0.0
-	var caller := {}
-
-	func _init() -> void:
-		title = "Red Light, Green Light"
-		how = "Hold your finger down to run to the finish line. Let go when the light turns red!\nIf you are still moving on red, you go back to the start."
-		job = false
-		fun = 30
-		pay = 5.0
-		max_pay = 30
-		time = 60.0
-
-	func init() -> void:
-		caller = G.NEIGHBORS.values()[2].char
-
-	func set_light(l: String) -> void:
-		light = l
-		match l:
-			"green":
-				lt = randf_range(1.5, 3.2)
-				Snd.sfx("good")
-			"yellow":
-				lt = 0.5
-				Snd.sfx("tap")
-			"red":
-				lt = randf_range(1.3, 2.3)
-				red_age = 0.0
-				Snd.sfx("bad")
-
-	func update(dt: float) -> void:
-		lt -= dt
-		if lt <= 0.0:
-			set_light({"green": "yellow", "yellow": "red", "red": "green"}[light])
-		if light == "red":
-			red_age += dt
-		caught = max(0.0, caught - dt)
-		if run and caught <= 0.0:
-			if light == "red" and red_age > 0.3:
-				caught = 1.0
-				pos = 0.0
-				run = false
-				bad(px(), 330, "Caught! Back to the start")
-				return
-			pos += dt / 3.4
-			walk += dt * 13.0
-			if pos >= 1.0:
-				pos = 0.0
-				good(cx() + 280, 330)
-				pop(cx(), 250, "You made it! 🎉", Color("#ffd93d"))
-		else:
-			walk = 0.0
-
-	func px() -> float:
-		return cx() - 300.0 + pos * 560.0
-
-	func down(_x: float, y: float) -> void:
-		if y > 80.0:
-			run = true
-
-	func up() -> void:
-		run = false
-
-	func draw(ci: CanvasItem) -> void:
-		bg(ci, Color("#bfe9ff"))
-		ci.draw_rect(Rect2(-200, 440, vw + 400, 2000), Color("#8fd67f"))
-		Art.tree(ci, cx() - 200, 446, 1.1)
-		Art.tree(ci, cx() + 120, 446, 0.9)
-		# the start and finish lines
-		ci.draw_rect(Rect2(cx() - 304, 440, 6, 70), Color.WHITE)
-		for i in 7:
-			for j in 2:
-				ci.draw_rect(Rect2(cx() + 258.0 + j * 10.0, 440.0 + i * 10.0, 10, 10), Color.WHITE if (i + j) % 2 == 0 else Color("#333344"))
-		# the big light
-		Art.rr(ci, cx() - 96, 84, 192, 76, 22, Color("#333344"))
-		var order = ["red", "yellow", "green"]
-		var lit = [Color("#ff5b5b"), Color("#ffd93d"), Color("#5bd66e")]
-		for i in 3:
-			var on = light == order[i]
-			if on:
-				Art.circ(ci, cx() + (i - 1) * 60.0, 122, 32, Color(lit[i], 0.35))
-			Art.circ(ci, cx() + (i - 1) * 60.0, 122, 25, lit[i] if on else Color("#55556a"))
-		Art.txt(ci, {"green": "GO!", "yellow": "Get ready to stop...", "red": "STOP!"}[light], cx(), 196, 34, {"green": Color("#2f9a48"), "yellow": Color("#c79a10"), "red": Color("#e04040")}[light])
-		# the friend at the finish line looks round on red
-		Art.draw_char(ci, caller, Art.xf(cx() + 316, 486, 0.8, -1.0 if light == "red" else 1.0), {})
-		Tools.reset(ci)
-		if light == "red":
-			Art.txt(ci, "👀", cx() + 300, 318, 30, Color.WHITE)
-		if caught <= 0.0 or int(caught * 10.0) % 2 == 0:   # blinks after being caught
-			Art.draw_char(ci, G.me(), Art.xf(px(), 492, 0.85), {"walk": walk})
-			Tools.reset(ci)
-		if pos == 0.0 and score == 0 and t < 8.0:
-			Art.txt(ci, "Hold down to run. Let go on red!", cx(), 240, 22, Color("#667"))
-
-
-# ------------------------------------------------- park: hide and seek
 
 class ParkHide extends Games.Game:
 	const SPOTS := [["tree", -300, 380], ["bush", -170, 480], ["tent", -60, 372], ["rock", 80, 486], ["bin", 150, 372], ["bush", 270, 470], ["tree", 320, 366]]

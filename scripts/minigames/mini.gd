@@ -29,8 +29,9 @@ func begin(id: String) -> void:
 	gid = id
 	player = null
 	match id:
+		"cashier","stylist","nursery","paint_mix": player = preload("res://scripts/minigames/shift_play.gd").new()
 		"mechanic", "carwash": player = preload("res://scripts/minigames/garage_play.gd").new()
-		"chef": player = preload("res://scripts/minigames/chef_play.gd").new()
+		"chef","pastry": player = preload("res://scripts/minigames/chef_play.gd").new()
 		"bank", "icecream": player = CounterPlay.new()
 		"coinsort": player = preload("res://scripts/minigames/coin_catch.gd").new()
 		"mailsort", "healthy":
@@ -67,6 +68,7 @@ func _quit_btn() -> Dictionary:
 
 
 func _end_art_stroke() -> void:
+	if game!=null and game.has_method("release_finger"): game.up()
 	if pressed and game != null and game.art:
 		pressed = false
 		game.up()
@@ -170,7 +172,19 @@ func _handle_task(e: InputEvent) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible or game == null or done or G.modal:
 		return
-	if player != null and not e is InputEventKey:
+	if game.has_method("release_finger") and not e is InputEventKey:
+		if e.device==InputEvent.DEVICE_ID_EMULATION: return
+		var finger := -1
+		var moving := e is InputEventScreenDrag or e is InputEventMouseMotion
+		if e is InputEventScreenTouch or e is InputEventScreenDrag: finger = e.index
+		elif not (e is InputEventMouseMotion or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT)): return
+		var at: Vector2 = make_input_local(e).position
+		if moving:
+			if game.fingers.has(finger): game.touch(finger,at,false)
+		elif not e.pressed: game.release_finger(finger)
+		elif Art.hit(_quit_btn(),at.x,at.y): _exit_round()
+		else: game.touch(finger,at,true)
+	elif player != null and not e is InputEventKey:
 		_handle_task(e)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		var m = make_input_local(e).position

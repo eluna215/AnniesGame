@@ -36,6 +36,44 @@ static func draw(ci: CanvasItem, id: String, p: Vector2, scale := 1.0) -> void:
 		Art.ell(ci,-18,-33,8,4,LEAF)
 	else:
 		match id:
+			"flour":
+				Art.rr(ci,-23,-26,46,56,9,Color("#d4a577"))
+				Art.rr(ci,-26,-33,52,12,4,WOOD)
+				Art.rr(ci,-22,-15,44,34,4,CREAM)
+				Art.stamp(ci,"leaf",Vector2.ZERO,15)
+			"cocoa":
+				Art.rr(ci,-24,-29,48,60,5,WOOD.darkened(.35))
+				for i in 6:
+					Art.rr(ci,-21+i%2*22,-26+i/2*18,19,16,3,WOOD)
+					Art.rr(ci,-18+i%2*22,-23+i/2*18,13,3,1,WOOD.lightened(.3))
+				Art.rr(ci,-26,6,52,26,4,BERRY)
+				Art.heart(ci,0,19,.8,CREAM)
+			"tart","bun","cookie","twist","lemon_cake","roll":
+				var tint := WOOD if id in ["roll","cookie"] else GOLD
+				Art.ell(ci,0,10,34,20,WOOD)
+				Art.ell(ci,0,3,34,21,Color("#edaa4f"))
+				match id:
+					"tart","bun":
+						Art.ell(ci,0,0,27 if id=="tart" else 16,14,CREAM)
+						for k in (7 if id=="tart" else 3):
+							var q := Vector2.from_angle(k*TAU/7)*Vector2(18,10) if id=="tart" else Vector2((k-1)*8,-5)
+							Art.circ(ci,q.x,q.y-5,8,BERRY)
+							Art.circ(ci,q.x-2,q.y-8,2,CREAM)
+					"roll":
+						for r in [19,12,5]: ci.draw_arc(Vector2.ZERO,r,0,TAU-.42,26,WOOD,4,true)
+						Art.rr(ci,-21,-20,43,6,3,CREAM)
+					"cookie":
+						for i in 9:
+							Art.circ(ci,cos(i*2.25)*i*3,sin(i*2.25)*i*2,4,WOOD.darkened(.38))
+					"twist":
+						for i in 5:
+							Art.ell(ci,-24+i*12,-4,10,14,tint)
+							Art.ell(ci,-26+i*12,-8,4,9,CREAM)
+					"lemon_cake":
+						Art.rr(ci,-29,-18,58,31,8,GOLD)
+						Art.ell(ci,0,-16,29,12,CREAM)
+						Art.ell(ci,0,-24,13,8,GOLD)
+						Art.ell(ci,13,-27,10,4,LEAF)
 			"strawberry":
 				Art.polyf(ci,[-26,-10,26,-10,18,15,0,32,-18,15],BERRY)
 				for x in [-11,11]: Art.circ(ci,x,-9,16,BERRY)

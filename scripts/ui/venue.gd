@@ -118,6 +118,12 @@ func put(id: String, label: String, callback: Callable, display := "", extra := 
 	var drawing = ui.mk_pic(Vector2.ZERO, func(ci):
 		Props.draw_object(ci, theme_id, item, button.size, button.has_focus() or _hover == item.index))
 	button.add_child(drawing)
+	if extra.get("start",false) and not G.reduced_motion():
+		# Animate the illustration alone, leaving its hit area still.
+		drawing.modulate.a = 0.0
+		var arrival: Tween = drawing.create_tween().set_parallel()
+		arrival.tween_property(drawing,"modulate:a",1.0,0.18)
+		arrival.tween_property(drawing,"position:y",0.0,0.48).from(32.0).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	drawing.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	for signal_name in ["focus_entered", "focus_exited"]:
 		button.connect(signal_name, drawing.queue_redraw)

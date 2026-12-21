@@ -70,15 +70,38 @@ func _discovery() -> void:
 
 func _adventures() -> void:
 	await _outing("garage")
-	await _click("Soap car")
-	await _click("Rinse car")
-	await _click("Change paint")
-	await _click("Drive around town")
+	var game = main.mini.game
+	var player = main.mini.player
+	player.press(0,game.tray(1))
+	player.release(0,game.hub()+game.Car.PARTS[3])
+	_check("a door cannot be fitted to the wheel socket", game.fitting < 0 and game.fitted == 0)
+	for i in 5:
+		player.press(0,game.tray(i))
+		player.release(0,game.hub()+game.Car.PARTS[i])
+		await _wait(.4)
+	_check("five body and wheel parts complete the car",game.ready and game.fitted == 31 and game.score == 5)
+	await _end_game()
+	await _outing("carwash")
+	game = main.mini.game
+	player = main.mini.player
+	player.press(0,game.hub()+game.MUD[0])
+	player.release(0,game.hub()+game.MUD[0])
+	_check("one scrub only cleans the touched patch",game.scrub == 1 and game.rinse == 0)
+	for pass_id in 2:
+		for spot in game.MUD:
+			player.press(0,game.hub()+spot)
+			player.release(0,game.hub()+spot)
+		if pass_id == 0: _check("the sponge leaves a full coat of foam", game.scrub==255 and game.rinse==0)
+	_check("every patch has to be rinsed before painting",game.ready and game.score == 8)
+	for p in [game.swatch(1),game.pattern(2),game.keys()]:
+		await _click_at(main.mini.get_global_transform_with_canvas()*p)
 	await _wait(0.1)
+	G.load_game()
 	_check("the painted car can be driven in town", G.save.adventures.soap == 2 and G.save.adventures.paint == 1
-		and G.save.adventures.driving and not main.city.player.visible)
-	await _outing("garage")
-	await _click("Park car")
+		and G.save.adventures.decal == 2 and G.save.adventures.driving and not main.city.player.visible)
+	main.city.tap(main.city.px,G.GY)
+	await _wait(0.1)
+	_check("tapping the car parks it and lets it appear in traffic", not G.save.adventures.driving and main.city.cars[0].a.data.custom)
 	await _outing("train")
 	for i in range(1, 4):
 		await _click("%d · Empty" % i)

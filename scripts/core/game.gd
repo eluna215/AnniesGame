@@ -597,7 +597,7 @@ func _catalog_scores() -> void:
 	for activity in ART:
 		school.append(activity[2])
 	school.append_array(PIANO.keys())
-	var town := {}
+	var town := {"mechanic":true,"carwash":true}
 	for building in places:
 		for activity in PLACE_GAMES.get(building.id, []):
 			town[activity[1]] = true

@@ -10,7 +10,7 @@ const MARK_COLORS := [Color.WHITE, Color("#dd9d36"), Color("#7d65b2"), Color("#d
 static func collage(ui) -> void:
 	var board: Array = G.save.town_play.collage
 	var state := {"stamp": 1}
-	var panel := TownPanel.new(ui, "Art and Music Studio", "town_collage", func(ci): _draw_collage(ci, board), "Choose a stamp, then tap a square.")
+	var panel := TownPanel.new(ui, "Art and Music Studio", "town_collage", func(ci): _draw_collage(ci, board), "Drag a stamp onto the paper or tap a stamp and a square.")
 	for i in TownPlay.STAMPS.size():
 		panel.action(TownPlay.STAMPS[i], func():
 			state.stamp = i + 1
@@ -18,6 +18,12 @@ static func collage(ui) -> void:
 	panel.action("Eraser", func():
 		state.stamp = 0
 		panel.show_message("Tap a square to erase its stamp."))
+	panel.drop = func(button: Button, at: Vector2):
+		for i in board.size():
+			if _square(i).has_point(at):
+				button.pressed.emit()
+				_stamp(panel,board,i,state.stamp)
+				return
 	panel.pic.name = "CollageBoard"
 	panel.pic.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.pic.gui_input.connect(func(event: InputEvent):

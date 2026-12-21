@@ -182,4 +182,7 @@ func _draw() -> void:
 		"pet":
 			Art.draw_pet(self, data, base, {"walk": walk, "asleep": asleep, "ears": ear_settle})
 		"car":
-			Art.draw_car(self, data, base)
+			if data.get("custom",false):
+				preload("res://scripts/draw/motor_art.gd").town(self,base,0)
+			else:
+				Art.draw_car(self, data, base)

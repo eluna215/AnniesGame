@@ -1238,17 +1238,17 @@ class Kart extends Games.Game:
 # ---------------------------------------------------- park: scavenger hunt
 
 class Hunt extends Games.Game:
-	const THINGS := ["🍂", "🌰", "🐞", "🦋", "🍄", "🌼", "🐌", "🐿️", "🐦", "🍎", "⚽", "🧢", "🔑", "🌷", "🐸", "🍁", "🐝", "🎈"]
-	var items := []        # [{e, x, y, found}]   x is measured from the middle
-	var bushes := []
-	var want := []         # indexes into items
+	const HuntArt = preload("res://scripts/draw/hunt_art.gd")
+	var items := []
+	var want := [0, 1, 2]
+	var page := 0
 	var lock := 0.0
 	var wrong := -1
 	var shake := 0.0
 
 	func _init() -> void:
 		title = "Scavenger Hunt"
-		how = "The card at the top shows three things hiding in the park. Look around and tap each one!\nTapping something that is not on the card costs a little time."
+		how = "Find all three pictures in the park. Match the shape AND color. Tap or drag each find to the card!\nTapping something that is not on the card costs a little time."
 		job = false
 		fun = 25
 		pay = 1.5
@@ -1259,21 +1259,46 @@ class Hunt extends Games.Game:
 		gen()
 
 	func gen() -> void:
-		var cells = range(18)
+		page += 1
+		var cells := range(44)
 		cells.shuffle()
-		var pics = THINGS.duplicate()
+		var kinds := range(HuntArt.TYPES)
+		kinds.shuffle()
+		var pics := range(HuntArt.TYPES*4)
 		pics.shuffle()
-		items = []
-		bushes = []
-		for i in 18:
-			var c = cells[i]
-			var p = Vector2((c % 6 - 2.5) * 112.0 + randf_range(-24.0, 24.0), 236.0 + (c / 6) * 100.0 + randf_range(-18.0, 18.0))
-			if i < 12:
-				items.append({"e": pics[i], "x": p.x, "y": p.y, "found": false})
-			elif i < 16:
-				bushes.append(p)
-		want = [0, 1, 2]
+		# Each target has a distinct shape and at least two similar neighbours.
+		var chosen := []
+		for i in 3:
+			var target: int = kinds[i] + (randi()%4)*HuntArt.TYPES
+			chosen.append(target)
+			pics.erase(target)
+		for variant in 3:
+			for i in 3:
+				var twin: int = (chosen[i]+(variant+1)*HuntArt.TYPES)%(4*HuntArt.TYPES)
+				chosen.append(twin)
+				pics.erase(twin)
+		chosen.append_array(pics)
+		items.clear()
+		for i in cells.size():
+			var cell: int = cells[i]
+			# Stagger the rows and bend them around the scenery. Nearby
+			# pictures still have separate, finger-sized pickup areas.
+			var bend := sin((cell%11)*2.3+page)*18
+			var y := clampf(212+(cell/11)*81+bend+randf_range(-14,14),188,488)
+			var x := (cell%11-5)*73+(cell/11%2-0.5)*24+randf_range(-10,10)
+			items.append({"pic":chosen[i],"x":x,"y":y,"tilt":randf_range(-0.34,0.34),"found":false})
 		wrong = -1
+
+	func pick(at: Vector2) -> int:
+		var near := -1
+		var best := 34.0
+		for i in items.size():
+			var it = items[i]
+			var dist := at.distance_to(Vector2(cx()+it.x,it.y))
+			if not it.found and dist < best:
+				near = i
+				best = dist
+		return near
 
 	func update(dt: float) -> void:
 		shake = max(0.0, shake - dt)
@@ -1283,65 +1308,49 @@ class Hunt extends Games.Game:
 				gen()
 
 	func down(x: float, y: float) -> void:
-		if lock > 0.0:
-			return
-		for i in items.size():
-			var it = items[i]
-			if not it.found and abs(x - cx() - it.x) < 36.0 and abs(y - it.y) < 36.0:
-				if want.has(i):
-					it.found = true
-					it.found_at = t
-					good(x, y - 40)
-					if want.all(func(w): return items[w].found):
-						lock = 0.9
-						pop(cx(), 250, "All found! 🎉", Color("#ffd93d"))
-				else:
-					time -= 2.0
-					wrong = i
-					shake = 0.35
-					bad(x, y - 40, "Not on the card! -2 seconds")
-				return
+		if lock > 0: return
+		var index := pick(Vector2(x,y))
+		if index < 0: return
+		if want.has(index):
+			items[index].found = true
+			items[index].found_at = t
+			good(x, y-46)
+			if want.all(func(i): return items[i].found):
+				lock = 0.9
+				pop(cx(),250,"All found!",Color("#ffd93d"))
+		elif shake <= 0:
+			time -= 2
+			wrong = index
+			shake = 0.35
+			bad(x,y-40,"Check the picture!")
 
 	func draw(ci: CanvasItem) -> void:
-		bg(ci, Color("#bfe9ff"))
-		ci.draw_rect(Rect2(-200, 176, vw + 400, 2000), Color("#8fd67f"))
-		for k in 5:
-			Art.tree(ci, cx() + (k - 2) * 170.0 + 40.0, 200, 0.8)
-		Art.ell(ci, cx(), 372, 380, 34, Color("#e8d7ae"))
-		for b in bushes:
-			Art.ell(ci, cx() + b.x, b.y + 8, 46, 28, Color("#4fb86a"))
-			Art.ell(ci, cx() + b.x - 24, b.y + 16, 26, 20, Color("#5fc97a"))
-			Art.ell(ci, cx() + b.x + 26, b.y + 16, 28, 18, Color("#5fc97a"))
+		bg(ci, Color("#a9df78"))
+		HuntArt.landscape(ci,cx(),page)
 		for i in items.size():
 			var it = items[i]
-			var sx = sin(shake * 70.0) * 6.0 if (i == wrong and shake > 0.0) else 0.0
-			if it.found:
-				Art.circ(ci, cx() + it.x, it.y, 26, Color(1, 1, 1, 0.35))
-				var m = Vector2(cx() + it.x, it.y)
-				ci.draw_line(m + Vector2(-10, 0), m + Vector2(-3, 9), Color("#3fae55"), 6.0, true)
-				ci.draw_line(m + Vector2(-3, 9), m + Vector2(12, -10), Color("#3fae55"), 6.0, true)
-			else:
-				Art.ell(ci, cx() + it.x + sx, it.y + 20, 18, 5, Color(0, 0, 0, 0.12))
-				Art.txt(ci, it.e, cx() + it.x + sx, it.y, 38, Color.WHITE)
-		# the card
-		Art.rr(ci, cx() - 190, 78, 380, 78, 20, Color.WHITE)
-		Art.txt(ci, "Find:", cx() - 136, 117, 22, Color("#667"))
+			if it.found: continue
+			var p := Vector2(cx()+it.x,it.y)
+			if i == wrong and shake > 0 and not G.reduced_motion(): p.x += 5*sin(shake*44)
+			HuntArt.draw(ci,it.pic,p,maxf(0.74,1.0-page*0.055),it.tilt)
+		Art.rr(ci,cx()-208,80,416,83,24,Color("#ab6d4d"))
+		Art.rr(ci,cx()-208,74,416,83,24,Color("#fff6dc"))
+		Art.txt(ci,"Find",cx()-156,104,23,Art.DARK)
+		Art.txt(ci,"Page %d"%page,cx()-156,132,15,Art.DARK)
 		for k in want.size():
 			var it = items[want[k]]
-			var x = cx() - 50.0 + k * 84.0
-			Art.circ(ci, x, 117, 31, Color("#d6f5da") if it.found else Color("#eef2f6"))
-			Art.txt(ci, it.e, x, 117, 36, Color(1, 1, 1, 0.35 if it.found else 1.0))
-			if it.found:
-				var progress := clampf((t-it.get("found_at", -1.0))/0.36, 0, 1)
-				if progress < 1 and not G.reduced_motion():
-					var p := Vector2(cx()+it.x,it.y).lerp(Vector2(x,117), progress)
-					Art.txt(ci, it.e, p.x, p.y-43*sin(PI*progress), int(38+11*sin(PI*progress)), Color.WHITE)
-					continue
-				ci.draw_line(Vector2(x - 10, 117), Vector2(x - 3, 126), Color("#3fae55"), 6.0, true)
-				ci.draw_line(Vector2(x - 3, 126), Vector2(x + 12, 107), Color("#3fae55"), 6.0, true)
+			var p := Vector2(cx()-54+k*95,115)
+			Art.circ(ci,p.x,p.y,35,Color("#bbefad") if it.found else Color.WHITE)
+			HuntArt.draw(ci,it.pic,p,1.27)
+			if not it.found: continue
+			var f := clampf((t-it.found_at)/0.36,0,1)
+			if f < 1 and not G.reduced_motion():
+				var from := Vector2(cx()+it.x,it.y)
+				HuntArt.draw(ci,it.pic,from.lerp(p,f)-Vector2(0,45*sin(PI*f)),1.3)
+			else:
+				Art.circ(ci,p.x+25,p.y+21,13,Color("#259864"))
+				ci.draw_polyline(PackedVector2Array([p+Vector2(18,21),p+Vector2(23,26),p+Vector2(32,16)]),Color.WHITE,3,true)
 
-
-# ------------------------------------------- park: red light, green light
 
 class RedLight extends Games.Game:
 	var pos := 0.0         # 0 = the start, 1 = the finish line

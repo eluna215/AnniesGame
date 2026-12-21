@@ -1,5 +1,7 @@
 extends RefCounted
 ## Stage art uses the same coordinates as pickups, destinations and walking.
+const Hunt = preload("res://scripts/draw/hunt_art.gd")
+const FINDS := [36, 13, 2]
 const Art = preload("res://scripts/draw/art.gd")
 const Draw = preload("res://scripts/minigames/task_player.gd")
 const PAPER := Color("#fffbef")
@@ -39,10 +41,10 @@ static func paint(ci: CanvasItem, g) -> void:
 			continue
 		if owner >= 0:
 			ci.draw_arc(p,46,0,TAU,36,TEAM[owner],5,true)
-		elif not G.reduced_motion():
+		elif not hunt and not G.reduced_motion():
 			p.y -= 3*sin(g.t*2.8+j)
 		if g.dragging_slot != j:
-			_item(ci,g.id,j,p,1.0)
+			_item(ci,g.id,j,p,0.59 if hunt else 1.0)
 	if g.burst > 0.07 and not G.reduced_motion():
 		var k: float = 1-g.burst/0.85
 		for i in 14:
@@ -52,7 +54,10 @@ static func paint(ci: CanvasItem, g) -> void:
 	Art.txt(ci,g._instruction(),g.cx()-55,94,21,INK)
 	for j in 3:
 		var x: float = g.cx()+218+j*40
-		Art.star(ci,x,94,15,GOLD if g.s.placed[j] else Color("#d6d5dc"))
+		if hunt and not g.s.placed[j]:
+			Hunt.draw(ci,FINDS[j],Vector2(x,94),0.81)
+		else:
+			Art.star(ci,x,94,15,GOLD if g.s.placed[j] else Color("#d6d5dc"))
 	if g.dragging_slot >= 0:
 		_item(ci,g.id,g.dragging_slot,g.drag_pos+Vector2(off,-15),1.14)
 
@@ -94,29 +99,15 @@ static func _inside(ci: CanvasItem, g, off: float) -> void:
 
 
 static func _park(ci: CanvasItem, g, off: float) -> void:
-	g.bg(ci,Color("#bdeaff"))
-	for i in 7:
-		Art.ell(ci,off+i*171,289,151,96,Color("#99d795"))
-	ci.draw_rect(Rect2(-100,285,g.vw+200,1700),Color("#8acf82"))
-	Art.rr(ci,-100,347,g.vw+200,96,45,Color("#f0cc98"))
-	Art.tree(ci,off+144,318,1.26)
-	for x in [g.cx()-94,g.cx()+94]:
-		Art.rr(ci,x-8,262,16,62,5,INK)
-	for i in 3:
-		Art.rr(ci,g.cx()-119,214+26*i,238,22,7,Color("#bd704d"))
-	Art.rr(ci,g.cx()-130,279,260,20,8,Color("#f8b474"))
-	var fx := off+815
-	Art.rr(ci,fx-89,270,178,48,24,Color("#98afce"))
-	Art.ell(ci,fx,274,89,22,PAPER)
-	Art.ell(ci,fx,273,80,15,Color("#53b6ee"))
-	for i in 3:
-		ci.draw_arc(Vector2(fx+(i-1)*27,256),36,PI,TAU,32,Color("#4cace7"),6,true)
-	Art.rr(ci,fx-16,213,32,60,13,PAPER)
-	Art.ell(ci,fx,215,49,13,Color("#9ab7d7"))
-	Art.ell(ci,fx,209,49,10,PAPER)
-	for i in 16:
-		var px := off+i*64
-		Art.circ(ci,px,320+cos(i*7.0)*12,6,PAPER if i%2 else GOLD)
+	g.bg(ci,Color("#a9df78"))
+	Hunt.landscape(ci,g.cx(),1)
+	Art.rr(ci,off-110,456,1180,2100,20,Color("#ffedce"))
+	for i in 44:
+		var p := Vector2(78+80*(i%11),156+(i/11)*77+sin(i*49)*16)
+		if p.distance_to(g.source(0))<48 or p.distance_to(g.source(1))<48 or p.distance_to(g.source(2))<48: continue
+		var pic := i*17%48
+		if pic in FINDS: pic += 1
+		Hunt.draw(ci,pic,p+Vector2(off,0),0.91,sin(i)*0.32)
 
 
 static func _item(ci: CanvasItem, id: String, j: int, p: Vector2, size: float) -> void:
@@ -155,24 +146,7 @@ static func _item(ci: CanvasItem, id: String, j: int, p: Vector2, size: float) -
 					Art.rr(ci,-26,16,52,11,5,INK)
 					Art.ell(ci,0,1,10,13,PAPER)
 		"p_hunt":
-			Art.circ(ci,0,0,38,Color(1,1,1,0.66))
-			if j == 0:
-				Art.polyf(ci,[-18,17,-20,-5,-10,-19,23,-26,20,3,11,15,-7,20],Color("#399362"))
-				Art.polyf(ci,[-17,16,-18,-5,-9,-17,21,-24],Color("#8bc958"))
-				Art.line(ci,-24,25,14,-15,Color("#236b45"),4)
-			elif j == 1:
-				Art.star(ci,0,0,30,GOLD)
-			else:
-				for n in 5:
-					var tip := Vector2(0,19)+Vector2.from_angle(-PI*0.5+(n-2)*0.38)*36
-					Art.line(ci,0,19,tip.x,tip.y,Color("#cd6180"),21)
-					Art.circ(ci,tip.x,tip.y,11,Color("#cd6180"))
-				for n in 5:
-					var tip := Vector2(0,19)+Vector2.from_angle(-PI*0.5+(n-2)*0.38)*36
-					var tint := Color("#ffa6a7") if n%2 else Color("#ffcfb4")
-					Art.line(ci,0,19,tip.x,tip.y,tint,16)
-					Art.circ(ci,tip.x,tip.y,8,tint)
-				Art.rr(ci,-12,15,24,10,5,Color("#cd6180"))
+			Hunt.draw(ci,FINDS[j],p,size*1.56)
 		"p_visit":
 			if j == 1:
 				Art.rr(ci,-4,-14,8,45,4,INK)

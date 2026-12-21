@@ -1692,7 +1692,7 @@ func place_menu(b: Dictionary) -> void:
 		room.put("garden", "Farm Garden", TownOutdoors.garden.bind(self), "", {"icon": "🌱"})
 	elif b.id == "track":
 		var outings = load("res://scripts/ui/adventures.gd")
-		for id in ["garage", "train"]:
+		for id in ["garage", "carwash", "train"]:
 			room.put(id, AdventureData.DESTINATIONS[id], outings.open.bind(self, id), "", {"icon": "🏎️"} if id == "garage" else {})
 	for entry in G.PLACE_GAMES.get(b.id, []):
 		var text: String = entry[0]
@@ -1907,10 +1907,29 @@ func _music_song(id: String, easy_override = null) -> void:
 			Snd.play_piano_preview(preview, notes, song.beat)
 			if preview.playing:
 				listen.text = "Stop preview")
-	row.add_child(mk_btn("Play this song", GREEN, func(): _play_song(id, easy.button_pressed), 22, Vector2(200, 56)))
+	row.add_child(song_start(func(): _play_song(id,easy.button_pressed)))
 	if listen.disabled:
 		room.actions.add_child(mk_lbl("Turn on instruments and audio to listen.", 16))
 	room.actions.add_child(mk_btn("Back to songs", Color.WHITE, music_class))
+
+
+func song_start(start: Callable) -> Button:
+	var launch := mk_btn("Play this song",GREEN,start,20,Vector2(210,56))
+	launch.accessibility_name = launch.text
+	launch.clip_text = true
+	launch.focus_mode = Control.FOCUS_ALL
+	for state in ["font_color","font_pressed_color","font_hover_color","font_focus_color","font_hover_pressed_color"]:
+		launch.add_theme_color_override(state,Color.TRANSPARENT)
+	var keys := mk_pic(Vector2.ZERO,func(ci):
+		var cx: float = ci.size.x*0.5
+		Art.rr(ci,cx-83,5,107,43,5,INK)
+		for i in 7: Art.rr(ci,cx-79+14*i,10,13,34,2,Color.WHITE)
+		for i in [1,2,4,5,6]: Art.rr(ci,cx-83+14*i,9,8,20,2,INK)
+		Art.circ(ci,cx+58,26,21,INK)
+		Art.polyf(ci,[cx+52,15,cx+70,26,cx+52,37],Color.WHITE))
+	launch.add_child(keys)
+	keys.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return launch
 
 
 func _play_song(id: String, easy: bool) -> void:

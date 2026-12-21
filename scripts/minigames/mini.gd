@@ -29,6 +29,7 @@ func begin(id: String) -> void:
 	gid = id
 	player = null
 	match id:
+		"mechanic", "carwash": player = preload("res://scripts/minigames/garage_play.gd").new()
 		"chef": player = preload("res://scripts/minigames/chef_play.gd").new()
 		"bank", "icecream": player = CounterPlay.new()
 		"coinsort": player = preload("res://scripts/minigames/coin_catch.gd").new()

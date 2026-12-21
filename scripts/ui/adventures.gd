@@ -10,7 +10,7 @@ static func index(ui) -> void:
 	var room := preload("res://scripts/ui/venue.gd").new()
 	room.build(ui, "Outings", "outings", "outings", "Take a ticket or tap a destination.")
 	room.top(ui.mk_btn("Town map", Color.WHITE, ui.map_screen, 17))
-	var icons := {"garage": "🏎️", "dig": "🦴", "camp": "🌳", "space": "🚀", "sea": "🐟", "portal": "⭐"}
+	var icons := {"garage": "🏎️", "carwash":"💦", "dig": "🦴", "camp": "🌳", "space": "🚀", "sea": "🐟", "portal": "⭐"}
 	for id in Data.DESTINATIONS:
 		room.put(id, Data.DESTINATIONS[id], func(): open(ui, id), "", {"icon": icons.get(id, "")})
 
@@ -18,15 +18,23 @@ static func index(ui) -> void:
 static func open(ui, id: String, notice := "") -> void:
 	if not Data.DESTINATIONS.has(id):
 		return
+	if id in ["garage","carwash"]:
+		ui.main.start_game("mechanic" if id=="garage" else id)
+		return
 	var state: Dictionary = G.save.adventures
-	var hints := {"garage": "Wash and paint a car for your town drives.", "train": "Lay three track pieces and choose a junction.",
+	var hints := { "train": "Lay three track pieces and choose a junction.",
 		"dig": "Brush each patch before assembling the bones.", "camp": "Set up a tent and try the campsite activities.",
 		"space": "Paint the rocket before starting your moon trip.", "sea": "Board the submarine to explore the reef.",
 		"portal": "Choose robot parts, then try the portal."}
-	var preview := {"progress": 0.0, "tween": null}
-	var panel := TownPanel.new(ui, Data.DESTINATIONS[id], "outing_" + id, func(ci): Art.draw(ci, id, state, preview.progress), hints[id] if notice == "" else notice)
+	var preview := {"arrive":1.0, "progress": 0.0, "tween": null}
+	var panel := TownPanel.new(ui, Data.DESTINATIONS[id], "outing_" + id, func(ci): Art.draw(ci,id,state,preview.progress,preview.arrive), hints[id] if notice == "" else notice)
+	if not G.reduced_motion():
+		# One short scene movement on entry or a change of props. Leave the
+		# canvas cached when the animation settles.
+		panel.pic.create_tween().tween_method(func(k: float):
+			preview.arrive = k
+			panel.pic.queue_redraw(),0.0,1.0,0.92)
 	match id:
-		"garage": _garage(ui, panel, state)
 		"train": _train(ui, panel, state)
 		"dig":
 			_collect(ui, panel, id, state, "bones", "Brush patch", "Bone found.")
@@ -96,19 +104,14 @@ static func _collect(ui, panel, id: String, state: Dictionary, key: String, labe
 		_change_action(ui, panel, id, "%s %d" % [label, i + 1], key, int(state[key]) | mask, notice, blocked or int(state[key]) & mask != 0)
 
 
-static func _garage(ui, panel, state: Dictionary) -> void:
-	_change_action(ui, panel, "garage", "Soap car", "soap", 1, "The car is covered in bubbles.", state.soap == 1)
-	_change_action(ui, panel, "garage", "Rinse car", "soap", 2, "The car is sparkling clean.", state.soap != 1)
-	_cycle(ui, panel, "garage", "Change paint", "paint", Data.PAINT.size(), "New paint color saved.")
-	panel.action("Park car" if state.driving else "Drive around town", func():
-		state.driving = not state.driving
-		G.save_game()
-		ui.close()
-		if ui.main.scene != "city":
-			ui.main.go("city"), ui.BLUE)
-
-
 static func _train(ui, panel, state: Dictionary) -> void:
+	panel.drop = func(button: Button, at: Vector2):
+		if " · " in button.text:
+			panel.trigger(str(clampi(int(at.x/140),0,2)+1)+" ·")
+		else:
+			button.pressed.emit()
+	if 0 not in state.track:
+		panel.show_message("Tap the train to ride or the sign to switch stations.")
 	for i in state.track.size():
 		panel.action("%d · %s" % [i + 1, Data.TRACK[state.track[i]]], func():
 			state.track[i] = (state.track[i] + 1) % Data.TRACK.size()

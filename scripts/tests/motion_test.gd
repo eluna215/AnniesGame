@@ -102,6 +102,12 @@ func _play(id: String) -> void:
 		_check(id + " matches the first note", g.score == 1)
 		return
 	match id:
+		"mechanic":
+			actor.press(0,g.tray(0))
+			actor.release(0,g.hub()+g.Car.PARTS[0])
+		"carwash":
+			actor.press(0,g.hub()+g.MUD[0])
+			actor.motion(0,g.hub()+g.MUD[1])
 		"balloons", "fish":
 			g.items = [{"x":x, "y":255.0, "v":20.0, "vy":150.0, "kind":"norm", "col":"#ff6688", "ph":0.0, "gone":false}]
 			_tap(Vector2(x,255))

@@ -797,16 +797,56 @@ class Order extends Games.Game:
 				return
 
 	func draw(ci: CanvasItem) -> void:
-		bg(ci, Color("#ffe3d6"))
-		ci.draw_rect(Rect2(-200, 500, vw + 400, 2000), Color("#c9d3c0"))
-		# the building, the ladder and the kitten
-		var lx = cx() - 230.0
-		Art.rr(ci, lx + 50, 150, 120, 350, 8, Color("#e0a58a"))
+		bg(ci, Color("#aee1ef"))
+		var clock := 0.0 if G.reduced_motion() else t
+		Art.circ(ci,cx()+351,88,46,Color("#ffde8a"))
+		for i in 5:
+			var px := cx()-452+i*228+sin(clock*0.25+i)*26
+			var py := 133+(i%3)*34
+			Art.ell(ci,px,py,76,13,Color("#ecfcff"))
+			Art.ell(ci,px-15,py-10,35,22,Color("#ecfcff"))
+		for i in 10:
+			var x := cx()-550+112*i
+			var y := 305+(i*43)%128
+			Art.rr(ci,x,y,106,210,11,Color("#87c1cf"))
+			for j in 3:
+				Art.rr(ci,x+12+j*30,y+15,20,26,4,Color("#bbdfee"))
+		ci.draw_rect(Rect2(-200,500,vw+400,2000),Color("#c0c7cc"))
+		ci.draw_rect(Rect2(-200,500,vw+400,14),Color("#f9e6c1"))
+		var lx := cx()-230.0
+		Art.rr(ci,lx+50,150,120,350,8,Color("#e99371"))
+		for k in 16:
+			var x := lx+56+(k%3)*36
+			Art.rr(ci,x,160+k*21,25,10,2,Color("#d57c63"))
 		for k in 3:
-			Art.rr(ci, lx + 70, 200 + k * 96.0, 34, 44, 6, Color("#bfe9ff"))
-			Art.rr(ci, lx + 116, 200 + k * 96.0, 34, 44, 6, Color("#bfe9ff"))
-		Art.rr(ci, lx + 40, 138, 140, 18, 6, Color("#b5745a"))
-		Art.txt(ci, "😺" if lock > 0.0 else "🙀", lx + 108, 112, 44, Color.WHITE)
+			var y := 200+k*96.0
+			for dx in [70,116]:
+				var x: float = lx+dx
+				Art.rr(ci,x-4,y-4,42,52,6,Color("#98514b"))
+				Art.rr(ci,x,y,34,44,6,Color("#bfe9ff"))
+				Art.line(ci,x+17,y,x+17,y+44,Color("#fff7cc"),3)
+				Art.line(ci,x,y+18,x+34,y+18,Color("#fff7cc"),3)
+			Art.rr(ci,lx+62,y+45,96,9,3,Color("#fff2b9"))
+		Art.rr(ci,lx+40,138,140,18,6,Color("#8f4945"))
+		Art.rr(ci,lx+36,134,148,12,6,Color("#f3bd77"))
+		# The kitten's tail swishes until the firefighter reaches the roof.
+		var cat := Vector2(lx+108,114-sin(clampf(lock,0,1)*PI)*18 if not G.reduced_motion() else 114)
+		var coat := Color("#eb8739")
+		ci.draw_set_transform(cat,0,Vector2.ONE)
+		ci.draw_arc(Vector2(23,-3),16,-0.85+sin(clock*4)*0.55,1.8,20,coat,10,true)
+		Art.ell(ci,0,10,23,11,coat)
+		for side in [-1,1]:
+			var x: float = side*14
+			Art.polyf(ci,[x-side*13,-13,x+side*6,-32,x+side*8,-3],coat)
+			Art.ell(ci,x,16,8,5,Color("#fff1c6"))
+		Art.ell(ci,0,-5,23,19,coat)
+		for side in [-1,1]:
+			var x: float = side*9
+			Art.ell(ci,x,-5,4,1 if lock>0 or fmod(clock,3.6)>3.46 else 5,Art.DARK)
+			Art.ell(ci,x*0.55,4,7,5,Color("#fff1c6"))
+		Art.circ(ci,0,1,3,Color("#bf4667"))
+		if lock>0: Art.heart(ci,29,-28,1,Color("#ee4978"))
+		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 		var n = nums.size()
 		var top = 150.0
 		var step = (500.0 - top) / n
@@ -816,7 +856,8 @@ class Order extends Games.Game:
 		for i in n:
 			var ry = 500.0 - (i + 0.5) * step
 			Art.rr(ci, lx - 22, ry - 4, 50, 8, 3, Color("#ff6b6b") if i < done else Color("#c9d3e0"))
-		Art.txt(ci, "Tap %d" % next_n if next_n <= n else "Rescued!", cx() + 132, 100, 24, Color("#667"))
+		Art.rr(ci,cx()+44,78,176,44,22,Color("#fff6d8"))
+		Art.txt(ci,"Next  %d" % next_n if next_n <= n else "Rescued!",cx()+132,100,24,Art.DARK)
 		for i in nums.size():
 			var q = nums[i]
 			var r = spot(q.slot)
@@ -826,4 +867,8 @@ class Order extends Games.Game:
 			var sx = sin(shake * 70.0) * 6.0 if (i == wrong and shake > 0.0) else 0.0
 			Art.circ(ci, r.x + 50 + sx, r.y + 54, 48, Color("#e2573f"))
 			Art.circ(ci, r.x + 50 + sx, r.y + 50, 48, Color("#ffb3b3") if (i == wrong and shake > 0.0) else Color("#ff8a6b"))
-			Art.txt(ci, str(q.n), r.x + 50 + sx, r.y + 50, 44, Color.WHITE)
+			for j in 4:
+				var p := Vector2(r.x+50+sx,r.y+50)+Vector2.from_angle(PI*0.5*j+PI*0.25)*38
+				ci.draw_circle(p,5,Color("#fff7d8"))
+			Art.circ(ci,r.x+50+sx,r.y+50,29,Color("#99473b"))
+			Art.txt(ci,str(q.n),r.x+50+sx,r.y+50,39,Color.WHITE)

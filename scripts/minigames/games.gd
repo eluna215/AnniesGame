@@ -10,6 +10,8 @@ const CLOCK_SPEED := 2.0
 
 
 static func make(id: String):
+	if id in ["mechanic","carwash"]:
+		return load("res://scripts/minigames/garage.gd").new(id=="carwash")
 	if G.is_piano_game(id):
 		return load("res://scripts/minigames/piano.gd").new(id)
 	# the newer games live in games_jobs.gd (loaded here, when first needed)
@@ -1215,6 +1217,20 @@ class Match extends Game:
 	func draw(ci: CanvasItem) -> void:
 		bg(ci, Color("#cfe6ff"))
 		ci.draw_rect(Rect2(-200, 262, vw + 400, 2000), Color("#b5d4f5"))
+		# A pigeonhole cabinet and a counter edged with brass studs.
+		for side in [-1,1]:
+			var mx: float = cx()+side*321
+			Art.rr(ci,mx-113,93,226,174,14,Color("#86573f"))
+			for row in 3:
+				for col in 3:
+					var x: float = mx-104+col*70
+					var y := 101+row*52
+					Art.rr(ci,x,y,66,48,6,Color("#c28153"))
+					Art.rr(ci,x+6,y+7,54,12,4,Color("#5c3c39"))
+					Art.rr(ci,x+18,y+26,30,14,2,Color("#ffde8a"))
+					Art.rr(ci,x+22,y+30,22,6,2,Color("#fffbe8"))
+		Art.rr(ci,-200,251,vw+400,21,5,Color("#cf956b"))
+		for k in 16: Art.circ(ci,30+k*66,261,4,Color("#ffdf8e"))
 		# the letter
 		var ex = cx() if G.reduced_motion() else cx() + (1.0 - slide) * 260.0
 		Art.rr(ci, ex - 150, 86, 300, 160, 14, Color(0, 0, 0, 0.12))
@@ -1245,7 +1261,8 @@ class Match extends Game:
 				# face down: the back of an envelope
 				Art.button(ci, b, Color("#6fa8ff"))
 				Art.polyf(ci, [b.x + 14, b.y + 26, b.x + b.w * 0.5, b.y + 60, b.x + b.w - 14, b.y + 26, b.x + b.w - 14, b.y + 22, b.x + 14, b.y + 22], Color("#9cc4ff"))
-				Art.circ(ci, b.x + b.w * 0.5, b.y + 60, 9, Color("#ff6b6b"))
+				Art.circ(ci,b.x+b.w*0.5,b.y+60,14,Color("#d84d65"))
+				Art.heart(ci,b.x+b.w*0.5,b.y+61,0.8,Color("#ffe4ab"))
 			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -1672,10 +1689,20 @@ class Pairs extends Game:
 				Art.button(ci, r, Color.WHITE)
 				Art.txt(ci, c.pic, r.x + r.w * 0.5, r.y + r.h * 0.5, 64, Color.WHITE)
 			else:
-				Art.button(ci, r, Color("#c7623f"))
-				Art.rr(ci, r.x + 14, r.y + 12, 10, r.h - 24, 3, Color("#e0895f"))
-				Art.rr(ci, r.x + 40, r.y + 40, r.w - 62, 12, 5, Color("#ffe3bd"))
-				Art.rr(ci, r.x + 40, r.y + 62, r.w - 80, 8, 4, Color("#ffe3bd"))
+				# Equal covers keep picture matching fair.
+				Art.rr(ci,r.x,r.y+5,r.w,r.h,12,Color("#543d66"))
+				Art.rr(ci,r.x+4,r.y+6,r.w-8,r.h-5,10,Color("#ffebba"))
+				Art.rr(ci,r.x,r.y,r.w,r.h-6,12,Color("#6a5193"))
+				Art.rr(ci,r.x+10,r.y+3,11,r.h-12,4,Color("#9e75c5"))
+				for dy in [16,r.h-29]:
+					Art.rr(ci,r.x+7,r.y+dy,17,5,2,Color("#ffcc72"))
+				var p := Vector2(r.x+r.w*0.55,r.y+r.h*0.46)
+				ci.draw_circle(p,39,Color("#f9bf70"))
+				ci.draw_circle(p,35,Color("#393669"))
+				ci.draw_circle(p+Vector2(-4,-3),21,Color("#ffdd8e"))
+				ci.draw_circle(p+Vector2(4,-10),18,Color("#393669"))
+				Art.star(ci,p.x+13,p.y-10,10,Color("#fff3bf"))
+				for side in [-1,1]: Art.star(ci,p.x+side*32,p.y+32,7,Color("#fff3bf"))
 			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 		if peek > 0.0:
 			Art.rr(ci, cx() - 170, 250, 340, 50, 20, Color(0.2, 0.2, 0.3, 0.8))

@@ -13,14 +13,15 @@ var last_sweep := Vector2.ZERO
 
 func reset_position() -> void:
 	stand(Vector2(g.cx() - 390, 335 if id == "farm" else 502))
-	size = 0.69
+	size = 0.58 if id == "hunt" else 0.69
+	if id == "hunt": stand(Vector2(g.cx()-431,430))
 	speed = 825
 	tip = {
 		"farm": "Pull a ripe crop into the basket or tap to collect it",
 		"fish": "Sweep your net across the fish",
 		"fire": "Hold and sweep the hose across the flames",
 		"balloons": "Swipe through balloons to pop a whole row",
-		"hunt": "Bring a find to the list or tap it",
+		"hunt": "Match shape and color. Tap a find or drag it to the card.",
 		"mole": "Tap a mole to swing the mallet",
 		"cop": "Catch the raccoons and let neighbors pass",
 		"hide": "Walk up to a hiding place to find a friend",
@@ -36,11 +37,7 @@ func pick(at: Vector2) -> int:
 			if absf(p.x-at.x) < 80 and absf(p.y-at.y) < 75 and g.plots[i].s == 2:
 				g.plots[i].reserved = true
 				return i
-	if id == "hunt" and g.lock <= 0:
-		for i in g.items.size():
-			var item: Dictionary = g.items[i]
-			if not item.found and at.distance_to(Vector2(g.cx()+item.x, item.y)) < 40:
-				return i
+	if id == "hunt" and g.lock <= 0: return g.pick(at)
 	return EMPTY
 
 
@@ -66,6 +63,8 @@ func approach(at: Vector2) -> void:
 		"fire":
 			var side := -1 if at.x < g.cx() else 1
 			go(Vector2(g.cx()+side*clampf(absf(at.x-g.cx())+164, 267, 393), 514), at.x)
+		"hunt":
+			go(Vector2(g.cx()+(-431 if at.x<g.cx() else 431),clampf(at.y+71,251,505)),at.x)
 		"fish", "balloons":
 			go(Vector2(at.x-dx, 515), at.x)
 		_:
@@ -211,7 +210,7 @@ func draw(ci: CanvasItem) -> void:
 		if id == "farm":
 			Art.txt(ci, g.plots[held].v, point.x, point.y, 65, PAPER)
 		elif id == "hunt":
-			Art.txt(ci, g.items[held].e, point.x, point.y, 48, PAPER)
+			g.HuntArt.draw(ci, g.items[held].pic, point, 1.4)
 	if catch_time > 0 and not G.reduced_motion():
 		var k := 1.0 - catch_time/0.48
 		var p := carry_at().lerp(basket, k) - Vector2(0, sin(k*PI)*85)

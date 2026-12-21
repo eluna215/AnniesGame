@@ -320,6 +320,8 @@ func open_place(b: Dictionary) -> void:
 			visit_home(id if G.home_address(id) == "home" else "apartment")
 		"mall":
 			ui.fade(func(): go("mall"))
+		"park":
+			TownOutdoors.playground(ui)
 		"bakery":
 			TownShops.bakery(ui)
 		"grocery":
@@ -479,6 +481,10 @@ func game_finished(id: String, game, coins: int) -> void:
 		var p = G.my_pet()
 		p["happy"] = min(100, int(p.get("happy", 50)) + 10)
 	G.add_coins(coins + bonus)
+	if id in ["mechanic","carwash"] and game.drive:
+		go("city",false)
+		G.say("Tap your car to park it." if G.save.adventures.driving else "Car parked!")
+		return
 	if id.begins_with("p_"):
 		Snd.sfx("party_complete")
 	elif game.art or game.score > 0:

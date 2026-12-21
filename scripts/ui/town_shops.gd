@@ -67,6 +67,16 @@ static func bakery(ui) -> void:
 			if absf(pt.x) <= 42 and absf(pt.y) <= 16:
 				_place_mark(cake, pt)
 				panel.pic.queue_redraw())
+	panel.drop = func(button: Button, at: Vector2):
+		if not Rect2(107,24,206,120).has_point(at): return
+		if button in [buttons.Berries,buttons.Stars]:
+			_remember_cake(cake)
+			cake.tool = "Berries" if button == buttons.Berries else "Stars"
+			_place_mark(cake,(at-Vector2(210,68))*0.5)
+			_update_bakery(panel,cake,buttons)
+			Snd.sfx("pop")
+		else:
+			button.pressed.emit()
 	buttons.reset = panel.action("New cake", func(): bakery(ui))
 	panel.exit()
 	_update_bakery(panel, cake, buttons)

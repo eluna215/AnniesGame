@@ -55,7 +55,7 @@ func setup(menu, id: String, piano, start: int, easy: bool) -> void:
 	add_child(controls)
 	replay = ui.mk_btn("Show again", ui.BLUE, _show_notes, 19, Vector2(188, 54))
 	controls.add_child(replay)
-	controls.add_child(ui.mk_btn("Play this song", ui.GREEN, ui._play_song.bind(id, easy), 19, Vector2(222, 54)))
+	controls.add_child(ui.song_start(ui._play_song.bind(id,easy)))
 	_show_notes()
 
 

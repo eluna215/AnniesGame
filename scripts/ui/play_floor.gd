@@ -25,7 +25,7 @@ func mount(ui, title: String, key: String, picture: Control, dimensions: Vector2
 	name = "PlayFloor"
 	_size = dimensions
 	_key = key
-	_outdoors = key in ["town_playground", "town_garden", "kite_meadow", "outing_camp", "star_lookout", "town_weather"]
+	_outdoors = key in ["town_garden", "kite_meadow", "outing_train", "outing_dig", "town_weather"]
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 6)
 	add_child(stack)
@@ -89,12 +89,25 @@ func _fit() -> void:
 func _draw() -> void:
 	var sky := Color("#cbeaf3") if _outdoors else Color("#ffedce")
 	var ground := Color("#96c882") if _outdoors else Color("#dab08e")
+	var night := _key in ["outing_camp","star_lookout","outing_space"]
+	if night:
+		sky = Color("#343b68") if _key=="outing_space" else Color("#434d79")
+		ground = Color("#9b9bc0") if _key=="outing_space" else Color("#517d75")
+	elif _key=="outing_sea":
+		sky = Color("#629bc6")
+		ground = Color("#f2d7a4")
 	draw_rect(Rect2(Vector2.ZERO, size), sky)
 	var y := stage.position.y + board.position.y + board.size.y * board.scale.y * 0.77
 	draw_rect(Rect2(0, y, size.x, size.y - y), ground)
 	for line in range(int(y), int(size.y), 46):
 		Art.line(self, 0, line, size.x, line, ground.darkened(0.08), 2)
-	if _outdoors:
+	if night:
+		for i in 43:
+			Art.star(self, (i*221)%int(size.x), 62+fmod(i*113,maxf(1,y-62)), 2+i%4, Color("#fff5b6"))
+	elif _key=="outing_sea":
+		for i in 32:
+			draw_arc(Vector2((i*153)%int(size.x),76+fmod(i*119,maxf(1,y-76))),5+i%9,0,TAU,16,Color("#a6e6ed"),2,true)
+	elif _outdoors:
 		Art.circ(self, 78, 133, 49, Color("#ffe595"))
 		for x in [32, size.x - 32]:
 			Art.tree(self, x, y, 1.55)
@@ -102,7 +115,7 @@ func _draw() -> void:
 		for x in range(55, int(size.x), 110):
 			Art.line(self, x, 60, x, y, sky.darkened(0.045), 4)
 			Art.star(self, x, 98, 16, Color("#f4c492"))
-	Art.rr(self, 0, 0, size.x, stage.position.y - 3, 0, Color("#fff9ed"))
+	Art.rr(self,0,0,size.x,stage.position.y,0,Color("#fff9ed"))
 
 
 func _respond(event: InputEvent) -> void:

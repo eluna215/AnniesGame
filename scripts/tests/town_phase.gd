@@ -179,19 +179,25 @@ func _shops() -> void:
 
 func _park_and_farm() -> void:
 	await _open_place("park")
-	var old_park := _find_btn(main.ui.modal, "Scavenger hunt") != null
-	await _click("Playground")
-	await _click_at(main.ui.modal.find_child("Activity", true, false).get_global_transform_with_canvas() * Vector2(93, 101))
-	var played := _has_label("on the swings")
-	await _click("Slide")
-	played = played and _has_label("Down the slide")
-	await _click("Dig in sand")
-	played = played and _has_label("hole in the sand")
-	await _click("Blow bubbles")
-	played = played and _has_label("bubbles float")
+	var park = main.ui.modal.find_child("Playground",true,false)
+	_check("the park opens straight onto the playground",park != null and _find_btn(main.ui.modal,"Swing") == null)
+	for id in ["swing","slide","sand","bubbles"]:
+		var target: Vector2 = park.anchors[id] - Vector2(0,45)
+		await _click_at(park.board.get_global_transform_with_canvas()*target)
+		for i in 95:
+			if park.active == id: break
+			park._process(1.0/60)
+		_check("walking up to the "+id+" starts play",park.active == id)
+		if id == "sand": _check("digging builds a tower", park.castles == 1)
+		if id == "bubbles":
+			var bubble = park.bubbles[0]
+			await _click_at(park.board.get_global_transform_with_canvas()*bubble.p)
+			_check("a bubble can be popped by touch", bubble.pop >= 0)
+		for i in 270: park._process(1.0/60)
 	await _click("Park games")
-	_check("the playground supports four activities and returns to the existing park games", old_park and played
-		and _find_btn(main.ui.modal, "Scavenger hunt") != null)
+	_check("the playground returns to the existing park games",_find_btn(main.ui.modal,"Scavenger hunt") != null)
+	await _click("Playground")
+	_check("returning starts with a fresh playground",main.ui._screen == "town_playground")
 	await _open_place("farm")
 	var old_farm := _find_btn(main.ui.modal, "pick the veggies") != null
 	await _click("Farm Garden")
@@ -213,6 +219,25 @@ func _park_and_farm() -> void:
 
 func _studio_and_daycare() -> void:
 	await _open_place("studio")
+	var paper := main.ui.modal.find_child("CollageBoard",true,false) as Control
+	var stamp := _find_btn(main.ui.modal,"Flower") as Button
+	if paper and stamp:
+		var from := stamp.get_global_rect().get_center()
+		var to := paper.get_global_transform_with_canvas() * Vector2(209,125)
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.pressed = true
+		mouse.position = from
+		var move := InputEventMouseMotion.new()
+		move.position = to
+		move.button_mask = MOUSE_BUTTON_MASK_LEFT
+		var release := InputEventMouseButton.new()
+		release.button_index = MOUSE_BUTTON_LEFT
+		release.position = to
+		for event in [mouse,move,release]:
+			get_viewport().push_input(event,true)
+			await get_tree().process_frame
+	_check("dragging the illustrated flower stamps the chosen square",G.save.town_play.collage[4]==2)
 	await _click("Heart")
 	var board = main.ui.modal.find_child("CollageBoard", true, false)
 	if board != null:

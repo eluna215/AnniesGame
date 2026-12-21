@@ -170,7 +170,7 @@ func _ready() -> void:
 	for i in 3:
 		var c = Actor.new()
 		c.kind = "car"
-		c.data = {"color": car_cols[i]}
+		c.data = {"color": car_cols[i], "custom":false}
 		c.face = 1.0 if i % 2 == 0 else -1.0
 		acts.add_child(c)
 		cars.append({"a": c, "x": rng.randf_range(0, G.world_w), "dir": c.face, "speed": rng.randf_range(150, 230)})
@@ -374,6 +374,15 @@ func _process(dt: float) -> void:
 		bug.position = Vector2(G.save.bug.x, G.save.bug.y)
 	_update_tiny_doors(dt)
 
+	var featured = cars[0].a if not cars.is_empty() else null
+	if featured != null:
+		var a: Dictionary = G.save.adventures
+		var custom: bool = not title_mode and not a.driving and (a.fitted==31 or a.soap==2)
+		if featured.data.custom != custom or featured.data.get("paint",-1)!=a.paint or featured.data.get("decal",-1)!=a.decal:
+			featured.data.custom = custom
+			featured.data.paint = a.paint
+			featured.data.decal = a.decal
+			featured.refresh()
 	for c in cars:
 		c.x += c.dir * c.speed * dt
 		if c.x > G.world_w + 300.0:
@@ -495,6 +504,14 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func tap(wx: float, y: float) -> void:
+	if G.save.adventures.driving and absf(wx-px)<72 and absf(y-G.GY)<40:
+		G.save.adventures.driving = false
+		G.save_game()
+		target = null
+		enter = null
+		Snd.sfx("tap")
+		queue_redraw()
+		return
 	if _tap_discovery(Vector2(wx, y)):
 		return
 	var props := G.portable_props()
@@ -863,7 +880,7 @@ func _draw_over(ci: CanvasItem) -> void:
 		return
 	DiscoveryPlay.weather_marks(ci, Rect2(cam, -position.y / scale.y, vw, get_viewport_rect().size.y / scale.y), G.save.discovery.weather, t)
 	if G.save.adventures.driving:
-		Art.draw_car(ci, {"color": AdventureData.PAINT[G.save.adventures.paint]}, Art.xf(px, G.GY + 32 - hop, 1.0, face))
+		preload("res://scripts/draw/motor_art.gd").town(ci,Art.xf(px,G.GY+32-hop,1.0,face),0.0 if G.reduced_motion() else px*face/14.0)
 		ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if cer != null:
 		_draw_ceremony(ci)

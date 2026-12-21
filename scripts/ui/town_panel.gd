@@ -13,6 +13,7 @@ var _hand := -1
 var _start: Vector2
 var _key: String
 var interact: Callable
+var drop: Callable
 
 
 func _init(game_ui, title: String, key: String, draw: Callable, hint: String) -> void:
@@ -20,7 +21,7 @@ func _init(game_ui, title: String, key: String, draw: Callable, hint: String) ->
 	_key = key
 	pic = ui.mk_pic(SIZE, draw)
 	pic.name = "Activity"
-	var actor := key not in ["town_playground", "town_salon", "imagination", "town_weather", "discovery_snapshots", "discovery_book"]
+	var actor := key not in ["town_salon", "imagination", "town_weather", "discovery_snapshots", "discovery_book"]
 	if key == "outing_space" and G.save.adventures.space != 0:
 		actor = false
 	floor_scene.mount(ui, title, key, pic, SIZE, hint, actor)
@@ -31,7 +32,9 @@ func _init(game_ui, title: String, key: String, draw: Callable, hint: String) ->
 	if key not in ["town_bakery", "town_collage", "imagination"]:
 		pic.gui_input.connect(_handle)
 		floor_scene.stage.resized.connect(_reset_hand)
-		pic.tree_exiting.connect(func(): interact = Callable())
+	pic.tree_exiting.connect(func():
+		interact = Callable()
+		drop = Callable())
 
 
 func _reset_hand() -> void:
@@ -70,19 +73,16 @@ func _use(p: Vector2) -> void:
 	var third := clampi(int(p.x / 140.0), 0, 2)
 	var adventure: Dictionary = G.save.adventures
 	match _key:
-		"town_playground":
-			trigger("Swing" if p.x < 145 else ("Slide" if p.x < 285 else ("Dig" if p.y > 105 else "Blow")))
 		"town_music": trigger(["Drum", "Low note", "High note"][third])
 		"town_weather": trigger(["Jump", "Build snow", "Catch fireflies"][third])
 		"town_neighbor_story":
 			if actions.get_child_count() == 1: trigger("Give")
 			elif third < actions.get_child_count(): trigger(actions.get_child(third).text)
 		"outing_train":
-			if p.y < 52: trigger("Load" if p.x < 80 else "Switch")
+			if p.x < 80 and p.y < 52: trigger("Deliver" if adventure.package else "Load")
+			elif p.y < 52: trigger("Switch")
+			elif 0 not in adventure.track and p.y < 110 and p.x > 151 and p.x < 300: trigger("Ride")
 			else: trigger(str(third + 1) + " ·")
-		"outing_garage":
-			if p.x < 104 or p.x > 320: trigger("Change paint")
-			else: trigger("Rinse" if adventure.soap == 1 else "Soap")
 		"outing_dig":
 			if adventure.bones == 7: trigger("Museum")
 			else: trigger("Brush patch " + str(third + 1))
@@ -107,8 +107,24 @@ func _use(p: Vector2) -> void:
 			else: trigger(["Power", "Enter", "Return"][adventure.portal])
 
 
+func _drop_tool(button: Button, at: Vector2) -> void:
+	if drop.is_valid():
+		drop.call(button,at)
+	elif _key == "town_salon" and (at.x < 116 or at.x > 300):
+		show_message("Drag your tool to the mirror.")
+	elif _key == "bloomy" and absf(at.x-210)>88:
+		show_message("Bring it to your little friend.")
+	elif not button.disabled:
+		button.pressed.emit()
+
+
 func action(text: String, callback: Callable, color := Color.WHITE) -> Button:
-	var button: Button = ui.mk_btn(text, color, callback, 16)
+	var button: Button
+	if _key in ["discovery_book","discovery_snapshots"]:
+		button = ui.mk_btn(text,color,callback,16)
+	else:
+		button = preload("res://scripts/ui/play_tool.gd").new()
+		button.setup(floor_scene,text,color,callback,_drop_tool)
 	actions.add_child(button)
 	return button
 

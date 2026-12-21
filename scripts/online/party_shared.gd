@@ -107,7 +107,13 @@ func _valid_layout(layout) -> bool:
 
 func source(j: int) -> Vector2:
 	if id == "p_hunt":
-		return [Vector2(145,217), Vector2(479,250), Vector2(815,224)][j]
+		var spots := [Vector2(145,217), Vector2(479,250), Vector2(815,224)]
+		# The host picks a shared layout using the normal session number.
+		var layout := int(Party.sess.get("n",1))%4
+		if layout == 2: spots = [Vector2(748,170),Vector2(211,225),Vector2(563,298)]
+		if layout == 3: spots = [Vector2(495,252),Vector2(76,180),Vector2(808,316)]
+		if layout == 0: spots = [Vector2(863,227),Vector2(345,152),Vector2(135,307)]
+		return spots[j]
 	return Vector2(120 + j*360, 404)
 
 
@@ -284,7 +290,7 @@ func _done_box() -> Dictionary:
 
 func _item_at(at: Vector2) -> int:
 	for j in slots:
-		if not s.placed[j] and at.distance_to(source(j)) <= 65: return j
+		if not s.placed[j] and at.distance_to(source(j)) <= (35 if id == "p_hunt" else 65): return j
 	return -1
 
 

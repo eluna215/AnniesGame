@@ -227,6 +227,10 @@ func _shot(name: String) -> void:
 			main.ui.close()
 			main.go("home")
 			load("res://scripts/ui/discovery_play.gd").imagination(main.ui)
+		"adventure_sea","adventure_camp","adventure_dig","adventure_space","adventure_portal":
+			main.ui.close()
+			main.go("city")
+			load("res://scripts/ui/adventures.gd").open(main.ui,name.trim_prefix("adventure_"))
 		"adventure_train":
 			main.ui.close()
 			main.go("city")

@@ -234,6 +234,8 @@ const ROOMS := {
 static func _activity(id: String, arcade: bool) -> String:
 	if id.begins_with("piano_"): return SILENT
 	if id.begins_with("art_"): return "studio"
+	if id == "mechanic": return "garage"
+	if id == "carwash": return "carwash"
 	var name := id.trim_prefix("p_")
 	if ACTIVITIES.has(name): return ACTIVITIES[name]
 	if id.begins_with("p_"): return "party"

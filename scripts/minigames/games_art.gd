@@ -525,7 +525,9 @@ class Studio extends Games.Game:
 			Art.button(ci, r, Color("#ffe9a8") if i == size else Color.WHITE)
 			Art.circ(ci, r.x + r.w * 0.5, r.y + r.h * 0.5, SIZES[i] * 0.5 + 2.0, Color(COLS[col]) if COLS[col] != "#ffffff" else Color("#c9cfdd"))
 			r = tool_rect(i)
-			Art.button(ci, r, Color.WHITE, ["Undo", "Fill", "Clear"][i], 17, Color("#b9bccb") if (dim and i == 1) else ink)
+			Art.button(ci,r,Color("#e5e7ef") if dim and i==1 else Color.WHITE)
+			preload("res://scripts/draw/play_tools.gd").draw(ci,["Undo","Fill","Clear page"][i],Vector2(r.x+31,r.y+15),0.66)
+			Art.txt(ci,["Undo","Fill","Clear"][i],r.x+31,r.y+36,13,ink)
 		# what is going on, under the tools
 		if mode == "trace":
 			Art.rr(ci, mx - 101, 794 if stacked else 414, 202, 16, 8, Color("#e3e6ee"))
@@ -893,6 +895,14 @@ class Architect extends Games.Game:
 		bg(ci, Color(th[0]))
 		var lx = x0()
 		var rx = x0() + GAP
+		var clock := 0.0 if G.reduced_motion() else t
+		Art.circ(ci,cx()+389,132,47,Color("#ffe497"))
+		for i in 5:
+			var x := cx()-480+221*i+sin(clock*0.29+i)*22
+			var y := 167+43*(i%2)
+			Art.ell(ci,x,y,59,12,Color("#ffffffab"))
+			Art.ell(ci,x-10,y-8,29,17,Color("#ffffffab"))
+			Art.ell(ci,cx()-460+i*230,DECK+112,213,123+(i%2)*57,Color(th[1]).lerp(Color(th[0]),0.69))
 		# the water, then the land on both sides
 		ci.draw_rect(Rect2(lx - 4, WATER, GAP + 8, 2000), Color(th[3]))
 		for k in 7:
@@ -904,6 +914,11 @@ class Architect extends Games.Game:
 		ci.draw_rect(Rect2(rx, DECK, vw + 600, 12), Color(th[2]))
 		ci.draw_rect(Rect2(lx - 10, DECK + 12, 10, 2000), Color(th[2]))
 		ci.draw_rect(Rect2(rx, DECK + 12, 10, 2000), Color(th[2]))
+		for side in [-1,1]:
+			for k in 7:
+				var x: float = cx()+side*(GAP*0.5+35+k*34)
+				Art.ell(ci,x,DECK+38+(k*39)%76,13,5,Color(th[2]).lightened(0.13))
+				preload("res://scripts/draw/park_art.gd").flower(ci,Vector2(x,DECK-6),6,Color("#ffe898"))
 		Art.tree(ci, lx - 150, DECK, 0.8)
 		Art.tree(ci, rx + 170, DECK, 0.7)
 		# pillars
@@ -970,18 +985,47 @@ class Architect extends Games.Game:
 		# the parts tray
 		ci.draw_rect(Rect2(-300, 438, vw + 600, 2000), Color("#f3e9d8"))
 		ci.draw_rect(Rect2(-300, 438, vw + 600, 4), Color("#d9c9ac"))
-		var names = ["Wood", "Stone", "Steel", "Pillar", "Take away"]
-		var notes = ["carries 2 · 1 part", "carries 4 · 2 parts", "carries 6 · 3 parts", "+2 beside · 1 part", "gives parts back"]
+		var names = ["Wood", "Stone", "Steel", "Pillar", "Remove"]
+		var notes = ["holds 2 · 1 part", "holds 4 · 2 parts", "holds 6 · 3 parts", "+2 each · 1 part", "returns parts"]
 		for i in 5:
 			var r = tool_rect(i)
 			var on = i == tool and phase == "build"
 			if on:
 				Art.rr(ci, r.x - 4, r.y - 4, r.w + 8, r.h + 12, 22, Color("#444455"))
 			Art.button(ci, r, Color("#ffe9a8") if on else Color.WHITE)
-			if i < 3:
-				Art.rr(ci, r.x + 10, r.y + 9, 16, 16, 4, Color(MATS[i][3]))
-			elif i == 3:
-				Art.rr(ci, r.x + 13, r.y + 7, 10, 20, 3, Color("#8e97a6"))
-			Art.txt(ci, names[i], r.x + r.w * 0.5 + (9.0 if i < 4 else 0.0), r.y + 18, 17, Color("#444455"))
-			Art.txt(ci, notes[i], r.x + r.w * 0.5, r.y + 44, 12, Color("#77778c"))
-		Art.button(ci, test_rect(), Color("#6bcb77") if phase == "build" else Color("#c9cfdd"), "▶ Test it!", 24, Color.WHITE)
+			var x: float = r.x+50
+			var y: float = r.y+15
+			match i:
+				0:
+					Art.rr(ci,x-28,y-9,56,18,4,Color("#a46841"))
+					for k in 3: Art.rr(ci,x-26+18*k,y-8,16,14,3,Color("#e39a61"))
+					for dx in [-22,22]: Art.circ(ci,x+dx,y,2,Color("#7d4c3d"))
+				1:
+					for k in 5:
+						Art.rr(ci,x-26+(k%3)*18+9*(k/3),y-9+9*(k/3),17,8,2,Color("#8595ab"))
+				2:
+					for j in 3:
+						var dx := x-29+j*19
+						Art.line(ci,dx,y+7,dx+10,y-7,Color("#5381a2"),4)
+						Art.line(ci,dx+10,y-7,dx+19,y+7,Color("#5381a2"),4)
+					for dy in [-8,8]: Art.line(ci,x-31,y+dy,x+31,y+dy,Color("#345572"),4)
+				3:
+					Art.rr(ci,x-9,y-10,18,20,3,Color("#93a4ba"))
+					for dy in [-10,6]: Art.rr(ci,x-16,y+dy,32,5,2,Color("#55667d"))
+				4: preload("res://scripts/draw/play_tools.gd").draw(ci,"Eraser",Vector2(x,y),0.64)
+			Art.txt(ci,names[i],x,r.y+34,14,Color("#344463"))
+			Art.txt(ci,notes[i],x,r.y+51,12,Color("#535775"))
+		var test := test_rect()
+		var mid: float = test.x+80
+		var wave := 0.0 if G.reduced_motion() else sin(t*5)*3.0
+		Art.button(ci,test,Color("#81dab7") if phase=="build" else Color("#c9cfdd"))
+		Art.rr(ci,mid-59,482,99,6,2,Color("#714f47"))
+		for dx in [-46,27]: Art.rr(ci,mid+dx,488,8,15,2,Color("#526680"))
+		Art.line(ci,mid+34,457,mid+34,483,Art.DARK,3)
+		Art.polyf(ci,[mid+34,457,mid+55,462+wave,mid+34,471],Color("#e2474f"))
+		var car_x := mid-16+wave
+		Art.rr(ci,car_x-20,467,40,12,5,Color("#366589"))
+		Art.rr(ci,car_x-12,460,22,10,5,Color("#366589"))
+		Art.rr(ci,car_x-8,462,15,5,2,Color("#b9eef7"))
+		for dx in [-12,12]: Art.circ(ci,car_x+dx,478,5,Art.DARK)
+		Art.txt(ci,"Test",mid-5,500,15,Art.DARK)

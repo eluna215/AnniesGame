@@ -1873,6 +1873,16 @@ func _flow_sports() -> void:
 	main.start_game("hunt")
 	await _wait(0.1)
 	g = main.mini.game
+	var pictures := {}
+	var reachable := true
+	for index in g.items.size():
+		var find = g.items[index]
+		pictures[find.pic] = true
+		reachable = reachable and g.pick(Vector2(g.cx()+find.x,find.y)) == index
+	_check("hunt illustrations are distinct and reachable", pictures.size()==44 and reachable)
+	for wanted in g.want:
+		var shape: int = g.items[wanted].pic % g.HuntArt.TYPES
+		_check("each find has three color lookalikes", g.items.filter(func(p): return p.pic % g.HuntArt.TYPES == shape).size()==4)
 	var it = g.items[g.want[0]]
 	await _click_at(Vector2(g.cx() + it.x, it.y + oy))
 	_check("scavenger hunt: tapping a thing on the card finds it", g.score == 1 and it.found)

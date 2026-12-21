@@ -104,10 +104,11 @@ static func draw_object(ci: CanvasItem, style: String, obj: Dictionary, size: Ve
 	var lines := _wrap(label, w - 14)
 	if style == "vending":
 		lines.assign(label.split(" · "))
-	var fs := 23 if detail.get("start", false) else 17
+	var fs := 17
 	for line in lines:
 		while fs > 11 and Art.txt_w(line, fs) > w - 12: fs -= 1
 	var text_h := (fs + 3) * lines.size() + 8
+	if detail.get("start",false): text_h = 14
 	var space := h - text_h - 6
 	var center := Vector2(cx, space * 0.53)
 	var lift := -3 if focus and not G.reduced_motion() else 0
@@ -124,6 +125,14 @@ static func draw_object(ci: CanvasItem, style: String, obj: Dictionary, size: Ve
 		for i in [-1, 1]:
 			Art.star(ci, cx + i * radius * 1.11, center.y - 0.63 * radius, 15, GOLD)
 			Art.star(ci, cx + i * radius * 1.24, center.y + 0.33 * radius, 10, MILK)
+		# The whole prop is the target. A little enamel triangle marks it as playable.
+		var p := center+Vector2(0.78,0.73)*radius
+		var r := radius*0.36
+		ci.draw_circle(p+Vector2(0,5),r,Color("#23696c"))
+		ci.draw_circle(p,r,Color.WHITE)
+		ci.draw_circle(p,r-4,Color("#208869"))
+		Art.polyf(ci,[p.x-r*0.29,p.y-r*0.5,p.x+r*0.53,p.y,p.x-r*0.29,p.y+r*0.5],Color.WHITE)
+		return
 	elif style == "arcade":
 		var half := minf(65, minf(w * 0.44, space * 0.47))
 		var y := space - half * 1.99 + lift
@@ -175,8 +184,7 @@ static func draw_object(ci: CanvasItem, style: String, obj: Dictionary, size: Ve
 			_symbol(ci, obj, center, radius)
 	var plate_y := h - text_h - 3
 	Art.rr(ci, 1, plate_y + 3, w - 2, text_h, 10, INK if style == "arcade" else WOOD)
-	var paint := Color("#86e0b8") if detail.get("start", false) else MILK
-	Art.rr(ci, 1, plate_y, w - 2, text_h, 10, GOLD if focus or detail.get("selected", false) else paint)
+	Art.rr(ci, 1, plate_y, w - 2, text_h, 10, GOLD if focus or detail.get("selected", false) else MILK)
 	for i in lines.size():
 		Art.txt(ci, lines[i], cx, plate_y + 4 + (i + 0.5) * (fs + 3), fs, INK)
 
@@ -221,6 +229,32 @@ static func _symbol(ci: CanvasItem, obj: Dictionary, center: Vector2, r: float) 
 		Art.stamp(ci, "note", center, r * 0.85)
 		return
 	match id:
+		"hunt","clue":
+			Art.line(ci,x+r*0.28,y+r*0.28,x+r*0.9,y+r*0.9,WOOD,r*0.29)
+			var lens := center-Vector2.ONE*r*0.18
+			ci.draw_circle(lens,r*0.76,INK)
+			ci.draw_circle(lens,r*0.65,Color("#b8edf3"))
+			preload("res://scripts/draw/hunt_art.gd").draw(ci,6,lens,r/35.0,0.32)
+			ci.draw_arc(lens,r*0.55,PI,PI*1.31,16,MILK,r*0.08,true)
+		"architect":
+			for i in [-1,1]:
+				Art.rr(ci,x+i*r*0.67-r*0.12,y-r*0.86,r*0.24,r*1.63,r*0.06,INK)
+			ci.draw_arc(center-Vector2(0,r*0.79),r*0.7,0,PI,30,SWATCH[0],r*0.1,true)
+			Art.rr(ci,x-r,y+r*0.19,r*2,r*0.24,r*0.07,WOOD)
+			for i in [-1,0,1]: Art.ell(ci,x+i*r*0.63,y+r*0.73,r*0.36,r*0.15,Color("#459cb9"))
+		"fire","ladder":
+			Art.rr(ci,x-r*0.97,y-r*0.41,r*1.94,r*1.01,r*0.14,Color("#e95b4f"))
+			Art.rr(ci,x+r*0.17,y-r*0.69,r*0.69,r*0.74,r*0.13,Color("#cf484a"))
+			Art.rr(ci,x+r*0.28,y-r*0.58,r*0.49,r*0.47,r*0.08,Color("#b5e8ed"))
+			for i in [-1,1]:
+				Art.circ(ci,x+i*r*0.59,y+r*0.56,r*0.29,INK)
+				Art.circ(ci,x+i*r*0.59,y+r*0.56,r*0.14,MILK)
+			for v in [-0.66,-0.31]:
+				Art.line(ci,x-r*0.96,y+r*v,x+r*0.12,y+r*(v-0.2),INK,r*0.08)
+			for i in 4:
+				var p := center+Vector2(-0.83+i*0.26,-0.68-i*0.047)*r
+				ci.draw_line(p,p+Vector2(0,0.35*r),INK,r*0.06,true)
+			Art.star(ci,x-r*0.35,y+r*0.04,r*0.26,GOLD)
 		"chef":
 			Art.rr(ci, x-r*0.66, y-r*0.35, r*1.32, r*1.25, r*0.12, MILK)
 			for i in [-1, 0, 1]:
@@ -311,6 +345,13 @@ static func _symbol(ci: CanvasItem, obj: Dictionary, center: Vector2, r: float) 
 			Art.rr(ci, x-r*0.67, y+r*0.2, 1.34*r, r*0.72, r*0.17, Color("#c76a47"))
 			Art.stamp(ci, "leaf", Vector2(x, y-r*0.27), r*0.72)
 			Art.rr(ci, x-r*0.77, y+r*0.17, 1.54*r, r*0.23, r*0.07, Color("#ed9462"))
+		"garage", "carwash":
+			var car = preload("res://scripts/draw/motor_art.gd")
+			car.car(ci,Art.xf(x,y+r*0.56,r/190.0),Color("#e75958") if id=="garage" else Color("#3297b6"),1)
+			if id=="carwash":
+				for i in 3:
+					var p := Vector2(x+r*(i-1)*0.57,y-r*(0.42+i%2*0.31))
+					preload("res://scripts/draw/park_art.gd").bubble(ci,p,r*0.25)
 		"playground":
 			for side in [-1, 1]:
 				Art.line(ci, x+side*r*0.64, y-r*0.84, x+side*r*0.94, y+r, WOOD, r*0.14)

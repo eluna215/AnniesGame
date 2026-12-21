@@ -80,6 +80,9 @@ static func _diner(ci: CanvasItem,g,off: float) -> void:
 	for k in recipe.needs.size():
 		var j: int = g.s.tray.find(recipe.needs[k])
 		var x: float = cx+47+(k-(recipe.needs.size()-1)*0.5)*63
+		if g.retry_time>0 and not g.s.placed[j]:
+			var glow := 0.0 if G.reduced_motion() else sin(g.retry_time*TAU*2)
+			Art.circ(ci,x,161,28+glow*3,GOLD)
 		if g.s.placed[j]: Art.circ(ci,x,161,31,Color("#98e1ab"))
 		item(ci,g,j,Vector2(x,161),0.73)
 	Art.rr(ci,cx-99,255,198,81,12,WOOD)
@@ -101,6 +104,9 @@ static func _counter(ci: CanvasItem,g,off: float) -> void:
 	for j in 6:
 		var p: Vector2 = g.source(j)+Vector2(off,0)
 		Art.ell(ci,p.x,p.y+7,57,18,Color("#f4cfab"))
+		if j==g.wrong_ingredient and g.retry_time>0:
+			ci.draw_arc(p-Vector2(0,10),33,0,TAU,28,Color("#ed7262"),4,true)
+			if not G.reduced_motion(): p.x += 11*sin(g.retry_time*34)*g.retry_time
 		if g.s.placed[j]: Art.star(ci,p.x,p.y-5,19,GOLD)
 		elif not j in g.s.job: item(ci,g,j,p-Vector2(0,9),0.83)
 		Art.txt(ci,Diner.ING_NAMES[g.s.tray[j]],p.x,447,17,PAPER)

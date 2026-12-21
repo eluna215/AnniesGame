@@ -214,6 +214,20 @@ func _play(id: String) -> void:
 			if actor != null: actor.press(0, Vector2(x-236,430))
 			else: g.down(x-236,430)
 		"p_ttt", "p_c4": _tap(Vector2(x,268))
+		"p_chef":
+			# The tray is shuffled. Check a rejected choice, then actually
+			# walk to an ingredient belonging to this particular order.
+			var needs: Array = g.Diner.DISHES[g.s.ticket].needs
+			var right := -1
+			var wrong := -1
+			for j in g.slots:
+				if g.s.tray[j] in needs: right = j
+				else: wrong = j
+			var offset := Vector2(x-480,0)
+			_tap(g.source(wrong)+offset)
+			_check("chef points out the order without taking a wrong item",g.retry_time>0 and g.s.job[0]==-1)
+			_tap(g.source(right)+offset)
+			_check("chef heads to the requested ingredient",g.retry_time==0 and g.s.job[0]==right)
 		"p_rps":
 			_tap(Task.center(g._btn(0)))
 			g.on_input(7, {"p":2})

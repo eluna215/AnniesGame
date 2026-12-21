@@ -8,6 +8,8 @@ const CHECKOUT := [Vector2(661,174),Vector2(772,174),Vector2(880,174)]
 const GOAL := 12
 var cart_x := 456.0
 var advance := 0.0
+var wrong_ingredient := -1
+var retry_time := 0.0
 var local_round := 0
 var net_time := 0.0
 var net_start := Vector2.ZERO
@@ -50,6 +52,7 @@ func setup() -> void:
 
 
 func _order() -> void:
+	retry_time = 0.0
 	var choices := []
 	for k in Diner.DISHES.size():
 		if Diner.DISHES[k].needs.size() == (2 if s.round == 0 else 3) and k != s.ticket: choices.append(k)
@@ -244,6 +247,7 @@ func _arrive(i: int) -> bool:
 
 
 func update(dt: float) -> void:
+	retry_time = maxf(0,retry_time-dt)
 	if not s.is_empty() and end_t<0:
 		s.clock += dt
 		for j in slots: landed[j] = maxf(0,landed[j]-dt)
@@ -332,8 +336,13 @@ func gesture(start: Vector2, finish: Vector2) -> void:
 			else: _tell("Watch it grow!")
 			return
 		if id=="p_chef" and not s.tray[j] in Diner.DISHES[s.ticket].needs:
+			wrong_ingredient = j
+			retry_time = 0.65
 			_tell("Look at the ingredients on the order")
 			return
+		if id=="p_chef":
+			hint_left = 0
+			retry_time = 0.0
 	super(start,finish)
 
 

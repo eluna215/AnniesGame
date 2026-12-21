@@ -118,6 +118,7 @@ func _play(note: int) -> void:
 	var target: int = melody[next_note][0]
 	if note == target:
 		score += 1
+		motion.play(&"note", Vector2(_key_rect(note).get_center().x, KEY_TOP-4), COLORS[note], 0.38)
 		next_note += 1
 		feedback = "Nice! %s" % NOTES[note]
 	else:
@@ -169,6 +170,11 @@ func _draw_key(ci: CanvasItem, note: int, waiting: bool) -> void:
 	var rect := _key_rect(note)
 	var black := BLACK_KEYS.has(note)
 	var active := note == played_key and t < flash_until
+	var travel := 0.0
+	if active and not G.reduced_motion():
+		travel = 6.0*sin(PI*(flash_until-t)/0.18)
+	Art.rr(ci, rect.position.x, rect.position.y, rect.size.x, rect.size.y+6, 5, INK if black else Color("#b9afce"))
+	rect.position.y += travel
 	var center := rect.get_center().x
 	var label_y := rect.position.y + 20.0 if black else rect.end.y - 39.0
 	var key_color := Color("#20243b") if black else Color("#fffdf9")

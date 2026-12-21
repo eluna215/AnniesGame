@@ -363,6 +363,7 @@ class Studio extends Games.Game:
 			return
 		bin = []
 		cur = {"c": COLS[col], "w": SIZES[size], "p": PackedVector2Array([p])}
+		motion.play(&"ink", Vector2(x,y), Color(COLS[col]), 0.28)
 		strokes.append(cur)
 		pts += 1
 
@@ -395,6 +396,7 @@ class Studio extends Games.Game:
 			for i in dots.size():
 				if i != at and p.distance_squared_to(dots[i]) <= distance:
 					return
+			motion.play(&"ink", o()+dots[at], Color("#31a795"), 0.32)
 			at += 1
 			Snd.sfx("pop")
 			if at >= dots.size():
@@ -551,6 +553,8 @@ class Architect extends Games.Game:
 	const GAP := 500.0
 	const DECK := 300.0
 	const WATER := 412.0
+	var span_at := {}
+	var pillar_at := {}
 	var job_n := 0
 	var n := 2
 	var spans := []         # the material of each piece (0 wood, 1 stone, 2 steel), or -1 for none yet
@@ -639,6 +643,8 @@ class Architect extends Games.Game:
 		return best
 
 	func new_job() -> void:
+		span_at.clear()
+		pillar_at.clear()
 		n = mini(job_n+2, 5)
 		channel = -1
 		blueprint.clear()
@@ -731,6 +737,7 @@ class Architect extends Games.Game:
 				bad(x, y - 30, "No parts left!")
 				return
 			pillars[j] = true
+			pillar_at[j] = t
 			Snd.sfx("coin")
 		else:
 			pop(x, y - 30, "Pillars go here", Color.WHITE)
@@ -750,6 +757,7 @@ class Architect extends Games.Game:
 				bad(x, y - 40, "Not enough parts!")
 				return
 			spans[i] = tool
+			span_at[i] = t
 			Snd.sfx("chop" if tool == 0 else "plate")
 
 	func _send() -> void:
@@ -834,7 +842,10 @@ class Architect extends Games.Game:
 	func _draw_span(ci: CanvasItem, i: int) -> void:
 		var x = x0() + i * sw() + 2.0
 		var w = sw() - 4.0
-		var y = DECK
+		var y := DECK
+		if phase == "build" and not G.reduced_motion() and spans[i] >= 0:
+			var k := clampf((t-span_at.get(i, -1.0))/0.28, 0, 1)
+			y += -34*(1-k)*(1-k) + 9*sin(PI*k)
 		if drop[i] >= 0.0:
 			y += drop[i]
 		elif phase == "test" and under(tx) == i and spans[i] >= 0:
@@ -909,9 +920,13 @@ class Architect extends Games.Game:
 				Art.ell(ci, px, WATER + 6.0, 44, 20, Color("#8f8f9c"))
 				Art.ell(ci, px - 6, WATER + 1.0, 30, 13, Color("#a6a6b3"))
 			if pillars[j]:
-				Art.rr(ci, px - 15, DECK + 20, 30, WATER - DECK - 12.0, 5, Color("#8e97a6"))
-				Art.rr(ci, px - 15, DECK + 20, 12, WATER - DECK - 12.0, 5, Color("#a9b2bf"))
-				Art.rr(ci, px - 24, DECK + 16, 48, 12, 4, Color("#77808f"))
+				var top := DECK + 20
+				if phase == "build" and not G.reduced_motion():
+					var k := clampf((t-pillar_at.get(j, -1.0))/0.32, 0, 1)
+					top += (WATER-top)*(1-k)*(1-k)
+				Art.rr(ci, px - 15, top, 30, WATER - top + 8, 5, Color("#8e97a6"))
+				Art.rr(ci, px - 15, top, 12, WATER - top + 8, 5, Color("#a9b2bf"))
+				Art.rr(ci, px - 24, top - 4, 48, 12, 4, Color("#77808f"))
 			elif phase == "build":
 				Art.rr(ci, px - 15, DECK + 30, 30, WATER - DECK - 30.0, 6, Color(1, 1, 1, 0.3))
 				Art.txt(ci, "+", px, DECK + 66, 24, Color("#425372"))

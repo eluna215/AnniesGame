@@ -75,7 +75,8 @@ func _landing() -> Vector2:
 		var n: int = g.row.size() + g.want.size()
 		return Vector2(g.cx()+(g.row.size()+g.filled-(n-1)*0.5)*minf(92,800.0/n), 214)
 	if id == "mail": return Vector2(g.cx()+82,148)
-	if id == "ladder": return feet - Vector2(0,44)
+	if id == "ladder":
+		return Vector2(home.x, 500-(g.next_n-0.5)*350.0/g.nums.size())
 	return _zone().get_center()
 
 
@@ -126,7 +127,12 @@ func use(at: Vector2) -> void:
 		return
 	if g.score > before:
 		action(destination, true)
-	if id != "ladder":
+	if id == "ladder":
+		if not G.reduced_motion():
+			carried = held
+			start_pos = at if dragging else origin
+			flight = 0.28
+	else:
 		carried = held
 		if id == "shelf": shelf_choices = g.choices
 		start_pos = origin
@@ -163,7 +169,7 @@ func _tile(ci: CanvasItem, i: int, p: Vector2) -> void:
 		"words": Art.txt(ci, g.tiles[i].ch, p.x, p.y, 34, INK)
 		"sums", "spell": Art.txt(ci, str(g.q.choices[i]), p.x, p.y, 29, INK)
 		"shelf": g.thing(ci, g.choices[i], p.x, p.y, 42)
-		"mail": Art.txt(ci, g.tiles[i].pic if g.face_up(i) else "?", p.x, p.y, 30, INK)
+		"mail": Art.txt(ci, g.tiles[i].pic if g.tiles[i].gone or g.face_up(i) else "?", p.x, p.y, 30, INK)
 		"pairs": Art.txt(ci, g.cards[i].pic if g.cards[i].up else "?", p.x, p.y, 30, INK)
 		"ladder": Art.txt(ci, str(g.nums[i].n), p.x, p.y, 30, INK)
 		_: Art.txt(ci, g.pics[i], p.x, p.y, 38, INK)
@@ -181,6 +187,11 @@ func draw(ci: CanvasItem) -> void:
 			var zone := _zone()
 			ci.draw_rect(zone, GOLD if not zone.has_point(point) else Color("#72ca82"), false, 5, true)
 		_tile(ci, held, point)
+	elif flight > 0 and id == "ladder":
+		var k := 1.0-flight/0.28
+		var p := start_pos.lerp(destination, k) - Vector2(0, 45*sin(PI*k))
+		Art.circ(ci, p.x, p.y, 36-25*k, Color("#e2573f"))
+		Art.txt(ci, str(g.nums[carried].n), p.x, p.y, int(32-17*k), PAPER)
 	elif flight > 0:
 		var k := 1.0-flight/0.38
 		var p := start_pos.lerp(carry_at(), minf(k*3,1)).lerp(destination, maxf(0,(k-0.33)/0.67))

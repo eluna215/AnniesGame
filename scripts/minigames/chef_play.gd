@@ -182,10 +182,18 @@ func _bench(ci: CanvasItem, i: int) -> void:
 				guest.eyes="happy"
 				guest.mouth="grin"
 			elif g.state=="angry": guest.mouth="tiny"
-			Art.draw_char(ci,guest,Art.xf(x,y+25,.405,-1))
+			var arrive := 0.0
+			var hop := 0.0
+			if not G.reduced_motion():
+				if g.state == "in":
+					arrive = maxf(0, 1-g.st/0.45)
+				elif g.state == "happy":
+					hop = sin(PI*minf(g.st/0.4, 1.0))
+			Art.draw_char(ci, guest, Art.xf(x+91*arrive*arrive,y+25-10*hop,.405,-1),
+				{"walk": arrive*11, "reach": hop, "jump": hop})
 			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 			if g.state=="happy":
-				Food.dish(ci,g.dish,Vector2(x-30,y-8),.7)
+				Food.dish(ci,g.dish,Vector2(x-30,y-8-10*hop),.7)
 	if active:
 		Art.polyf(ci,[x-11,185,x+11,185,x,197],GOLD)
 

@@ -650,7 +650,7 @@ class Pool extends Games.Game:
 		for b in balls:
 			if b.inp:
 				continue
-			var p = o + b.p
+			var p = o + b.p + b.get("display_offset", Vector2.ZERO)
 			Art.circ(ci, p.x + 3, p.y + 4, R, Color(0, 0, 0, 0.22))
 			if not duo and b.c+1 == next_ball:
 				ci.draw_arc(p,R+4,0,TAU,32,Color("#fff099"),2.5,true)
@@ -751,21 +751,30 @@ class Hoops extends Games.Game:
 		bg(ci, Color("#ffe9c9"))
 		ci.draw_rect(Rect2(-200, 470, vw + 400, 2000), Color("#d99a5b"))
 		ci.draw_rect(Rect2(-200, 470, vw + 400, 6), Color("#c0844a"))
-		var h = hoop()
+		var h := hoop()
 		# pole, board and rim
 		Art.rr(ci, h.x + 44, h.y - 60, 10, 300, 4, Color("#8a8aa0"))
 		Art.rr(ci, h.x + 30, h.y - 84, 14, 96, 4, Color.WHITE)
 		Art.rr(ci, h.x + 30, h.y - 50, 14, 34, 2, Color("#ff6b6b"))
-		for i in 5:
-			var nx = h.x - 26.0 + i * 13.0
-			Art.line(ci, nx, h.y, h.x + (nx - h.x) * 0.6, h.y + 40, Color(1, 1, 1, 0.9), 2)
-		Art.line(ci, h.x - 18, h.y + 20, h.x + 18, h.y + 20, Color(1, 1, 1, 0.9), 2)
-		Art.rr(ci, h.x - 30, h.y - 4, 62, 8, 4, Color("#ff8a3d"))
+		var swish := 0.0
+		if made and k >= 1 and not G.reduced_motion():
+			var progress := clampf((k-1)/0.55, 0, 1)
+			swish = sin(progress*TAU)*(1-progress)
+		var hem := h + Vector2(swish*7, 40+swish*25)
+		var spread := 16+swish*8
+		var cord := Color(1, 1, 1, 0.9)
+		for i in range(-2,3):
+			ci.draw_line(h+Vector2(i*13,0), hem+Vector2(i*spread*0.5,0), cord, 2.5, true)
+		var mid := h.lerp(hem, 0.5)
+		Art.line(ci, mid.x-21, mid.y, mid.x+21, mid.y, cord, 2.5)
+		Art.line(ci, hem.x-spread, hem.y, hem.x+spread, hem.y, cord, 2.5)
 		var b = start() if k < 0.0 else ball_pos()
 		Art.circ(ci, b.x, b.y, 19, Color("#e8762c"))
 		ci.draw_arc(b, 19.0, 0.0, TAU, 24, Color("#8a4416"), 2.0, true)
 		ci.draw_line(b + Vector2(-19, 0), b + Vector2(19, 0), Color("#8a4416"), 2.0, true)
 		ci.draw_arc(b + Vector2(0, -24), 26.0, 0.9, PI - 0.9, 10, Color("#8a4416"), 2.0, true)
+		# The front lip passes in front of the ball on a basket.
+		Art.rr(ci, h.x - 30, h.y - 4, 62, 8, 4, Color("#ff8a3d"))
 		# the power bar
 		var bx = max(24.0, cx() - 372.0)
 		Art.rr(ci, bx - 6, 134, 46, 322, 14, Color.WHITE)
@@ -1039,6 +1048,8 @@ class Hockey extends Games.Game:
 			_reset(0)
 
 	func _reset(to: int) -> void:
+		var mouth := org() + Vector2(to*Rink.W, Rink.H*0.5)
+		motion.play(&"pop", mouth, Color("#ffd93d") if to else Color("#8daaff"))
 		serve_to = to
 		pause = 0.9
 		rink.puck = Vector2(Rink.W * 0.5, Rink.H * 0.5)
@@ -1279,6 +1290,7 @@ class Hunt extends Games.Game:
 			if not it.found and abs(x - cx() - it.x) < 36.0 and abs(y - it.y) < 36.0:
 				if want.has(i):
 					it.found = true
+					it.found_at = t
 					good(x, y - 40)
 					if want.all(func(w): return items[w].found):
 						lock = 0.9
@@ -1320,6 +1332,11 @@ class Hunt extends Games.Game:
 			Art.circ(ci, x, 117, 31, Color("#d6f5da") if it.found else Color("#eef2f6"))
 			Art.txt(ci, it.e, x, 117, 36, Color(1, 1, 1, 0.35 if it.found else 1.0))
 			if it.found:
+				var progress := clampf((t-it.get("found_at", -1.0))/0.36, 0, 1)
+				if progress < 1 and not G.reduced_motion():
+					var p := Vector2(cx()+it.x,it.y).lerp(Vector2(x,117), progress)
+					Art.txt(ci, it.e, p.x, p.y-43*sin(PI*progress), int(38+11*sin(PI*progress)), Color.WHITE)
+					continue
 				ci.draw_line(Vector2(x - 10, 117), Vector2(x - 3, 126), Color("#3fae55"), 6.0, true)
 				ci.draw_line(Vector2(x - 3, 126), Vector2(x + 12, 107), Color("#3fae55"), 6.0, true)
 

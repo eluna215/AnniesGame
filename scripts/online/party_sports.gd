@@ -264,6 +264,7 @@ class PHockey extends PartyGames.PGame:
 	var pause := 1.0
 	var serve_to := 0
 	var goal_t := 0.0
+	var last_score := [0, 0]
 	var bot_on := false
 	var skaters := [320.0,320.0]
 	var steps := [0.0,0.0]
@@ -310,6 +311,13 @@ class PHockey extends PartyGames.PGame:
 		if s.is_empty() or players.size() < 2:
 			return
 		goal_t = max(0.0, goal_t - dt)
+		# Both screens celebrate the confirmed goal, never a predicted collision.
+		for i in 2:
+			if s.sc[i] > last_score[i]:
+				goal_t = 1.0
+				var mouth := org() + Vector2((1-i)*Sports.Rink.W, Sports.Rink.H*0.5)
+				motion.play(&"pop", mouth, P_COLS[i])
+				last_score[i] = s.sc[i]
 		var my = side()
 		if finger.x < 0.0:
 			finger = rink.pads[my]
@@ -344,7 +352,6 @@ class PHockey extends PartyGames.PGame:
 					s.sc[1 - r] += 1
 					serve_to = r
 					pause = 1.0
-					goal_t = 1.0
 					rink.puck = Vector2(Sports.Rink.W * 0.5, Sports.Rink.H * 0.5)
 					rink.pv = Vector2.ZERO
 					Snd.sfx("good")
@@ -728,8 +735,10 @@ class PKart extends NGame:
 
 # Only the host advances the table. Aim coordinates are table-relative across devices.
 class PPool extends PartyGames.PGame:
+	const SNAPSHOT_INTERVAL := 0.05
 	var table := Sports.Pool.new()
 	var send_in := 0.0
+	var blend_left := 0.0
 
 	func _init() -> void:
 		super()
@@ -758,20 +767,32 @@ class PPool extends PartyGames.PGame:
 		if table.shots != s.shots: Snd.sfx("pop")
 		table.shots = s.shots
 		table.turn = s.turn
+		# Blend only the guest's artwork between host updates. Shots and
+		# turn changes always use the exact positions sent by the host.
+		blend_left = SNAPSHOT_INTERVAL if s.busy and not G.reduced_motion() else 0.0
 		for i in table.balls.size():
 			var b: Array = s.balls[i]
-			table.balls[i].p = Vector2(b[0],b[1])
-			table.balls[i].inp = b[2]==1
+			var ball: Dictionary = table.balls[i]
+			var previous: Vector2 = ball.p + ball.get("display_offset", Vector2.ZERO)
+			ball.p = Vector2(b[0], b[1])
+			ball.inp = b[2] == 1
+			var blend: bool = blend_left > 0 and not ball.inp and previous.distance_to(ball.p) < 90
+			ball.display_offset = previous-ball.p if blend else Vector2.ZERO
 		if s.win >= 0: result_for(s.win)
 
 	func update(dt: float) -> void:
 		tick(dt)
 		table.vw = vw
+		if blend_left > 0.0:
+			var ratio := maxf(0.0, 1.0-dt/blend_left)
+			for ball in table.balls:
+				ball.display_offset *= ratio
+			blend_left = maxf(0.0, blend_left-dt)
 		if not host or not table.in_shot or end_t >= 0: return
 		table.update(dt)
 		send_in -= dt
 		if send_in <= 0 or not table.in_shot:
-			send_in = .05
+			send_in = SNAPSHOT_INTERVAL
 			_snapshot()
 			push()
 			if s.win >= 0: result_for(s.win)

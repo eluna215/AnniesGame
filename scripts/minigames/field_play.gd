@@ -152,7 +152,7 @@ func _basket(ci: CanvasItem) -> void:
 	Art.rr(ci, p.x-51, p.y-14, 102, 50, 12, Color("#aa6340"))
 	for i in 3:
 		Art.rr(ci, p.x-50, p.y-11+i*14, 100, 10, 4, Color("#edb460"))
-	if produce != "":
+	if produce != "" and (catch_time <= 0 or G.reduced_motion()):
 		Art.txt(ci, produce, p.x, p.y-15, 40, PAPER)
 	Art.rr(ci, p.x-56, p.y-6, 112, 11, 5, Color("#874633"))
 	if held >= 0 and dragging:
@@ -170,8 +170,9 @@ func _tool(ci: CanvasItem) -> void:
 		ci.draw_line(grip, nozzle, Color("#394665"), 14, true)
 		ci.draw_line(grip.lerp(nozzle, 0.72), nozzle, GOLD, 17, true)
 		if trail > 0:
+			var flow := 0.0 if G.reduced_motion() else fposmod(g.t*10.0, 1.0)
 			for i in 15:
-				var k := i/14.0
+				var k := (i+flow)/15.0
 				var p := nozzle.lerp(last_hit, k) - Vector2(0, sin(PI*k)*47)
 				Art.circ(ci, p.x, p.y, 5+(i%3), Color("#82dbff"))
 				Art.circ(ci, p.x-2, p.y-2, 2, PAPER)
@@ -215,4 +216,5 @@ func draw(ci: CanvasItem) -> void:
 		var k := 1.0 - catch_time/0.48
 		var p := carry_at().lerp(basket, k) - Vector2(0, sin(k*PI)*85)
 		Art.txt(ci, produce, p.x, p.y, 46, PAPER)
-	effects(ci)
+	if id not in ["balloons", "fish", "fire"]:
+		effects(ci)

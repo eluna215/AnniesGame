@@ -387,6 +387,7 @@ class RPS extends PGame:
 	const NAMES := ["Rock", "Paper", "Scissors"]
 	var picks := [-1, -1]     # host only: what each player chose, kept secret until both have
 	var show_t := 0.0
+	var revealed_at := -1.0
 	var mine := -1
 	var steps := [0.0,0.0]
 
@@ -446,7 +447,8 @@ class RPS extends PGame:
 		if s.ph == "pick":
 			if s.picked[idx(me)] == 0:
 				mine = -1
-		else:
+		elif s.win == -1:
+			revealed_at = t
 			Snd.sfx("pop")
 		if s.win != -1:
 			result_for(s.win)
@@ -493,7 +495,9 @@ class RPS extends PGame:
 			var hx = cx() + (-1.0 if i == 0 else 1.0) * 62.0
 			Art.circ(ci, hx, 200, 46, Color.WHITE if s.last != i or s.ph != "show" else Color("#fff3b0"))
 			if s.ph == "show" and s.show[i] >= 0:
-				Art.txt(ci, HANDS[s.show[i]], hx, 200, 46, Color.WHITE)
+				var reveal := clampf((t-revealed_at)/0.38, 0, 1)
+				var lift := 0.0 if G.reduced_motion() else sin(reveal*PI)
+				Art.txt(ci, HANDS[s.show[i]], hx, 200-16*lift, int(46+13*lift), Color.WHITE)
 			elif i == my_i and mine >= 0:
 				Art.txt(ci, HANDS[mine], hx, 200, 46, Color.WHITE)
 			else:
@@ -532,6 +536,8 @@ class Seek extends PGame:
 	var searcher := Vector2(-363,473)
 	var search_at := -1
 	var hiding := Vector2(-366,463)
+	var disguise := ""
+	var disguise_at := -1.0
 	var shakes_seen := 0   # for the tests
 
 	func _init() -> void:
@@ -655,7 +661,13 @@ class Seek extends PGame:
 		if not s.is_empty():
 			var offset := Vector2(cx(),0)
 			if s.ph == "hide" and not seeking() and my_slot() >= 0:
-				hiding = hiding.move_toward(pos(my_slot())-offset,650*dt)
+				var slot := my_slot()
+				var destination := pos(slot)-offset
+				hiding = hiding.move_toward(destination,650*dt)
+				var outfit := str(slot, s.slots[slot].k)
+				if hiding == destination and disguise != outfit:
+					disguise = outfit
+					disguise_at = t
 			if search_at >= 0:
 				var dest := pos(search_at)-offset
 				searcher = searcher.move_toward(dest+Vector2(-65 if dest.x>0 else 65,6),713*dt)
@@ -744,12 +756,18 @@ class Seek extends PGame:
 		return 0.75 if i < 5 else 0.9
 
 	func slot_at(x: float, y: float) -> int:
-		for i in range(SLOTS - 1, -1, -1):
+		# The lower row's tall hit areas overlap the back row's question marks.
+		var nearest := -1
+		var distance := INF
+		for i in SLOTS:
 			var p = pos(i)
 			var sc = scale_of(i)
 			if abs(x - p.x) < 62.0 * sc + 6.0 and y > p.y - 180.0 * sc and y < p.y + 14.0:
-				return i
-		return -1
+				var d := Vector2(x,y).distance_squared_to(p - Vector2(0,40*sc))
+				if d < distance:
+					distance = d
+					nearest = i
+		return nearest
 
 	func down(x: float, y: float) -> void:
 		if s.is_empty():
@@ -795,7 +813,10 @@ class Seek extends PGame:
 					Art.txt(ci, "?", p.x, p.y - 40.0 * sc, int(30 * sc), Color.WHITE)
 				continue
 			var off = sin(t * 46.0) * 4.0 if shake.has(i) else 0.0
-			var base = Art.xf(p.x + off, p.y, sc)
+			var bounce := 0.0
+			if hide_ph and i == mine and not G.reduced_motion():
+				bounce = sin(PI*clampf((t-disguise_at)/0.3, 0, 1))
+			var base = Art.xf(p.x + off, p.y-9*bounce, sc*(1+0.07*bounce))
 			if shake.has(i):
 				base = base * Transform2D(sin(t * 38.0) * 0.035, Vector2.ZERO)
 			Art.ell(ci, p.x, p.y, 58 * sc, 8 * sc, Color(0, 0, 0, 0.12))

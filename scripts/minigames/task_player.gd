@@ -84,8 +84,11 @@ func tick(dt: float) -> void:
 func actor(ci: CanvasItem, carrying := false) -> void:
 	var stretch := 0.88 if carrying or dragging else minf(0.9, reach * 5)
 	var phase := 0.0 if G.reduced_motion() else stride
-	Art.draw_char(ci, look, Art.xf(feet.x, feet.y, size, face),
-		{"walk": phase, "reach": stretch, "push": true})
+	var cheer := 0.0
+	if sparkle > 0 and not walking and not carrying and not G.reduced_motion():
+		cheer = sin(PI*sparkle/0.44)
+	Art.draw_char(ci, look, Art.xf(feet.x, feet.y-cheer*10*size, size, face),
+		{"walk": phase, "reach": stretch, "jump": cheer, "push": true})
 
 
 func effects(ci: CanvasItem) -> void:

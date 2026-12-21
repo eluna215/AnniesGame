@@ -70,6 +70,8 @@ static func make(id: String):
 
 
 class Game:
+	const Motion = preload("res://scripts/minigames/round_motion.gd")
+	var motion := Motion.new()
 	var fun := 0            # how much fun the player gets from playing
 	var title := ""
 	var how := ""
@@ -578,6 +580,7 @@ class Trace extends Game:
 			cp += 1
 			moved = true
 		if moved and cp >= s.size():
+			motion.play(&"ink", sp(s.back()), Color("#37b5ac"))
 			si += 1
 			cp = 0
 			Snd.sfx("pop")
@@ -1188,6 +1191,8 @@ class Match extends Game:
 			peek -= dt
 		for tl in tiles:
 			tl.up = max(0.0, tl.up - dt)
+			var face := 1.0 if peek > 0 or tl.up > 0 else 0.0
+			tl.flip = move_toward(tl.get("flip", 1.0), face, dt*6)
 
 	func down(x: float, y: float) -> void:
 		if target < 0:
@@ -1211,7 +1216,7 @@ class Match extends Game:
 		bg(ci, Color("#cfe6ff"))
 		ci.draw_rect(Rect2(-200, 262, vw + 400, 2000), Color("#b5d4f5"))
 		# the letter
-		var ex = cx() + (1.0 - slide) * 260.0
+		var ex = cx() if G.reduced_motion() else cx() + (1.0 - slide) * 260.0
 		Art.rr(ci, ex - 150, 86, 300, 160, 14, Color(0, 0, 0, 0.12))
 		Art.rr(ci, ex - 150, 80, 300, 160, 14, Color.WHITE)
 		Art.polyf(ci, [ex - 150, 92, ex, 170, ex + 150, 92, ex + 150, 84, ex - 150, 84], Color("#e9eef5"))
@@ -1227,9 +1232,13 @@ class Match extends Game:
 			if tiles[i].gone:
 				Art.rr(ci, r.x, r.y, r.w, r.h, 20, Color(1, 1, 1, 0.25))
 				continue
-			var sx = sin(shake * 70.0) * 7.0 if (i == wrong and shake > 0.0) else 0.0
+			var sx = sin(shake * 70.0) * 7.0 if i == wrong and shake > 0 and not G.reduced_motion() else 0.0
 			var b = {"x": r.x + sx, "y": r.y, "w": r.w, "h": r.h}
-			if face_up(i):
+			var face := 1.0 if face_up(i) else 0.0
+			if not G.reduced_motion():
+				face = tiles[i].get("flip", face)
+				Motion.flip(ci, b, face)
+			if face >= 0.5:
 				Art.button(ci, b, Color("#ffb3b3") if (i == wrong and tiles[i].up > 0.0) else Color.WHITE)
 				Art.txt(ci, tiles[i].pic, b.x + b.w * 0.5, b.y + b.h * 0.5, 54, Color.WHITE)
 			else:
@@ -1237,6 +1246,7 @@ class Match extends Game:
 				Art.button(ci, b, Color("#6fa8ff"))
 				Art.polyf(ci, [b.x + 14, b.y + 26, b.x + b.w * 0.5, b.y + 60, b.x + b.w - 14, b.y + 26, b.x + b.w - 14, b.y + 22, b.x + 14, b.y + 22], Color("#9cc4ff"))
 				Art.circ(ci, b.x + b.w * 0.5, b.y + 60, 9, Color("#ff6b6b"))
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 # ------------------------------------------------------- chef: the diner
@@ -1519,15 +1529,20 @@ class Balloons extends Game:
 			var it = items[i]
 			if not it.gone and abs(x - it.x) < 48.0 and abs(y - it.y) < 54.0:
 				it.gone = true
+				var at := Vector2(it.x + sin(t*2 + it.get("ph", 0.0))*8, it.y)
+				var label_y: float = it.y-65 if it.y > 157 else it.y+84
 				if it.kind == "cloud":
+					motion.play(&"rain", at, Color("#89d7ff"))
 					score = max(0, score - 2)
-					bad(it.x, it.y, "Grumpy! -2")
+					bad(it.x, label_y, "Grumpy! -2")
 				elif it.kind == "gold":
+					motion.play(&"pop", at, Color("#ffd23f"))
 					score += 3
 					Snd.sfx("coin")
-					pop(it.x, it.y, "+3 ⭐", Color("#ffd93d"))
+					pop(it.x, label_y, "+3 ⭐", Color("#ffd93d"))
 				else:
-					good(it.x, it.y)
+					motion.play(&"pop", at, Color(it.get("col", COLS[0])))
+					good(it.x, label_y)
 				return
 
 	func draw(ci: CanvasItem) -> void:
@@ -1581,7 +1596,7 @@ class Pairs extends Game:
 			list.append(p[i])
 		list.shuffle()
 		for s in list:
-			cards.append({"pic": s, "up": true, "gone": false})
+			cards.append({"pic": s, "up": true, "gone": false, "flip": 1.0})
 
 	func rect(i: int) -> Dictionary:
 		return {"x": cx() - 284 + (i % 4) * 144.0, "y": 84.0 + (i / 4) * 146.0, "w": 132.0, "h": 134.0}
@@ -1592,7 +1607,10 @@ class Pairs extends Game:
 			if peek <= 0.0:
 				for c in cards:
 					c.up = false
-			return
+			else:
+				return
+		for c in cards:
+			c.flip = move_toward(c.get("flip", 1.0), 1.0 if c.up else 0.0, dt*6)
 		if wait > 0.0:
 			wait -= dt
 			if wait <= 0.0:
@@ -1641,7 +1659,16 @@ class Pairs extends Game:
 			var r = rect(i)
 			if c.gone:
 				Art.rr(ci, r.x, r.y, r.w, r.h, 20, Color(1, 1, 1, 0.3))
-			elif c.up:
+				continue
+			var face := 1.0 if c.up else 0.0
+			if not G.reduced_motion():
+				face = c.get("flip", face)
+				var scale := 1.0
+				if wait > 0 and (i == first or i == second) and cards[first].pic == cards[second].pic:
+					var close := clampf(1.0-wait/0.23, 0, 1)
+					scale = 1.0+0.16*sin(PI*close)-0.96*close*close
+				Motion.flip(ci, r, face, scale)
+			if face >= 0.5:
 				Art.button(ci, r, Color.WHITE)
 				Art.txt(ci, c.pic, r.x + r.w * 0.5, r.y + r.h * 0.5, 64, Color.WHITE)
 			else:
@@ -1649,6 +1676,7 @@ class Pairs extends Game:
 				Art.rr(ci, r.x + 14, r.y + 12, 10, r.h - 24, 3, Color("#e0895f"))
 				Art.rr(ci, r.x + 40, r.y + 40, r.w - 62, 12, 5, Color("#ffe3bd"))
 				Art.rr(ci, r.x + 40, r.y + 62, r.w - 80, 8, 4, Color("#ffe3bd"))
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 		if peek > 0.0:
 			Art.rr(ci, cx() - 170, 250, 340, 50, 20, Color(0.2, 0.2, 0.3, 0.8))
 			Art.txt(ci, "Remember the pictures!", cx(), 275, 24, Color.WHITE)
@@ -1833,7 +1861,6 @@ class Fish extends Game:
 	const COLS := ["#ff9f43", "#ff6b6b", "#ffd93d", "#9b5de5", "#6bcb77"]
 	var items := []
 	var spawn := 0.2
-	var splash := []
 
 	func _init() -> void:
 		title = "Fishing Fun"
@@ -1855,25 +1882,22 @@ class Fish extends Game:
 		for it in items:
 			it.x += it.v * dt
 		items = items.filter(func(it): return not it.gone and it.x > -90.0 and it.x < vw + 90.0)
-		for s in splash:
-			s.t += dt
-		splash = splash.filter(func(s): return s.t < 0.3)
 
 	func down(x: float, y: float) -> void:
 		for i in range(items.size() - 1, -1, -1):
 			var it = items[i]
 			if not it.gone and abs(x - it.x) < 52.0 and abs(y - it.y) < 42.0:
 				it.gone = true
-				splash.append({"x": it.x, "y": it.y, "t": 0.0})
+				motion.play(&"splash", Vector2(it.x, it.y), Color("#aaeeff"))
 				if it.kind == "jelly":
 					score = max(0, score - 2)
-					bad(it.x, it.y, "Zap! -2")
+					bad(it.x, it.y-60, "Zap! -2")
 				elif it.kind == "gold":
 					score += 3
 					Snd.sfx("coin")
-					pop(it.x, it.y, "+3 ⭐", Color("#ffd93d"))
+					pop(it.x, it.y-60, "+3 ⭐", Color("#ffd93d"))
 				else:
-					good(it.x, it.y)
+					good(it.x, it.y-60)
 				return
 
 	func draw(ci: CanvasItem) -> void:
@@ -1903,9 +1927,6 @@ class Fish extends Game:
 				Art.circ(ci, it.x + 17.5 * f, y - 5, 2.8, Color("#2b2b3a"))
 				if it.kind == "gold":
 					Art.star(ci, it.x - 6 * f, y - 4, 8, Color.WHITE)
-		for s in splash:
-			var k = s.t / 0.3
-			Art.circ(ci, s.x, s.y, 20 + k * 36, Color(1, 1, 1, 0.5 * (1.0 - k)))
 
 
 # ------------------------------------------------------------------ police
@@ -1944,6 +1965,7 @@ class Cop extends Game:
 
 	func down(x: float, y: float) -> void:
 		for u in ups:
+			if u.get("caught", false): continue
 			var p = spot(u.i)
 			if abs(x - p.x) < 70.0 and abs(y - (p.y - 20.0)) < 70.0:
 				if u.thief:
@@ -1951,7 +1973,9 @@ class Cop extends Game:
 				else:
 					score = max(0, score - 1)
 					bad(p.x, p.y - 70, "That's a friend!")
-				u.t = 99.0
+				u.caught = true
+				# Retreat from the current height, even if tapped on the way up.
+				u.life = minf(u.life, u.t + minf(u.t, 0.15))
 				return
 
 	func draw(ci: CanvasItem) -> void:
@@ -2015,6 +2039,8 @@ class Fire extends Game:
 				cells[i].grow = 0.0
 				splash.append({"x": x, "y": y, "t": 0.0})
 				if cells[i].lvl == 0:
+					var window := rect(i)
+					motion.play(&"steam", Vector2(window.x + window.w*0.5, window.y+55), Color.WHITE, 0.52)
 					good(x, y - 40)
 				else:
 					Snd.sfx("pop")
@@ -2051,7 +2077,7 @@ class Fire extends Game:
 				Art.circ(ci,x,y,10,Color("#fff6ad"))
 		for s in splash:
 			var k = s.t / 0.3
-			Art.circ(ci, s.x, s.y, 20 + k * 40, Color(0.45, 0.8, 1.0, 0.7 * (1.0 - k)))
+			Art.circ(ci, s.x, s.y, 30 if G.reduced_motion() else 20 + k * 40, Color(0.45, 0.8, 1.0, 0.7 * (1.0 - k)))
 			Art.txt(ci, "💦", s.x, s.y, 40, Color.WHITE)
 
 
@@ -2062,6 +2088,7 @@ class Treats extends Game:
 	var tx := 480.0
 	var owner_x := 0.0
 	var cheer := 0.0
+	var recoil := 0.0
 	var items := []
 	var spawn := 0.5
 	var walk := 0.0
@@ -2090,6 +2117,7 @@ class Treats extends Game:
 		var side := 1 if px < 160 or (owner_x > px and px < vw - 160) else -1
 		owner_x = move_toward(owner_x, px + side * 110, 690 * dt)
 		cheer = maxf(0.0, cheer - dt)
+		recoil = maxf(0.0, recoil - dt)
 		spawn -= dt
 		if spawn <= 0.0:
 			spawn = randf_range(0.45, 0.85)
@@ -2100,6 +2128,7 @@ class Treats extends Game:
 				it.gone = true
 				if it.bad:
 					score = max(0, score - 1)
+					recoil = 0.32
 					bad(it.x, 380, "Pee-yew!")
 				else:
 					cheer = 0.36
@@ -2125,7 +2154,9 @@ class Treats extends Game:
 			Art.txt(ci, "🧦" if it.bad else "🦴", it.x, it.y, 44, Color.WHITE)
 		var p = G.my_pet()
 		if not p.is_empty():
-			Art.draw_pet(ci, p, Art.xf(px, 486, 1.6, face), {"walk": walk})
+			var hop := 0.0 if G.reduced_motion() else sin(PI * cheer / 0.36)
+			var shake := 0.0 if G.reduced_motion() else 28*recoil*sin(recoil*39)
+			Art.draw_pet(ci, p, Art.xf(px+shake, 486-24*hop, 1.6, face), {"walk": walk})
 
 
 # ----------------------------------------------------- pet: hide and seek

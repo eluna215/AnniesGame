@@ -500,7 +500,7 @@ func leave_game() -> void:
 # The tests live in scripts/tests/. They are only loaded when the game is started with a
 # test switch, for example:  godot --path . -- --flow   (the README lists them all).
 
-const TESTS := {"--flow": "flow_test", "--shot=": "shots", "--perf": "perf_test", "--proftest": "online_test", "--partyhost": "online_test",
+const TESTS := {"--motiontest": "motion_test", "--flow": "flow_test", "--shot=": "shots", "--perf": "perf_test", "--proftest": "online_test", "--partyhost": "online_test",
 	"--partyjoin": "online_test", "--mphost": "online_test", "--mpjoin": "online_test", "--save-transfer=": "online_test", "--saveconflicts": "online_test"}
 
 

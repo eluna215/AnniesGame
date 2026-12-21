@@ -13,7 +13,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SUITES = ("flow", "flow=piano", "flow=saves", "flow=welcome", "flow=features", "flow=outings")
+SUITES = ("flow", "flow=piano", "flow=saves", "flow=welcome", "flow=features", "flow=outings", "motiontest")
 MARKERS = ("FLOW FAIL", "SCRIPT ERROR", "ERROR:", "WARNING:")
 
 

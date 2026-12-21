@@ -92,6 +92,7 @@ func _layout() -> void:
 		game.stacked = portrait_art
 	if game != null:
 		game.vw = vw
+		game.motion.active.clear()
 	if player != null and player.g == game:
 		player.cancel()
 		player.reset_position()
@@ -102,6 +103,7 @@ func _process(dt: float) -> void:
 	if game == null or done or G.modal:
 		return
 	game.t += dt
+	game.motion.tick(dt)
 	if not game.no_timer:
 		game.time -= dt * Games.CLOCK_SPEED
 	game.update(dt)
@@ -194,11 +196,18 @@ func _draw() -> void:
 		player.draw(self)
 	else:
 		game.draw(self)
+	game.motion.draw(self)
+	var rise := 0.0 if G.reduced_motion() else 60.0
 	for f in game.fx:
 		var a = 1.0 - f.t / 0.9
 		var c: Color = f.c
-		Art.txt(self, f.s, f.x + 2, f.y - f.t * 60.0 + 2, 30, Color(0, 0, 0, 0.35 * a))
-		Art.txt(self, f.s, f.x, f.y - f.t * 60.0, 30, Color(c.r, c.g, c.b, a))
+		var size := 24 if f.s in ["+1 ⭐", "+3 ⭐"] else 28
+		var width := Art.txt_w(f.s, size)
+		var x := clampf(f.x, width*0.5+5, vw-width*0.5-5)
+		var y := maxf(_top()+85, f.y - f.t * rise)
+		var baseline := Vector2(x-width*0.5, y+size*0.36)
+		draw_string_outline(Art.font(), baseline, f.s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0.15,0.14,0.25,0.85*a))
+		Art.txt(self, f.s, x, y, size, Color(c.r, c.g, c.b, a))
 	# top bar
 	var ty = _top()
 	Art.rr(self, 12, ty + 10, vw - 24, 52, 22, Color(1, 1, 1, 0.94))

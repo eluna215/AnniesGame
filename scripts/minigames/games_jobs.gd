@@ -508,17 +508,20 @@ class CoinCatch extends Games.Game:
 		if delay > 0: delay -= dt
 		else: height += dt * minf(229, 128+score*8)
 
-	func catch_at(x: float, rim: float, width: float) -> void:
-		if height < rim: return
+	func catch_at(x: float, rim: float, width: float) -> Dictionary:
+		if height < rim: return {}
+		var caught := {}
 		for drop in drops:
 			if drop.gone: continue
 			drop.gone = true
 			if absf(x-drop.x) <= width:
+				caught = {"value": drop.value, "accepted": drop.value == target, "offset": drop.x-x}
 				if drop.value == target: good(cx()+x,rim-24,"coin")
 				else:
 					time = maxf(0,time-2)
-					bad(cx()+x,rim-24,"Wrong coin! -2s")
+					bad(cx()+x,rim-92,"Wrong coin! -2s")
 		init()
+		return caught
 
 	func coin(ci: CanvasItem, v: int, x: float, y: float, r: float) -> void:
 		var c = Color(COIN_COL[v])

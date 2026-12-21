@@ -799,6 +799,8 @@ func _shop_rounds() -> void:
 		g.update(.65)
 	_check("scanning into the bag charges once per item",g.checked.size()==g.orders.size() and g.phase=="pay")
 	_shift_tap(g.customer())
+	g.update(.7)
+	_check("the clerk leaves room for the shopper",g.feet.x-g.customer().x>=80)
 	_check("all three change coins are clear of the tray",g.coin(2).x+42<g.cx()-25)
 	_shift_tap(g.coin(2))
 	_check("the register rejects excessive change",g.change==0)

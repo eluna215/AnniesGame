@@ -158,6 +158,11 @@ func draw(ci: CanvasItem) -> void:
 					A.circ(ci,p.x,p.y-35+j*48+w,6,WHITE)
 			1:
 				# A tipped drinking cup with a shrinking spill.
+				A.rr(ci,p.x-91,p.y+26,182,62,11,Color("#ba7155"))
+				A.rr(ci,p.x-80,p.y+41,160,37,6,Color("#e59c72"))
+				for side in [-1,1]:
+					A.circ(ci,p.x+side*48,p.y+58,6,WHITE)
+				A.rr(ci,p.x-98,p.y+17,196,25,9,WHITE)
 				var k: float = open[i]
 				if k>0:
 					A.ell(ci,p.x+9,p.y+30,63*k,18*k,BLUE)

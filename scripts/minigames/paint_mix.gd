@@ -56,7 +56,7 @@ func drop(at: Vector2) -> void:
 		zones[i] = true
 		splash = petal(i)
 		stroke = .43
-		walk_to(Vector2(cx()-66,372),372)
+		walk_to(Vector2(cx()-123,372),372)
 		reward(splash)
 		return
 

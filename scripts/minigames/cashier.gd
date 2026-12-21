@@ -50,7 +50,13 @@ func bag() -> Vector2:
 
 
 func customer() -> Vector2:
-	return Vector2(cx()-319,221)
+	# The bill is held out beside the shopper, below their face.
+	return Vector2(cx()-266,267)
+
+
+func walk_to(at: Vector2, stand_y: float) -> void:
+	# Stay on the clerk's side, between the shopper and the total display.
+	super(Vector2(clampf(at.x,cx()-181,cx()+109),stand_y),stand_y)
 
 
 func coin(i: int) -> Vector2:
@@ -157,7 +163,7 @@ func draw(ci: CanvasItem) -> void:
 		A.rr(ci,x-223+i*55,140,51,70,8,Color("#80bca5"))
 		Food.draw(ci,Food.STOCK[i],Vector2(x-198+i*55,174),.61)
 	A.rr(ci,x-232,202,298,15,6,WHITE)
-	A.draw_char(ci,client,A.xf(customer().x,313-cheer*10,.99))
+	A.draw_char(ci,client,A.xf(customer().x-53,313-cheer*10,.99),{"reach":1 if phase=="pay" else 0})
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 	worker(ci,.89)
 	A.rr(ci,x+171,126,261,136,14,INK)
